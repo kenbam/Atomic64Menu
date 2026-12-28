@@ -205,6 +205,11 @@ void screensaver_dvd_logo_reload(menu_t *menu) {
 
 void screensaver_dvd_deinit(void) {
     logo_free();
+    logo.search_done = false;
+}
+
+bool screensaver_dvd_has_logo(void) {
+    return logo.image || logo.loading || !logo.search_done;
 }
 
 /** Trade red, green and blue. That gives another color, but keeps the light and dark parts of a logo with several. */

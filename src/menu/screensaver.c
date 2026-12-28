@@ -75,6 +75,8 @@ static void screensaver_stop(void) {
         screensaver_pipes_stop();
     } else if (screensaver.style == SCREENSAVER_STYLE_GRADIENT) {
         screensaver_gradient_stop();
+    } else if (screensaver.style == SCREENSAVER_STYLE_DVD && !is_memory_expanded()) {
+        screensaver_dvd_deinit();
     }
 }
 
@@ -110,7 +112,14 @@ static bool try_to_start(menu_t *menu, screensaver_style_t style) {
         case SCREENSAVER_STYLE_GRADIENT: return screensaver_gradient_start();
         case SCREENSAVER_STYLE_ATTRACT: return screensaver_attract_start(menu);
         case SCREENSAVER_STYLE_MYSTIFY: screensaver_mystify_start(); return true;
-        default: screensaver_dvd_start(menu); return true;
+        default:
+            screensaver_dvd_start(menu);
+            if (is_memory_expanded()) {
+                return true;
+            }
+            // The logo takes 34 KB, so the menu has it only now.
+            screensaver_dvd_logo_reload(menu);
+            return screensaver_dvd_has_logo();
     }
 }
 
@@ -129,6 +138,8 @@ static void screensaver_start(menu_t *menu) {
         bool needs_memory = !has_memory_for(screensaver.style) || screensaver.style != SCREENSAVER_STYLE_ATTRACT;
         if (needs_memory && screensaver_is_available(screensaver.style) && menu_files_are_there() && look_make_room()) {
             screensaver.made_room = room_is_ours;
+        } else if (screensaver.style == SCREENSAVER_STYLE_DVD) {
+            break;      // A black screen
         } else {
             screensaver.style = SCREENSAVER_STYLE_DVD;
         }
@@ -138,12 +149,20 @@ static void screensaver_start(menu_t *menu) {
     screensaver.active = true;
 }
 
+static bool is_logo_wanted(void) {
+    return is_memory_expanded() || (screensaver.active && screensaver.style == SCREENSAVER_STYLE_DVD);
+}
+
 void screensaver_logo_try_load(menu_t *menu) {
-    screensaver_dvd_logo_try_load(menu);
+    if (is_logo_wanted()) {
+        screensaver_dvd_logo_try_load(menu);
+    }
 }
 
 void screensaver_logo_reload(menu_t *menu) {
-    screensaver_dvd_logo_reload(menu);
+    if (is_logo_wanted()) {
+        screensaver_dvd_logo_reload(menu);
+    }
 }
 
 void screensaver_update_state(menu_t *menu) {

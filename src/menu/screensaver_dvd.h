@@ -17,4 +17,7 @@ void screensaver_dvd_draw(surface_t *display, float dt);
 /** @brief Free the logo. */
 void screensaver_dvd_deinit(void);
 
+/** @brief Whether there is a logo, or one may still come. */
+bool screensaver_dvd_has_logo(void);
+
 #endif
