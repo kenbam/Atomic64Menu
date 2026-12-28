@@ -89,6 +89,17 @@ One command per line. Times are in fields, 60 per second.
 
 Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
+## Sound
+
+Two things about the audio output are different on a console, and gopher64 shows neither:
+
+- An odd divider (`AI_DACRATE` + 1) plays like the next even one. 915 plays like 916, 1103 like 1104, 1527 like 1528. gopher64 plays
+  the odd one exactly. A program that counts on the odd rate drifts by about 0.1 %, a frame of sound every 15 to 25 seconds. Measured
+  on an NTSC console with 915, 917, 1101, 1103, 1105, 1485, 1523, 1525 and 1527, with bit clock dividers of 8, 12, 13 and 16.
+  Use even dividers, so an odd number in the register.
+- The bit clock divider (`AI_BITRATE` + 1) must be at most the divider / 66, and at most 16. With a slower bit clock the output
+  stands still and the sound buffers are never done.
+
 ## Memory
 
 A pass here does not show that a large allocation works on the console. See "Memory in small pieces" in the console-test skill.
