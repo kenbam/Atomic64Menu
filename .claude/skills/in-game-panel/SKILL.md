@@ -84,6 +84,9 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
 - It has its own copy of the state, and compares checksums of the 8 MB and the registers after the game went on. `auto.h` says where everything is.
 - The code in the game is at `AUTO_RAM_ADDRESS`. A pattern behind it shows whether the game uses that memory. A new game in `plan.py` needs a run where it stays.
 - A step can wait for a value in the memory of the game. Prefer that to a fixed time.
+- The sound of every game is checked after each time it goes on. In the emulator there may be at most one gap per second, or 5 in all. On both, 3 seconds after the
+  panel closes a game may have at most 0.75 buffers more sound ahead than before the panel opened the first time, and at least a quarter of it.
+  The limits and the reasons are at the top of `panel_auto.py`.
 - After any change here, run the tests that have to fail: `--between byte`, `fixed`, `register`, `cut` and `older`, and builds with `AUTO_FAULT=1` and `2`.
 
 It can't hear the sound, see the TV, or press the reset button. It says so at the end.

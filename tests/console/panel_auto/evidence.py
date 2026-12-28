@@ -41,12 +41,15 @@ def get_registers(header):
 class Note:
     def __init__(self, data):
         (self.number, self.what, self.ticks, self.a, self.b, self.step, self.reads, self.no_answers, self.real_buttons, self.pictures, self.silent,
-         self.missed, self.pattern, *self.vi) = struct.unpack('>16I', data)
+         self.missed, self.pattern, *self.vi, played, waiting, longest, reads) = struct.unpack('>20I', data)
+        # Bytes of sound ahead of the game, on average. The length of a waiting buffer can't be read, so it counts as the longest one.
+        self.buffer = longest
+        self.ahead = (played + waiting * longest) / reads if reads else 0
 
     def __str__(self):
         text = f'{self.number:3} {plan.KINDS.get(self.what, self.what)} ({self.a:X}, {self.b:X})'
         if self.what >= 10:
-            text += f', step {self.step}, {self.reads} reads, {self.pictures} pictures, {self.silent} silent'
+            text += f', step {self.step}, {self.reads} reads, {self.pictures} pictures, {self.silent} silent, {self.ahead:.0f} of {self.buffer} bytes ahead'
         return text
 
 

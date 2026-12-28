@@ -1,5 +1,6 @@
 """The N64 with the SC64, and the emulator with the same commands."""
 import os
+import re
 import subprocess
 import time
 
@@ -42,6 +43,9 @@ class Console:
 
     def go_home(self):
         self.deploy('reset')
+
+    def get_gaps(self, session):
+        return []       # Only the emulator has a list
 
     def get_settings_used(self):
         return None     # Only the emulator sees the commands
@@ -89,6 +93,20 @@ class Emulator:
             with open(os.path.join(self.out, f'emulator-{i}', 'events.log'), encoding='utf8', errors='replace') as f:
                 lines += [line.strip() for line in f if line.startswith('SC64 setting ')]
         return lines
+
+    def get_gaps(self, session):
+        """Seconds and gaps in the sound, for each time a game went on. The log ends with the emulator."""
+        stretches, now = [], 0.0
+        with open(os.path.join(self.out, f'emulator-{session}', 'events.log'), encoding='utf8', errors='replace') as f:
+            for line in f:
+                time_of = re.match(r'(?:GAP at=|WATCHLO )([\d.]+)', line)
+                now = float(time_of[1]) / 1000 if time_of else now
+                if line.startswith('PANEL changed'):
+                    stretches.append([now, now, 0])
+                elif stretches:
+                    stretches[-1][1] = now
+                    stretches[-1][2] += line.startswith('GAP ')
+        return [(end - start, gaps) for start, end, gaps in stretches]
 
     def request(self, text):
         path = os.path.join(self.folder, 'request')

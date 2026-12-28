@@ -2,12 +2,12 @@
 import struct
 
 PLAN, STATUS, NOTES, REGISTERS, SUMS = 0x3FD0000, 0x3FD4000, 0x3FD5000, 0x3FDD000, 0x3FDE000
-NOTE_SIZE, NOTES_MAX = 64, 480
+NOTE_SIZE, NOTES_MAX = 80, 400
 PICTURES, PICTURE_SIZE = 0x2800000, 0x50000
 MENU_PICTURE, MENU_PICTURE_SIZE = 0x2B20000, 0xA0000
 STATE = 0x2BE0000
 CART_FILE_SIZE = 0x3FE0000
-PLAN_MAGIC, STATUS_MAGIC, VERSION = 0x504C414E, 0x53544154, 1
+PLAN_MAGIC, STATUS_MAGIC, VERSION = 0x504C414E, 0x53544154, 2
 RUNS_MAX, STEPS_MAX, PATH_LENGTH = 8, 200, 128
 
 KINDS = {
@@ -82,6 +82,7 @@ class MischiefMakers(AnyGame):
 
 class OgreBattle(AnyGame):
     file = 'Ogre Battle 64 - Person of Lordly Caliber (USA) (Rev 1)'
+    start = AnyGame.start + AnyGame.play        # Before that, the screen is black between two scenes
 
 
 class PuzzleLeague(AnyGame):

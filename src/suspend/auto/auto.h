@@ -19,7 +19,7 @@
 #define AUTO_PLAN_ADDRESS       0x13FD0000
 #define AUTO_STATUS_ADDRESS     0x13FD4000
 #define AUTO_NOTES_ADDRESS      0x13FD5000
-#define AUTO_NOTES_MAX          480
+#define AUTO_NOTES_MAX          400
 /** @brief A state_header_t with the registers after a game was put back. */
 #define AUTO_REGISTERS_ADDRESS  0x13FDD000
 /** @brief Sums of the memory after a game was put back. */
@@ -38,7 +38,7 @@
 #define AUTO_STATUS_MAGIC       0x53544154      /* STAT */
 #define AUTO_RAM_MAGIC          0x4155544F      /* AUTO */
 #define AUTO_PATTERN            0x5A3C0000      /* and the lower half of the address */
-#define AUTO_VERSION            1
+#define AUTO_VERSION            2
 
 /* What a step does. All end after their time. */
 #define AUTO_PRESS              0       /* hold the buttons */
@@ -88,6 +88,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define AUTO_SOUND_READS        60
+
 typedef struct {
     uint8_t kind;
     uint8_t choice;             /**< In the panel */
@@ -121,6 +123,14 @@ typedef struct {
     uint32_t missed;            /**< Steps that ended without what they waited for */
 } auto_counts_t;
 
+/** @brief How much sound the chip had to play in the last AUTO_SOUND_READS reads of the controller. */
+typedef struct {
+    uint32_t bytes;             /**< Added up, only what plays */
+    uint32_t waiting;           /**< Reads with a second buffer */
+    uint32_t longest;           /**< The most that was left of a buffer */
+    uint32_t reads;
+} auto_sound_t;
+
 typedef struct {
     uint32_t number;            /**< From 1, written last */
     uint32_t what;
@@ -130,6 +140,7 @@ typedef struct {
     auto_counts_t counts;
     uint32_t pattern;           /**< Words of the pattern that changed, and of AUTO_RAM_MAGIC */
     uint32_t vi[3];             /**< Control, address and width of the picture */
+    auto_sound_t sound;
 } auto_note_t;
 
 typedef struct {
@@ -162,10 +173,11 @@ typedef struct {
     uint32_t last_picture;
     uint32_t last_answer;       /**< What the game got */
     auto_counts_t counts;
+    uint32_t sound[AUTO_SOUND_READS];       /**< Of each read. The highest bit means that a second buffer waits. */
     auto_step_t list[AUTO_STEPS_MAX];
 } auto_ram_t;
 
-_Static_assert(sizeof(auto_note_t) == 64, "auto_note_t");
+_Static_assert(sizeof(auto_note_t) == 80, "auto_note_t");
 _Static_assert(AUTO_PLAN_ADDRESS + sizeof(auto_plan_t) <= AUTO_STATUS_ADDRESS, "The plan is too large");
 _Static_assert(AUTO_NOTES_ADDRESS + AUTO_NOTES_MAX * sizeof(auto_note_t) <= AUTO_REGISTERS_ADDRESS, "Too many notes");
 _Static_assert(AUTO_PICTURES_ADDRESS + AUTO_PICTURES * AUTO_PICTURE_SIZE <= AUTO_MENU_PICTURE_ADDRESS, "Too many pictures");

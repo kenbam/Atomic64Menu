@@ -36,6 +36,8 @@
 
 #define AI_STATUS               REGISTER(0x0450000C)
 #define AI_BUSY                 (1 << 30)
+#define AI_FULL                 (1u << 31)
+#define AI_LEFT                 REGISTER(0x04500004)
 #define VI_REGISTERS            ((io32_t *) (0x04400000))
 #define MEMORY_MASK             (0x007FFFFF)
 
@@ -156,7 +158,9 @@ uint32_t auto_next (void) {
         auto_ram.counts.pictures++;
         auto_ram.last_picture = shown;
     }
-    auto_ram.counts.silent += !(cpu_io_read(AI_STATUS) & AI_BUSY);
+    uint32_t sound = cpu_io_read(AI_STATUS);
+    auto_ram.counts.silent += !(sound & AI_BUSY);
+    auto_ram.sound[auto_ram.counts.reads % AUTO_SOUND_READS] = (sound & AI_FULL) | cpu_io_read(AI_LEFT);
 
     auto_ram.last_answer = get_answer(since);
     cpu_io_write(REGISTER(address + sizeof(uint32_t)), auto_ram.last_answer);
@@ -185,17 +189,30 @@ static uint32_t count_changed_pattern (void) {
     return changed;
 }
 
+static auto_sound_t get_sound (void) {
+    auto_sound_t sound = { .reads = (auto_ram.counts.reads < AUTO_SOUND_READS) ? auto_ram.counts.reads : AUTO_SOUND_READS };
+    for (size_t i = 0; i < AUTO_SOUND_READS; i++) {
+        uint32_t left = auto_ram.sound[i] & ~AI_FULL;
+        sound.bytes += left;
+        sound.waiting += auto_ram.sound[i] >> 31;
+        sound.longest = (left > sound.longest) ? left : sound.longest;
+    }
+    return sound;
+}
+
 /** Leaves the memory of the SC64 writable or not. */
 static void note (uint32_t what, uint32_t a, uint32_t b, uint32_t writable) {
     uint32_t number = cart_read(STATUS_CART(notes));
     if ((number >= AUTO_NOTES_MAX) || (!writable && !cart_set_writable(true))) {
         return;
     }
+    const auto_sound_t sound = get_sound();
     const uint32_t words[] = {
         0, what, ticks(), a, b, auto_ram.step,
         auto_ram.counts.reads, auto_ram.counts.no_answers, auto_ram.counts.real_buttons, auto_ram.counts.pictures, auto_ram.counts.silent, auto_ram.counts.missed,
         count_changed_pattern(),
         cpu_io_read(&VI_REGISTERS[0]), cpu_io_read(&VI_REGISTERS[1]), cpu_io_read(&VI_REGISTERS[2]),
+        sound.bytes, sound.waiting, sound.longest, sound.reads,
     };
     _Static_assert(sizeof(words) == sizeof(auto_note_t), "words");
     uint32_t address = AUTO_NOTES_ADDRESS + number * sizeof(auto_note_t);

@@ -20,6 +20,12 @@ from tamper import KINDS, tamper
 FOLDER = '/Panel test/'
 SCRUB_SEED = 0x50414E45
 KEPT_STEP = 1       # src/menu/views/suspended.c
+# How much sound a game has ahead when the panel opens again after 3 seconds, against the first time it opened. The controller may be read just
+# before or just after the game adds a buffer, which makes a difference of nearly one. So it may be so many buffers more, or this part of the first.
+SOUND_SECONDS, SOUND_MORE, SOUND_LEAST = 3, 0.75, 0.25
+TICKS_PER_SECOND = 46875000
+# Gaps in the sound per second after a game went on. A few games have one or two when they load something.
+GAPS_LIMIT, GAPS_ALLOWED = 1, 5
 
 
 # tests/console/cart_memory/main.c
@@ -48,6 +54,7 @@ def make_cart_file(path, menu, number, plan_data):
 class Test:
     def __init__(self, options, console):
         self.options, self.console = options, console
+        self.first_sound = None
         self.points = []
         self.state = None
 
@@ -108,6 +115,30 @@ class Test:
                 if after.silent - before.silent > max(5, reads // 10):
                     slow.append(f'no sound in {after.silent - before.silent} of {reads} reads after note {before.number}')
         self.check(name + 'the game draws and plays sound between the panels', slow)
+        self.check_sound_ahead(name, in_game)
+
+    def check_sound_ahead(self, name, in_game):
+        """With less than before, the sound of a game has gaps. With more, it comes late."""
+        opened = [note for note in in_game if note.what == plan.OPENED]
+        self.first_sound = self.first_sound or (opened[0] if opened else None)
+        # The clock of the game stands still from one note of an opening to the end of the panel
+        others = [after for before, after in zip(opened, opened[1:]) if (after.ticks - before.ticks) % 2 ** 32 >= SOUND_SECONDS * TICKS_PER_SECOND]
+        others += [after for before, after in zip(in_game, in_game[1:]) if before.what == plan.WENT_ON and after.what == plan.OPENED]
+        if not others:
+            return
+        first, ahead = self.first_sound, [note.ahead for note in others]
+        least, most = first.ahead * SOUND_LEAST, first.ahead + SOUND_MORE * max(note.buffer for note in (first, *others))
+        print(f'      sound ahead: {first.ahead:.0f} bytes at first, then {min(ahead):.0f} to {max(ahead):.0f}, allowed {least:.0f} to {most:.0f}')
+        self.check(name + 'the sound is as far ahead as at first', [f'{note.ahead:.0f} bytes at note {note.number}'
+                   for note in others if not least <= note.ahead <= most])
+
+    def check_gaps(self):
+        faults = []
+        for session in range(1, self.session + 1):
+            for number, (seconds, gaps) in enumerate(self.console.get_gaps(session), 1):
+                if gaps > max(GAPS_ALLOWED, seconds * GAPS_LIMIT):
+                    faults.append(f'{gaps} in {seconds:.1f} s, session {session}, time {number}')
+        self.check('no gaps in the sound after a game went on', faults)
 
     def go(self):
         options, part = self.options, plan.get_part(self.options.part, plan.GAMES[self.options.game])
@@ -121,6 +152,8 @@ class Test:
                     break
         finally:
             self.console.stop()
+        if not options.console:
+            self.check_gaps()
         used = self.console.get_settings_used()
         if used is not None:
             self.check('the counter of the play time in the SC64 is not touched', [f'{len(used)} commands, first: {used[0]}'] if used else [])
