@@ -91,6 +91,12 @@ with the code, with file and line, and the input or timing that triggers them.
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls
   `virtual_pak_prepare_launch` or `virtual_pak_finish_before_launch` first.
+- **Nobody asked for a write.** The menu writes to a pak only when the user asks for it. Finding out what is in a controller, showing what
+  is on a pak, and starting the menu only read. A write to 0x8000 counts too: some paks without banks take it for their first block.
+  `src/libdragon/joypad_accessory.patch` recognizes a formatted pak by its ID. Only without a valid one does libdragon's test write to the first
+  block and put it back. The number of banks then comes from the ID, which can be wrong both ways: `pak_io_count_banks` finds the real one, and it
+  writes, so it belongs behind a question to the user. Never call `cpak_*` or `cpakfs_*`: they count banks by writing to each. The one exception is
+  the way back from a virtual pak, which `virtual_pak_finish` does by itself on the pak with its marker.
 - **Cartridge memory.** While the menu runs on an SC64, the memory from 0x10400000 to 0x13630000 holds the next game
   (`rom_preload.c`), the covers, the heartbeat of test builds, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
   to stay under 4 MB. Anything that loads into the cartridge goes through `flashcart_load_*`, which turns all of that off first.

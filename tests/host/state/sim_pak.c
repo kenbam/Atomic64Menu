@@ -1,5 +1,7 @@
 #include "host.h"
 #include "libdragon.h"
+#include "libdragon/pak_detect.h"
+#include "menu/pak_image.h"
 #include "sim_pak.h"
 
 sim_pak_t sim[4];
@@ -32,6 +34,8 @@ void sim_insert (int port, int banks) {
     sim[port].type = JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
     sim[port].banks = banks;
     sim[port].bank = 0;
+    sim[port].no_select = false;
+    sim[port].switches = 0;
     for (int i = 0; i < banks * BANK; i++) {
         sim[port].data[i] = rand();
     }
@@ -41,7 +45,16 @@ void joypad_poll (void) {}
 uint32_t exception_reset_time (void) { return 0; }
 uint64_t get_ticks_us (void) { static uint64_t now; return now += 1000; }
 joypad_accessory_type_t joypad_get_accessory_type (joypad_port_t port) { return sim[port].type; }
-bool cpak_supports_bankswitching (joypad_port_t port) { return sim[port].banks > 1; }
+void pak_detect_set_switching (int port, bool switching) { sim[port].switches = switching ? 1 : -1; }
+
+/** Like joypad_accessory.patch: the ID says it, or without one a test does. */
+bool cpak_supports_bankswitching (joypad_port_t port) {
+    if (sim[port].switches != 0) {
+        return sim[port].switches > 0;
+    }
+    int banks = pak_image_banks(sim[port].data);
+    return banks > 0 ? banks > 1 : !sim[port].no_select;
+}
 
 static int start_command (int port) {
     sim_commands++;
@@ -72,11 +85,12 @@ int joybus_accessory_write (int port, uint16_t address, const uint8_t *data) {
     if (status != JOYBUS_ACCESSORY_IO_STATUS_OK) {
         return status;
     }
-    if (address == 0x8000 && sim[port].banks > 1) {
+    if (address == 0x8000 && !sim[port].no_select) {
         // Only as many address lines as the pak has.
         sim[port].bank = data[0] % sim[port].banks;
         return status;
     }
+    address %= 0x8000;
     CHECK(address < BANK && address % 32 == 0);
     sim_writes++;
     if (power_is_cut()) {

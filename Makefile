@@ -300,6 +300,8 @@ ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
+# Takes the place of the file in libdragon.a. Its headers and the file itself are only in the source of libdragon.
+OBJS += $(BUILD_DIR)/libdragon/joypad_accessory.o
 
 # After other flags, all objects are old.
 $(shell mkdir -p $(BUILD_DIR); echo '$(FLAGS) $(RDP_CHECK)' | cmp -s - $(BUILD_DIR)/flags || echo '$(FLAGS) $(RDP_CHECK)' > $(BUILD_DIR)/flags)
@@ -314,6 +316,14 @@ $(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator
 $(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
 	@echo "    [CC] $<"
 	@$(N64_CC) -c $(N64_CFLAGS) -MMD -w -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/rdpq -I $(LIBDRAGON_DIR)/src/rspq -o $@ $<
+
+$(BUILD_DIR)/libdragon/joypad_accessory.c: $(LIBDRAGON_DIR)/src/joybus/joypad_accessory.c $(SOURCE_DIR)/libdragon/joypad_accessory.patch
+	@mkdir -p $(dir $@)
+	@patch -s -F0 -o $@ $< $(SOURCE_DIR)/libdragon/joypad_accessory.patch
+
+$(BUILD_DIR)/libdragon/joypad_accessory.o: $(BUILD_DIR)/libdragon/joypad_accessory.c
+	@echo "    [CC] $<"
+	@$(N64_CC) -c $(N64_CFLAGS) -MMD -Wno-implicit-fallthrough -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/joybus -o $@ $<
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \

@@ -12,6 +12,7 @@
 #include <libdragon.h>
 
 #include "flashcart/sector_cache.h"
+#include "libdragon/pak_detect.h"
 #include "pak_image.h"
 #include "pak_io.h"
 #include "sound.h"
@@ -143,6 +144,11 @@ static transfer_t start (int port, int total, pak_progress_t progress, const cha
     };
 }
 
+/** Without banks to select, all of them would be the first one. The pak was put in again since its banks were counted. */
+static pak_err_t check_banks (const transfer_t *t, int banks) {
+    return !pak_io_is_present(t->port) ? PAK_ERR_MISSING : banks > 1 && !t->switches ? PAK_ERR_CHANGED : PAK_OK;
+}
+
 static pak_err_t finish (transfer_t *t, pak_err_t err) {
     // Games and libdragon expect the first bank.
     pak_err_t bank_err = t->bank != 0 && pak_io_is_present(t->port) ? select_bank(t, 0) : PAK_OK;
@@ -202,7 +208,7 @@ pak_err_t pak_io_read_banks (int port, int banks, uint8_t *bank_data, pak_use_ba
     uint8_t first_page[PAK_PAGE_SIZE];
     transfer_t t = start(port, BANK_BLOCKS, progress, message);
     t.parts = banks;
-    pak_err_t err = pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
+    pak_err_t err = check_banks(&t, banks);
     for (int bank = 0; bank < banks && err == PAK_OK; bank++) {
         start_part(&t, bank, BANK_BLOCKS);
         err = read_bank(&t, bank, bank_data);
@@ -292,7 +298,7 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
 
     transfer_t t = start(port, 0, NULL, message);
     t.parts = banks;
-    pak_err_t err = pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
+    pak_err_t err = check_banks(&t, banks);
     if (err == PAK_OK) {
         // The time between reading and writing is enough to swap paks.
         err = check_same_pak(&t, first_page);
@@ -343,13 +349,29 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
     return finish(&t, err);
 }
 
+/** Select the first bank, and see if a pak took that for a write to its first block, which holds the probe. */
+static pak_err_t test_switching (transfer_t *t, const uint8_t *probe) {
+    uint8_t value[PAK_BLOCK_SIZE] = {0};
+    uint8_t found[PAK_BLOCK_SIZE];
+    pak_err_t err = transfer_block(t->port, BANK_SELECT, value, true);
+    if (err == PAK_OK) {
+        err = transfer_block(t->port, 0, found, false);
+    }
+    if (err != PAK_OK) {
+        return err;
+    }
+    t->bank = 0;
+    t->switches = memcmp(found, probe, sizeof(found)) == 0;
+    if (!t->switches && memcmp(found, value, sizeof(found)) != 0) {
+        return PAK_ERR_READ;
+    }
+    pak_detect_set_switching(t->port, t->switches);
+    return PAK_OK;
+}
+
 pak_err_t pak_io_count_banks (int port, int *banks) {
     *banks = 1;
     transfer_t t = start(port, 1, NULL, NULL);
-    if (!t.switches) {
-        return pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
-    }
-
     uint8_t label[PAK_BLOCK_SIZE];
     pak_err_t err = move_block(&t, 0, label, false);
     if (err != PAK_OK) {
@@ -362,8 +384,12 @@ pak_err_t pak_io_count_banks (int port, int *banks) {
     for (int i = 0; i < PAK_BLOCK_SIZE; i++) {
         probe[i] = ~label[i];
     }
+    probe[0] = probe[0] ? probe[0] : 1;     // Zeros are what test_switching() writes
     err = move_block(&t, 0, probe, true);
-    while (err == PAK_OK && *banks < 64) {
+    if (err == PAK_OK) {
+        err = test_switching(&t, probe);
+    }
+    while (err == PAK_OK && t.switches && *banks < 64) {
         err = move_block(&t, *banks * BANK_BLOCKS, found, false);
         if (err == PAK_OK && memcmp(found, probe, sizeof(found)) == 0) {
             break;

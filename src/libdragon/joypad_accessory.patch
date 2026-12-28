@@ -1,0 +1,213 @@
+Recognizes a formatted Controller Pak without writing to it. For src/joybus/joypad_accessory.c of the libdragon commit in the Makefile.
+--- a/joypad_accessory.c
++++ b/joypad_accessory.c
+@@ -16,6 +16,7 @@
+ #include "timer.h"
+ #include "joypad_internal.h"
+ #include "../rand_internal.h"
++#include "libdragon/pak_detect.h"
+ 
+ static void joypad_accessory_library_init(void);
+ static void joypad_accessory_library_close(void);
+@@ -316,6 +317,128 @@
+     }
+ }
+ 
++/** @brief Steps before the first write, all of them in JOYPAD_ACCESSORY_STATE_DETECT_INIT. */
++typedef enum
++{
++    PAK_STEP_ID,            ///< An ID block was read
++    PAK_STEP_LABEL,         ///< The first block was read
++    PAK_STEP_POWER_OFF,     ///< The Transfer Pak was turned off
++} pak_step_t;
++
++/** @brief Not in joypad_accessory_t, because other files of the library know its size. */
++static struct
++{
++    pak_step_t step;
++    unsigned id;            ///< Which copy of the ID is read
++    bool bank_selected;     ///< The IDs are read for the second time, now surely from bank 0
++    uint8_t label[JOYBUS_ACCESSORY_DATA_SIZE];  ///< The first block before anything was written
++} pak_detects[JOYPAD_PORT_COUNT];
++
++static const uint8_t pak_id_addresses[] = { 0x20, 0x60, 0x80, 0xC0 };
++
++/** @brief Check an ID block like find_id() in pak_image.c. */
++static bool pak_id_is_valid(const uint8_t *id)
++{
++    uint16_t sum = 0;
++    for (int i = 0; i < 28; i += 2) { sum += (id[i] << 8) | id[i + 1]; }
++    uint16_t first = (id[28] << 8) | id[29];
++    uint16_t second = (id[30] << 8) | id[31];
++    // DexDrive files have a second checksum that is wrong in a known way.
++    return first == sum && (second == (uint16_t)(0xFFF2 - sum) || (sum == 0x0101 && second == 0xFEFD));
++}
++
++static void pak_read(joypad_port_t port, uint16_t address)
++{
++    volatile joypad_accessory_t *accessory = &joypad_accessories_hot[port];
++    accessory->error = JOYPAD_ACCESSORY_ERROR_PENDING;
++    accessory->retries = 0;
++    joybus_accessory_read_async(port, address, joypad_accessory_detect_read_callback, (void *)port);
++}
++
++static void pak_read_ids(joypad_port_t port, bool bank_selected)
++{
++    joypad_accessories_hot[port].state = JOYPAD_ACCESSORY_STATE_DETECT_INIT;
++    pak_detects[port].step = PAK_STEP_ID;
++    pak_detects[port].id = 0;
++    pak_detects[port].bank_selected = bank_selected;
++    pak_read(port, pak_id_addresses[0]);
++}
++
++static void pak_found(joypad_port_t port, bool bankswitching)
++{
++    volatile joypad_accessory_t *accessory = &joypad_accessories_hot[port];
++    accessory->transfer_pak_status.raw = 0x00;
++    accessory->cpak_bankswitching = bankswitching;
++    accessory->cpak_curbank = 0;
++    accessory->state = JOYPAD_ACCESSORY_STATE_IDLE;
++    accessory->type = JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
++}
++
++/**
++ * @brief Recognize a Controller Pak by what is on it. Nothing is written before this has failed.
++ *
++ * A write to 0x8000 isn't safe either: some paks without banks take it for their first block.
++ *
++ * @retval true Another command was sent, or the pak was found
++ * @retval false Go on with writing
++ */
++static bool pak_detect_step(joypad_port_t port, const uint8_t *data)
++{
++    typeof(pak_detects[0]) *detect = &pak_detects[port];
++    switch (detect->step)
++    {
++    case PAK_STEP_ID:
++        if (pak_id_is_valid(data))
++        {
++            // The number of banks. A pak can have more, see pak_io_count_banks().
++            pak_found(port, data[26] > 1);
++            return true;
++        }
++        if (++detect->id < sizeof(pak_id_addresses))
++        {
++            pak_read(port, pak_id_addresses[detect->id]);
++            return true;
++        }
++        if (detect->bank_selected) { return false; }
++        detect->step = PAK_STEP_LABEL;
++        pak_read(port, JOYBUS_ACCESSORY_ADDR_LABEL);
++        return true;
++
++    case PAK_STEP_LABEL:
++        if (memcmp(data, PAK_MARKER_TEXT, sizeof(PAK_MARKER_TEXT)) == 0)
++        {
++            // A game broke the IDs of a virtual pak. The way back to the player's saves needs this block.
++            pak_found(port, false);
++            return true;
++        }
++        memcpy(detect->label, data, sizeof(detect->label));
++        // Step 1: Ensure Transfer Pak is turned off
++        uint8_t write_data[JOYBUS_ACCESSORY_DATA_SIZE];
++        memset(write_data, JOYBUS_ACCESSORY_PROBE_TRANSFER_PAK_OFF, sizeof(write_data));
++        detect->step = PAK_STEP_POWER_OFF;
++        joypad_accessories_hot[port].error = JOYPAD_ACCESSORY_ERROR_PENDING;
++        joypad_accessories_hot[port].retries = 0;
++        joybus_accessory_write_async(
++            port, JOYBUS_ACCESSORY_ADDR_PROBE, write_data,
++            joypad_accessory_detect_write_callback, (void *)port
++        );
++        return true;
++
++    default:
++        return false;
++    }
++}
++
++void pak_detect_set_switching(int port, bool switching)
++{
++    disable_interrupts();
++    if (joypad_accessories_hot[port].type == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK)
++    {
++        joypad_accessories_hot[port].cpak_bankswitching = switching;
++    }
++    enable_interrupts();
++}
++
+ static void joypad_accessory_detect_state_machine(
+     joypad_port_t port,
+     const joybus_cmd_n64_accessory_read_port_t *cmdr,
+@@ -326,6 +449,9 @@
+     joypad_accessory_state_t state = accessory->state;
+     uint8_t write_data[JOYBUS_ACCESSORY_DATA_SIZE];
+ 
++    // The controller was unplugged while a command was on its way
++    if (!joypad_accessory_state_is_detecting(state)) { return; }
++
+     // Cancel accessory detection during reset
+     if(exception_reset_time() > 0)
+     {
+@@ -338,6 +464,8 @@
+     switch (state)
+     {
+     case JOYPAD_ACCESSORY_STATE_DETECT_INIT:
++        if (pak_detect_step(port, cmdr ? cmdr->recv.data : NULL)) { break; }
++        if (pak_detects[port].bank_selected) { goto backup_label; }
+         // Transfer Pak has been turned off; reset Transfer Pak status
+         accessory->transfer_pak_status.raw = 0x00;
+         // Step 2A: Set Controller Pak "linear paging bank" to 0
+@@ -352,6 +480,11 @@
+         break;
+     
+     case JOYPAD_ACCESSORY_STATE_DETECT_CPAK_BANK_WRITE0:
++        // A game can leave another bank selected
++        pak_read_ids(port, true);
++        break;
++
++    backup_label:
+         // Step 2B: Backup the Controller Pak "label" area
+         accessory->state = JOYPAD_ACCESSORY_STATE_DETECT_CPAK_LABEL_BACKUP;
+         accessory->error = JOYPAD_ACCESSORY_ERROR_PENDING;
+@@ -363,6 +496,11 @@
+         break;
+ 
+     case JOYPAD_ACCESSORY_STATE_DETECT_CPAK_LABEL_BACKUP:        
++        if (memcmp(cmdr->recv.data, PAK_MARKER_TEXT, sizeof(PAK_MARKER_TEXT)) == 0)
++        {
++            pak_found(port, false);
++            break;
++        }
+         // Step 2C: Overwrite the Controller Pak "label" area
+         memcpy((void *)accessory->cpak_label_backup, cmdr->recv.data, sizeof(cmdr->recv.data));
+         accessory->state = JOYPAD_ACCESSORY_STATE_DETECT_CPAK_LABEL_WRITE0;
+@@ -442,6 +580,8 @@
+             break;
+         }
+         accessory->cpak_bankswitching = false;
++        // The writes to 0x8000 were in the first block before the backup was made
++        memcpy((void *)accessory->cpak_label_backup, pak_detects[port].label, sizeof(accessory->cpak_label_backup));
+         /* fallthrough: since bankswitching never happened, we're ready to restore the label */
+     case JOYPAD_ACCESSORY_STATE_DETECT_CPAK_BANK_WRITE0_AGAIN:
+         // Step 2H: Restore the Controller Pak "label" area
+@@ -660,16 +800,10 @@
+     // Don't interrupt other accessory operations if they are still running
+     if (accessory->state == JOYPAD_ACCESSORY_STATE_IDLE)
+     {
+-        // Step 1: Ensure Transfer Pak is turned off
+-        uint8_t data[JOYBUS_ACCESSORY_DATA_SIZE];
+-        memset(data, JOYBUS_ACCESSORY_PROBE_TRANSFER_PAK_OFF, sizeof(data));
+-        accessory->state = JOYPAD_ACCESSORY_STATE_DETECT_INIT;
+-        accessory->error = JOYPAD_ACCESSORY_ERROR_PENDING;
+-        accessory->retries = 0;
+-        joybus_accessory_write_async(
+-            port, JOYBUS_ACCESSORY_ADDR_PROBE, data,
+-            joypad_accessory_detect_write_callback, (void *)port
+-        );
++        // The motor of a Rumble Pak that was here before. Reset would write to this pak otherwise.
++        joypad_devices_hot[port].rumble_method = JOYPAD_RUMBLE_METHOD_NONE;
++        joypad_devices_hot[port].rumble_active = false;
++        pak_read_ids(port, false);
+     }
+ }
+ 

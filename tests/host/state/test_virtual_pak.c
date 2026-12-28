@@ -68,6 +68,10 @@ static pak_err_t launch (void) {
 }
 
 static pak_err_t finish (void) {
+    // The menu starts again after a game, and only knows what the ID says.
+    for (int port = 0; port < 4; port++) {
+        sim[port].switches = 0;
+    }
     return virtual_pak_finish(0, NULL);
 }
 

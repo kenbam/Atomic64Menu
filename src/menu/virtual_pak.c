@@ -15,6 +15,7 @@
 
 #include <libdragon.h>
 
+#include "libdragon/pak_detect.h"
 #include "menu_paths.h"
 #include "pak_backup.h"
 #include "pak_banks.h"
@@ -34,7 +35,7 @@
 #define TITLE_FILE          "title.txt"
 #define PORT                (0)
 #define PORT_COUNT          (4)
-#define MARKER_TEXT         "VIRTUAL PAK"
+#define MARKER_TEXT         PAK_MARKER_TEXT
 
 typedef enum {
     PHASE_NONE = 0,
@@ -373,6 +374,10 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
     open_pak_t pak;
     pak_copy_t copy;
     char damaged_path[PAK_BACKUP_PATH_LENGTH];
+    if (source->wanted_hashes.banks > 1) {
+        // The backup is of this pak. What is on it now can be a virtual pak that says it has only one.
+        pak_detect_set_switching(port, true);
+    }
     pak_err_t err = open_pak_known(&pak, port, source->wanted_hashes.banks);
     if (err == PAK_OK && memcmp(pak.header, page, PAK_PAGE_SIZE) != 0) {
         err = PAK_ERR_CHANGED;

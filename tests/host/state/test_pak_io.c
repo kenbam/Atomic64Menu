@@ -57,7 +57,44 @@ static void test_swap_between_banks (void) {
     swap_before_bank = -1;
 }
 
+/** The ID can name more or fewer banks than there are, and some paks take a bank selection for a write to the first block. */
+static void test_count_formatted (void) {
+    static const uint8_t serial[24] = "SERIAL";
+    for (int banks = 1; banks <= 4; banks *= 2) {
+        for (int named = 1; named <= 4; named *= 2) {
+            for (int no_select = 0; no_select <= (banks == 1); no_select++) {
+                for (int label = 0; label < 3; label++) {
+                    sim_reset();
+                    sim_insert(0, banks);
+                    sim[0].no_select = no_select;
+                    pak_image_format(sim[0].data, named, serial);
+                    memset(sim[0].data, label == 0 ? 0 : label == 1 ? 0xFF : 0x5A, 32);
+                    memcpy(now, sim[0].data, sizeof(now));
+                    int count;
+                    CHECK(pak_io_count_banks(0, &count) == PAK_OK && count == banks && sim[0].bank == 0);
+                    // The first block is only lost if the ID of such a pak names banks that it doesn't have.
+                    int from = no_select && named > 1 ? 32 : 0;
+                    CHECK(memcmp(now + from, sim[0].data + from, (banks * BANK) - from) == 0);
+                    CHECK(cpak_supports_bankswitching(0) == !no_select);
+                }
+            }
+        }
+    }
+}
+
+/** A large pak that is formatted as a small one was put in again. Its other banks can't be told from the first. */
+static void test_banks_not_known (void) {
+    static const uint8_t serial[24] = "SERIAL";
+    sim_reset();
+    sim_insert(0, 4);
+    pak_image_format(sim[0].data, 1, serial);
+    memcpy(now, sim[0].data, sizeof(now));
+    CHECK(write_all(4) == PAK_ERR_CHANGED && sim_commands == 0);
+}
+
 int main (void) {
+    test_count_formatted();
+    test_banks_not_known();
     for (int banks = 1; banks <= 4; banks *= 2) {
         sim_reset();
         sim_insert(0, banks);
@@ -85,6 +122,7 @@ int main (void) {
     sim[0].type = JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
     CHECK(read_all(1) == PAK_ERR_MISSING && sim_commands == 0);
     sim_insert(0, 1);
+    sim[0].no_select = true;        // Selecting a bank is a write
     sim_bad_every = 1;
     CHECK(read_all(1) == PAK_ERR_READ);
 
