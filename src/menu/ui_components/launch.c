@@ -94,7 +94,7 @@ void ui_components_launch_draw (float progress, const char *title, surface_t *la
     draw_cartridge(y, label_width, label_height, label != NULL);
     draw_console(progress >= 1.0f);
     canvas_fill(bar_x, BAR_Y, bar_x + BAR_WIDTH, BAR_Y + 6, RGBA32(0x34, 0x34, 0x3E, 0xFF));
-    canvas_fill(bar_x, BAR_Y, bar_x + (int)(BAR_WIDTH * progress), BAR_Y + 6, PROGRESSBAR_DONE_COLOR);
+    canvas_fill(bar_x, BAR_Y, bar_x + (int)(BAR_WIDTH * progress), BAR_Y + 6, ui_components_get_progress_color());
 
     rdpq_textparms_t parms = {
         .style_id = STL_DEFAULT,
