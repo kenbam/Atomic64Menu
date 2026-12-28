@@ -13,12 +13,14 @@
 	- A weak power supply can cost saves, so the menu says when the voltage is too low.
 
 - **Better**
+	- Scrolling is calmer: the selection no longer swings past its row.
 	- Poster scrolls more smoothly, and covers appear sooner after files have changed.
 	- The setup tool leaves out more cheats that break a game, and 13 more games have a list that was chosen by hand.
 
 - **Fixed**
 	- A stuck button on one controller no longer blocks the menu for the others.
 	- Without an Expansion Pak, a long text file could stop the menu.
+	- When there is not enough memory for a folder, the menu says so. It said that the card needs a check.
 	- The menu could halt the graphics processor in the middle of a jump, and a game would then start wrong. It was shown with a test program, and never seen in a game.
 
 ## First release
