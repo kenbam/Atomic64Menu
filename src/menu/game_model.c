@@ -562,7 +562,7 @@ static void try_missed_again (game_model_t *model) {
         model->second_try = NULL;
         model->tried_at = TICKS_READ();
     }
-    if (model->in_start_scene || model->second_try || model->second_tries == SECOND_TRIES_MAX || TICKS_SINCE(model->tried_at) < TICKS_FROM_MS(500)) {
+    if (model->in_start_scene || model->second_try || model->second_tries == SECOND_TRIES_MAX || (uint32_t)TICKS_SINCE(model->tried_at) < (uint32_t)TICKS_FROM_MS(500)) {
         return;
     }
     model->tried_at = TICKS_READ();
