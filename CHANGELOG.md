@@ -13,6 +13,7 @@
 	- Without an Expansion Pak, the list of your games takes about 1,000 games instead of 800.
 	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
 	- The 3D box turns more smoothly while an MP3 plays.
+	- The menu no longer stops for a moment when you pick up a box, or hold it closer for the first time.
 	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
 
 - **Fixed**

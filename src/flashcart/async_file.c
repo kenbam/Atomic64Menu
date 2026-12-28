@@ -48,6 +48,10 @@ int64_t async_file_get_size (async_file_t *async) {
     return fseek(async->file, 0, SEEK_END) == 0 ? ftell(async->file) : -1;
 }
 
+bool async_file_go_to (async_file_t *async, uint32_t offset) {
+    return !async->has_fil || file_seek(&async->fil, offset) != FILE_SEEK_GOES_ON;
+}
+
 bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
     return async->has_fil ? file_read_at(&async->fil, offset, out, size)
         : fseek(async->file, offset, SEEK_SET) == 0 && fread(out, 1, size, async->file) == size;

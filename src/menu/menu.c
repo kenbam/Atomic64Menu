@@ -649,6 +649,9 @@ void menu_run (boot_params_t *boot_params) {
                 counts_space = card_space_poll();      // Its reads would hold up the others
             }
             card_tasks_look_for_games(menu, has_time && !is_loading && !counts_space, TICKS_SINCE(frame_start) < TICKS_FROM_MS(MUCH_TIME_MS));
+            if (has_time && !is_loading && !counts_space) {
+                card_tasks_go_through_packs(menu);
+            }
             remote_end_step("library");
             remote_end_frame();
         } else {

@@ -22,6 +22,13 @@ static uint8_t cartridge[6 << 20] __attribute__((aligned(16)));
 static int lines_copied, card_commands, fat_reads;
 static FATFS fs;
 
+// The time that the console needed for a sector of the FAT that was in cartridge memory, and nothing for the rest
+#define SECTOR_US           (700)
+static uint32_t now_us;
+#define TICKS_READ()        (now_us)
+#define TICKS_SINCE(t)      (now_us - (t))
+#define TICKS_FROM_US(us)   (us)
+
 static void pi_dma_read_data (void *src, void *dst, size_t length) { lines_copied++; memcpy(dst, src, length); }
 static void pi_dma_read_data_start (void *src, void *dst, size_t length) { pi_dma_read_data(src, dst, length); }
 static void background_load_forget_all (void) {}
@@ -64,6 +71,7 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
 
 DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     fat_reads += sector >= fs.fatbase && sector < fs.fatbase + fs.fsize;
+    now_us += SECTOR_US;
     return __wrap_disk_read(drive, buffer, sector, count);
 }
 
@@ -106,6 +114,7 @@ char *strip_fs_prefix (char *path) { return strchr(path, ':') + 1; }
 
 #include "flashcart/file_seek.c"
 #include "flashcart/async_file.c"
+#include "menu/pack_ahead.c"
 
 /* The tests */
 
@@ -127,13 +136,16 @@ static void write_numbers (FIL *file, uint32_t offset, uint32_t size) {
 }
 
 static int longest_fat, longest_lines, longest_commands, frames;
+static uint32_t started_at, longest_us;
 
 /** What one call may cost counts, because the menu stands still for so long. */
 static void start_count (void) {
     fat_reads = lines_copied = card_commands = 0;
+    started_at = now_us;
 }
 
 static void end_count (void) {
+    longest_us = MAX(longest_us, now_us - started_at);
     longest_fat = MAX(longest_fat, fat_reads);
     longest_lines = MAX(longest_lines, lines_copied);
     longest_commands = MAX(longest_commands, card_commands);
@@ -238,6 +250,74 @@ static void test_card (int type, int cluster, uint32_t size, bool in_pieces) {
     memset(card, 0, 64 << 20);
 }
 
+/** Every 8 clusters, the file goes on in another part of the FAT. On a real card, the boxes were in many pieces and stopped the menu for 60 ms. */
+static void test_scattered (void) {
+    snprintf(situation, sizeof(situation), "scattered");
+    const uint32_t cluster = 32768, size = 160 << 20, count = size / cluster;
+    __wrap_disk_initialize(0);
+    MKFS_PARM format = { .fmt = FM_FAT32, .au_size = cluster };
+    CHECK(f_mkfs("", &format, work, sizeof(work)) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    FIL file;
+    CHECK(f_mkdir("/menu") == FR_OK);
+    make_file(&file, "/menu/boxes.pack", size, NULL);
+    uint32_t first = file.obj.sclust;
+    CHECK(f_close(&file) == FR_OK);
+    uint32_t *fat = (uint32_t *)(card + (uint64_t)fs.fatbase * SECTOR);
+    for (uint32_t i = 0; i < count; i++) {
+        CHECK(fat[first + i] == (i == count - 1 ? 0x0FFFFFFF : first + i + 1));
+    }
+    #define PLACE(i) (first + ((i) / 16 * 8) + ((i) / 8 % 2) * (count / 2) + ((i) % 8))
+    for (uint32_t i = 0; i < count; i++) {
+        fat[PLACE(i)] = i == count - 1 ? 0x0FFFFFFF : PLACE(i + 1);
+    }
+    CHECK(f_mount(&fs, "", 1) == FR_OK && f_open(&file, "/menu/boxes.pack", FA_READ | FA_WRITE) == FR_OK);
+    uint32_t places[] = { size - PART, 4096, size / 2, size - 3 * PART };
+    for (int i = 0; i < 4; i++) {
+        write_numbers(&file, places[i], PART);
+    }
+    CHECK(f_close(&file) == FR_OK);
+
+    async_file_t async;
+    async_file_open(&async, NULL, "sd:/menu/boxes.pack");
+    longest_us = frames = 0;
+    read_part(&async, places[0], PART, 0);
+    CHECK(frames > 20);
+    for (int i = 1; i < 4; i++) {
+        read_part(&async, places[i], PART, 0);
+    }
+    printf("Scattered: %u us in a call, %d frames\n", longest_us, frames);
+    // A look at the time comes after some clusters, and then the clusters of the part itself, which is not in one piece.
+    CHECK(longest_us <= STEP_US + (LOOK_CLUSTERS + 16) * SECTOR_US);
+    f_close(&async.fil);
+
+    // While the menu is idle, it finds the places for all jumps. Something new on the card makes it start again.
+    for (int time = 0; time < 2; time++) {
+        FIL other;
+        CHECK(f_open(&other, time ? "/b" : "/a", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_lseek(&other, cluster) == FR_OK && f_close(&other) == FR_OK);
+        int polls = 0;
+        do {
+            CHECK(++polls < 1000);
+            start_count();
+            pack_ahead_poll("sd:/");
+            CHECK(now_us - started_at <= STEP_US + (LOOK_CLUSTERS * SECTOR_US) + 1000);
+        } while (next < PACK_COUNT);
+        CHECK(polls > 20 && !is_open);
+        start_count();
+        pack_ahead_poll("sd:/");
+        CHECK(now_us == started_at);
+        async_file_open(&async, NULL, "sd:/menu/boxes.pack");
+        for (int i = 0; i < 4; i++) {
+            frames = 0;
+            snprintf(situation, sizeof(situation), "after the packs, time %d", time);
+            read_part(&async, places[i], PART, 0);
+            CHECK(frames <= 5);
+        }
+        f_close(&async.fil);
+    }
+    f_mount(NULL, "", 0);
+    memset(card, 0, 64 << 20);
+}
+
 int main (void) {
     card = mmap(NULL, CARD_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     CHECK(card != MAP_FAILED);
@@ -249,4 +329,5 @@ int main (void) {
             test_card(type ? FM_EXFAT : FM_FAT32, clusters[i / 2], 160 << 20, i % 2);
         }
     }
+    test_scattered();
 }
