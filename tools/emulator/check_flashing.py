@@ -13,7 +13,7 @@ import functools
 import glob
 import sys
 
-COLUMNS, ROWS, SAMPLES = 32, 24, 4      # Places on the screen, and pixels per place in each direction
+COLUMNS, ROWS, SAMPLES = 32, 24, 10     # Places on the screen, and pixels per place in each direction. With fewer, a thin line that moves flickers
 BRIGHTER, DARK_ENOUGH = 0.1, 0.8
 RED_SHARE, REDDER = 0.8, 20
 FLASHES_MAX, AREA_MAX = 3, 0.25
