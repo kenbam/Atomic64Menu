@@ -70,7 +70,7 @@ bool look_label_begin (uint32_t key, int width, int height) {
         oldest = labels[i].used < labels[oldest].used ? i : oldest;
     }
     surface_t *picture = &labels[oldest].picture;
-    if (made >= NEW_PER_FRAME || labels[oldest].used == frame) {
+    if (!is_memory_expanded() || made >= NEW_PER_FRAME || labels[oldest].used == frame) {
         return false;
     }
     if (picture->buffer && (picture->width != width || picture->height != height)) {
