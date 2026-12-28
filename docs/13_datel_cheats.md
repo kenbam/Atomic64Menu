@@ -52,7 +52,7 @@ Lists on the web often mix the codes for all versions of a game. The [setup tool
 
 ## What doesn't work
 - Codes that wait for the button of a GameShark, and `DE` codes. Codes for the Xplorer 64 are unlikely to work.
-- Games made with libdragon. They start without cheats. Xeno Crisis is one of them.
+- Games made with RDK or libdragon. They start without cheats. Xeno Crisis is one of them.
 - F-Zero X together with its expansion disk.
 - While cheats are on, games see 4 MB of memory, because the cheats use the rest. Games that need the Expansion Pak still see all of it.
 - Donkey Kong 64 leaves room for about 40 codes, the Zelda games for about 330. The menu does not turn on a cheat that has no space left, and names one that was on before and no longer fits.

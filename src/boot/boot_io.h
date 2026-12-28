@@ -223,7 +223,7 @@ typedef struct {
 #define AI                          ((ai_regs_t *) AI_BASE)
 
 #define AI_SR_DMA_BUSY              (1 << 30)
-#define AI_SR_FIFO_FULL             (1 << 31)
+#define AI_SR_FIFO_FULL             (1u << 31)
 #define AI_CR_DMA_ON                (1 << 0)
 
 /**

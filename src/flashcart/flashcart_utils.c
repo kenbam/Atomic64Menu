@@ -10,6 +10,7 @@
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 
+#include "cart_memory.h"
 #include "flashcart_utils.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -46,6 +47,10 @@ void pi_dma_write_data (void *src, void *dst, size_t length) {
     assert((((uint32_t) (dst)) & 0x01) == 0);
     assert((length & 1) == 0);
 
+    if (!cart_memory_may_write((uint32_t) (dst), length)) {
+        debugf("A suspended game is at %p\n", dst);
+        return;
+    }
     data_cache_hit_writeback(src, length);
     dma_write_raw_async(src, (uint32_t) (dst), length);
     dma_wait();
@@ -108,6 +113,9 @@ FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
         size = f_size(fil) - offset;
     }
     *br = 0;
+    if (!cart_memory_may_write((uint32_t) (address), size)) {
+        return FR_DENIED;
+    }
 
     while (result == FR_OK && *br < size) {
         UINT left = size - *br;

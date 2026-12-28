@@ -41,10 +41,14 @@ bool virtual_pak_is_pending (virtual_pak_entry_t *entry);
  * @brief Save the virtual pak and put the player's own saves back.
  *
  * It finds the pak in any controller. After a failure or a power cut it can be called again.
+ * If no pak has the marker, it selects the first bank of those that are in, once for each controller, and looks again.
  *
  * @param now For the name of a file, if the game left the pak damaged.
  */
 pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress);
+
+/** @brief Let the next virtual_pak_finish() select the first bank of all paks once more, because the player asked for it. */
+void virtual_pak_look_again (void);
 
 /**
  * @brief Stop waiting for a pak. The player's own saves become a normal backup.

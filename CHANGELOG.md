@@ -20,6 +20,9 @@
 	- The menu is built with the Reality Development Kit, the successor of libdragon. Nothing changes on the screen.
 
 - **Fixed**
+	- The menu no longer writes to a formatted Controller Pak when it starts or when you put one in. It used to change the first 32 bytes for a moment and put them back.
+	- A virtual pak no longer starts on a Controller Pak that has less memory than its label says. Your own saves could not be put back after that.
+	- Your own saves also come back after a virtual pak if a game or RESET left another part of a large Controller Pak selected.
 	- Pictures on the 3D box no longer stay blurred after you looked through grids of covers.
 	- The reflection of the 3D box no longer ends in a dark edge.
 	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.
@@ -118,6 +121,10 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 	- If the card can't save that a game starts, the menu asks before it starts. Time that was played anyway is kept until the menu knows its game.
 	- A damaged folder no longer stops the menu. It shows what it can read, names the folder, and says that a PC can repair it.
+
+- **In a running game**
+	- Hold `R`, `Z` and `Start` to go back to the menu without the reset button, or to suspend the game and go on another day.
+	- Every game has its own switch for this, which is off for most games. It needs an Expansion Pak.
 
 - **Players**
 	- Up to 8 people can play on one console, each with their own saves, virtual paks, favorites, history and playtime. The menu asks who plays when the N64 is turned on.

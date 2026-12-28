@@ -9,15 +9,22 @@
 #ifndef MENU_PATHS_H__
 #define MENU_PATHS_H__
 
-#define MENU_DIR_METADATA       "menu/metadata"
-#define MENU_DIR_CACHE          "menu/cache"
-#define MENU_DIR_CACHE_THUMBS   "menu/cache/thumbs"
-#define MENU_DIR_MUSIC          "menu/music"
-#define MENU_DIR_BACKGROUND     "menu/background"
-#define MENU_DIR_BACKGROUNDS    "menu/backgrounds"
-#define MENU_DIR_VIRTUAL_PAKS   "menu/virtual_paks"
-#define MENU_DIR_PAK_BACKUPS    "menu/pak_backups"
-#define MENU_DIR_SAVE_HISTORY   "menu/save_history"
-#define MENU_DIR_PLAYERS        "menu/players"
+#ifdef PANEL_AUTO
+/** A test must not change what the player has in there. As long as the other, a state keeps a path in it. */
+#define MENU_DIR                "ptst"
+#else
+#define MENU_DIR                "menu"
+#endif
+
+#define MENU_DIR_METADATA       MENU_DIR "/metadata"
+#define MENU_DIR_CACHE          MENU_DIR "/cache"
+#define MENU_DIR_CACHE_THUMBS   MENU_DIR "/cache/thumbs"
+#define MENU_DIR_MUSIC          MENU_DIR "/music"
+#define MENU_DIR_BACKGROUND     MENU_DIR "/background"
+#define MENU_DIR_BACKGROUNDS    MENU_DIR "/backgrounds"
+#define MENU_DIR_VIRTUAL_PAKS   MENU_DIR "/virtual_paks"
+#define MENU_DIR_PAK_BACKUPS    MENU_DIR "/pak_backups"
+#define MENU_DIR_SAVE_HISTORY   MENU_DIR "/save_history"
+#define MENU_DIR_PLAYERS        MENU_DIR "/players"
 
 #endif

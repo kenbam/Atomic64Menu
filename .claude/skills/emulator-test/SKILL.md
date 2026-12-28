@@ -59,7 +59,12 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
 - `RIG_VULKAN` is the Vulkan driver file, set before the command. It is the software renderer by default. A graphics card is faster.
 - `RIG_CONTROLLERS=N` connects N controllers without paks. The script puts the paks in.
+  `controllers N` in a script pulls some out or plugs them in. `events.log` has a line `PAK` for each command to a pak, with who sent it, the game
+  (while the watch of the panel is set) or the menu, and a line `JOYBUS` with the 64 bytes for each new kind of controller transfer.
+- `RIG_MENU=FILE` is what the bootloader loads from the card, if the ROM of the run is not the menu alone. A program can read and write the cartridge memory
+  during a run through a file `request`, see `answer_request` in `testrig.rs`.
 - `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
+- `RIG_WRITEBACK_MS` is the time from the last change of a save until the SC64 has written it to the card, 1000 by default.
 - `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
 - `RIG_4MB=1` before the command runs without an Expansion Pak. Do this before each release: a console without one has about 300 KB to spare.
@@ -123,7 +128,7 @@ There can be more of the kind, so run `tests/console/cheats` on a console too, s
 After a change to `cheat_engine.S`, `python3 tools/cheats/check_handler.py MENU_ROM ROMS OUT` starts the games that check the memory
 behind the exception vectors, without cheats and with one that changes nothing. Look at the pictures too: Banjo-Kazooie only
 loses its 3D when a word is wrong. If a game stops or looks broken with any cheat, search its code for reads from 0x130 to 0x300
-and add the word as an `ipl3_word`.
+and add the word to `src/boot/ipl3_words.h`.
 
 `RIG_LOW_READS=1` logs which words below 0x400 a game reads, one `LOWREAD` line for each place in its code. The test turns it on
 and reports every word below 0x320 that a game reads and that is different with a cheat. A game that starts with cheats is 27 frames earlier,
@@ -132,6 +137,12 @@ shows if it copies its screen, as Yoshi's Story and Banjo-Kazooie do.
 
 The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
 a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
+
+## The panel in a game
+
+`panel_test.py` tests it with whole games, see the in-game-panel skill. When the panel closes, the log has
+`PANEL changed bytes=0`. Anything else means that the game's memory or registers were not put back.
+Exit to menu starts the menu directly, without the bootloader of the SC64.
 
 ## Memory without and with an Expansion Pak
 
@@ -163,6 +174,17 @@ At the end of the run, what is on each pak is in `pak1.bin` to `pak4.bin` in the
     tools/emulator/make_pak.py ~/n64/out/pak/a.pak "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
     tools/emulator/make_pak.py ~/n64/out/pak/b.pak --banks 4 "QUAKE:150" "GAUNTLET:9"
     tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/pak.txt ~/n64/out/pak RIG_CONTROLLERS=2
+
+`RIG_PAK_LOG=1` logs every command to a pak, with the controller and the address. The menu may not write to a formatted pak by itself. To check that, start it with
+one in each controller, and expect no lines from `grep` and the same files as before:
+
+    tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR RIG_CONTROLLERS=4 RIG_PAK_LOG=1
+    grep -a "^PAKCMD . write" OUT_DIR/stdout.txt; cmp OUT_DIR/a.pak OUT_DIR/pak1.bin
+
+A pak without an ID that is right gets 2 writes below 8000 and 4 from there on, and has the same contents after them. `tests/host/run.sh pak_detect` tests the
+rest on the computer: damaged IDs, paks without banks, the Transfer Pak, errors, and a pak that is pulled out at any step.
+`tests/host/run.sh paks` pulls the pak out or presses RESET while the menu starts a virtual pak, ends it, backs up, erases and restores, for 16 kinds of paks with each
+bank selected. It leaves out some of the commands between, and `ALL_STEPS=1` doesn't.
 
 To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change `pak1.bin` with
 `make_pak.py --add`, and put it in at the start of the next run. `card_state.py` makes a card image from the state.

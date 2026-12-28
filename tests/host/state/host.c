@@ -111,6 +111,10 @@ char *file_basename (char *path) {
 }
 
 bool directory_create (char *path) {
+    struct stat st;
+    if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+        return false;
+    }
     char command[600];
     snprintf(command, sizeof(command), "mkdir -p \"%s\"", path);
     return system(command) != 0;

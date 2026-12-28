@@ -196,6 +196,13 @@ static void leave (menu_t *menu, bool play) {
     menu->next_mode = MENU_MODE_LOAD_ROM;
 }
 
+static void hint_no_panel (menu_t *menu) {
+    bool changed = chosen_mod >= 0 || count_cheats_on() > 0;
+    if (!hint && changed && menu->load.rom_info.settings.in_game_panel) {
+        hint = "Menu in the game is off with cheats or a mod.";
+    }
+}
+
 static void toggle (menu_t *menu) {
     hint = NULL;
     int row = selected[page];
@@ -221,6 +228,7 @@ static void toggle (menu_t *menu) {
         }
         cheats_changed = true;
     }
+    hint_no_panel(menu);
     sound_play_effect(SFX_SETTING);
 }
 
@@ -480,6 +488,7 @@ void view_cheats_init (menu_t *menu) {
         snprintf(text, sizeof(text), "%s%s%s", start, name, more);
         hint = text;
     }
+    hint_no_panel(menu);
 
     bool mods_first = !cheats || (chosen_mod >= 0 && count_cheats_on() == 0);
     page = mod_count > 0 && mods_first ? PAGE_MODS : PAGE_CHEATS;

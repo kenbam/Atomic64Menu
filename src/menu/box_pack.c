@@ -12,10 +12,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "menu_paths.h"
 #include "box_pack.h"
 #include "path.h"
 
-#define PACK_FILE       "menu/boxes.pack"
+#define PACK_FILE       MENU_DIR "/boxes.pack"
 #define PACK_MAGIC      (0x42585032)    /**< "BXP2" */
 #define MAX_GAMES       (8192)
 #define MAX_SIDE        (320)

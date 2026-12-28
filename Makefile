@@ -47,6 +47,7 @@ SRCS = \
 	flashcart/async_file.c \
 	flashcart/background_load.c \
 	flashcart/background_read.c \
+	flashcart/cart_memory.c \
 	flashcart/file_seek.c \
 	flashcart/flashcart_utils.c \
 	flashcart/ed64/ed64_vseries.c \
@@ -187,6 +188,7 @@ SRCS = \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
+	menu/suspended_game.c \
 	menu/text_batch.c \
 	menu/text_commands.c \
 	menu/ui_clock.c \
@@ -227,6 +229,7 @@ SRCS = \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \
 	menu/views/startup.c \
+	menu/views/suspended.c \
 	menu/views/system_info.c \
 	menu/views/settings_editor.c \
 	menu/views/rtc.c \
@@ -238,6 +241,10 @@ SRCS = \
 	menu/views/pak_ui.c \
 	menu/views/players.c \
 	menu/views/take_save.c \
+	suspend/resident_code.S \
+	suspend/state_file.c \
+	suspend/suspend.c \
+	suspend/tested_games.c \
 	utils/blank_save.c \
 	utils/config_names.c \
 	utils/date_text.c \
@@ -249,6 +256,26 @@ SRCS = \
 	utils/random_seed.c \
 	utils/safe_file.c \
 	utils/text_scan.c
+
+# Stays with a running game, so it is linked on its own. See src/suspend/resident/resident.ld
+RESIDENT_SRCS = \
+	boot/reboot.S \
+	suspend/resident/arm.c \
+	suspend/resident/cart.c \
+	suspend/resident/entry.S \
+	suspend/resident/font.c \
+	suspend/resident/menu_start.c \
+	suspend/resident/screen.c \
+	suspend/resident/stub.S
+PANEL_SRCS = \
+	suspend/resident/controller.c \
+	suspend/resident/panel.c
+STATE_SRCS = \
+	suspend/resident/cpu_state.S \
+	suspend/resident/memory.c \
+	suspend/resident/rcp_state.c \
+	suspend/resident/sound_speed.c \
+	suspend/resident/state.c
 
 FONTS = \
 	Firple-Bold.ttf
@@ -302,20 +329,37 @@ ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
+# Takes the place of the file in libdragon.a. Its headers and the file itself are only in the source of RDK.
+OBJS += $(BUILD_DIR)/libdragon/joypad_accessory.o
+
+RESIDENT_DIR = $(BUILD_DIR)/resident
+resident_objs = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(1))))
+RESIDENT_OBJS = $(call resident_objs,$(RESIDENT_SRCS) $(PANEL_SRCS) $(STATE_SRCS))
+RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer guard panel) $(addprefix $(RESIDENT_DIR)/state., panel more)
 
 # After other flags, all objects are old.
 $(shell mkdir -p $(BUILD_DIR); echo '$(FLAGS) $(RDP_CHECK)' | cmp -s - $(BUILD_DIR)/flags || echo '$(FLAGS) $(RDP_CHECK)' > $(BUILD_DIR)/flags)
 $(OBJS): Makefile $(BUILD_DIR)/flags
 
-DEPS = $(OBJS:.o=.d)
+DEPS = $(OBJS:.o=.d) $(RESIDENT_OBJS:.o=.d)
 
 $(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch
 	@mkdir -p $(BUILD_DIR)
-	@patch -s -o $@ $< tools/emulator/rdpq_debug.patch
+	@patch -s -r - -o $@.tmp $< tools/emulator/rdpq_debug.patch
+	@mv $@.tmp $@
 
 $(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
 	@echo "    [CC] $<"
 	@$(N64_CC) -c $(N64_CFLAGS) -MMD -w -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/rdpq -I $(LIBDRAGON_DIR)/src/rspq -o $@ $<
+
+$(BUILD_DIR)/libdragon/joypad_accessory.c: $(LIBDRAGON_DIR)/src/joybus/joypad_accessory.c $(SOURCE_DIR)/libdragon/joypad_accessory.patch
+	@mkdir -p $(dir $@)
+	@patch -s -F0 -r - -o $@.tmp $< $(SOURCE_DIR)/libdragon/joypad_accessory.patch
+	@mv $@.tmp $@
+
+$(BUILD_DIR)/libdragon/joypad_accessory.o: $(BUILD_DIR)/libdragon/joypad_accessory.c
+	@echo "    [CC] $<"
+	@$(N64_CC) -c $(N64_CFLAGS) -MMD -Wno-implicit-fallthrough -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/joybus -o $@ $<
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
@@ -323,6 +367,7 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES)) \
+	$(FILESYSTEM_DIR)/in_game_panel.bin \
 	$(FILESYSTEM_DIR)/build.txt
 
 # Fonts and pictures of the looks. NAME:FONT:SIZE, and every name is another one than that of the font,
@@ -435,6 +480,7 @@ SMALL_SRCS = \
 	menu/screensaver_mystify.c \
 	menu/screensaver_pipes.c \
 	menu/settings.c \
+	menu/suspended_game.c \
 	menu/time_text.c \
 	menu/ui_components/launch.c \
 	menu/views/background_picker.c \
@@ -457,10 +503,14 @@ SMALL_SRCS = \
 	menu/views/players.c \
 	menu/views/rtc.c \
 	menu/views/settings_editor.c \
+	menu/views/suspended.c \
 	menu/views/take_save.c \
 	menu/views/text_viewer.c \
 	menu/views/virtual_paks.c \
 	menu/virtual_pak.c \
+	suspend/state_file.c \
+	suspend/suspend.c \
+	suspend/tested_games.c \
 	utils/date_text.c \
 	utils/fs.c \
 	utils/text_scan.c
@@ -511,6 +561,74 @@ $(BUILD_DIR)/menu/views/credits.o: .FORCE
 $(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_NAME='"$(MENU_NAME)"'
 $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
+RESIDENT_FLAGS = -march=vr4300 -mtune=vr4300 -mabi=o64 -msoft-float -G0 -g -MMD -MP -iquote $(SOURCE_DIR) -iquote $(SOURCE_DIR)/suspend/resident
+
+# SUSPEND_ANY_GAME=1 also offers Suspend in games that didn't pass on a console yet, to test them
+ifdef SUSPEND_ANY_GAME
+N64_CFLAGS += -DSUSPEND_ANY_GAME
+endif
+
+# PANEL_AUTO=1 builds a menu that tests the panel without a person, see tests/console/panel_auto. Never for a release:
+# it starts games by itself. AUTO_FAULT=1 or 2 puts a game back with a mistake, which the test has to find.
+# AUTO_FAULT=3 looks as if the game wrote to a Controller Pak when it is suspended. Then the test needs --pak-writes.
+ifdef PANEL_AUTO
+ifneq ($(findstring NDEBUG,$(FLAGS)),)
+$(error PANEL_AUTO is not for a release)
+endif
+AUTO_FLAGS = -DPANEL_AUTO -DSUSPEND_ANY_GAME -DAUTO_FAULT=$(or $(AUTO_FAULT),0)
+N64_CFLAGS += $(AUTO_FLAGS)
+RESIDENT_FLAGS += $(AUTO_FLAGS)
+OBJS += $(BUILD_DIR)/suspend/auto/panel_auto.o $(BUILD_DIR)/suspend/auto/auto_blob.o
+AUTO_OBJS = $(call resident_objs,suspend/auto/auto_entry.S suspend/auto/auto_ram.c suspend/resident/cart.c)
+DEPS += $(AUTO_OBJS:.o=.d)
+
+$(RESIDENT_DIR)/auto_ram.ld: $(SOURCE_DIR)/suspend/auto/auto_ram.ld $(SOURCE_DIR)/suspend/auto/auto.h
+	@mkdir -p $(dir $@)
+	@$(N64_CC) -E -P -x c -Umips -D__ASSEMBLER__ -iquote $(SOURCE_DIR) -o $@ $<
+$(RESIDENT_DIR)/auto_ram.elf: $(RESIDENT_DIR)/auto_ram.ld $(AUTO_OBJS)
+	@echo "    [LD] $@"
+	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^)
+$(RESIDENT_DIR)/auto_ram.bin: $(RESIDENT_DIR)/auto_ram.elf
+	@$(N64_OBJCOPY) -O binary -j .auto --set-section-flags .auto=alloc,load,contents $< $@
+$(BUILD_DIR)/suspend/auto/auto_blob.o: $(RESIDENT_DIR)/auto_ram.bin
+$(BUILD_DIR)/suspend/auto/auto_blob.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
+endif
+
+RESIDENT_CFLAGS = $(RESIDENT_FLAGS) -std=gnu17 -Os -ffreestanding -fno-tree-loop-distribute-patterns -ffunction-sections -Wall -Wextra -Werror
+
+$(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.c
+	@mkdir -p $(dir $@)
+	@echo "    [CC] $< (resident)"
+	@$(N64_CC) -c $(RESIDENT_CFLAGS) -o $@ $<
+
+$(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.S
+	@mkdir -p $(dir $@)
+	@echo "    [AS] $< (resident)"
+	@$(N64_CC) -c $(RESIDENT_FLAGS) -o $@ $<
+
+$(RESIDENT_DIR)/resident.ld: $(SOURCE_DIR)/suspend/resident/resident.ld $(SOURCE_DIR)/suspend/resident/layout.h
+	@mkdir -p $(dir $@)
+	@$(N64_CC) -E -P -x c -Umips -o $@ $<
+
+# The panel, and state.c in the same place
+$(RESIDENT_DIR)/resident.elf: $(call resident_objs,$(RESIDENT_SRCS) $(PANEL_SRCS))
+$(RESIDENT_DIR)/state.elf: $(call resident_objs,$(RESIDENT_SRCS) $(STATE_SRCS))
+$(RESIDENT_DIR)/resident.elf $(RESIDENT_DIR)/state.elf: $(RESIDENT_DIR)/resident.ld
+	@echo "    [LD] $@"
+	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^)
+	@# A game keeps 64-bit values in registers
+	@! command -v python3 > /dev/null || { python3 -B tools/check_panel_registers.py $@ && python3 -B tools/check_panel_transfers.py $@; } || { rm $@; exit 1; }
+
+$(filter $(RESIDENT_DIR)/resident.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
+	@$(N64_OBJCOPY) -O binary -j .$* $< $@
+$(filter $(RESIDENT_DIR)/state.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/state.%: $(RESIDENT_DIR)/state.elf
+	@$(N64_OBJCOPY) -O binary -j .$* $< $@
+
+$(BUILD_DIR)/suspend/resident_code.o: $(RESIDENT_PARTS)
+$(BUILD_DIR)/suspend/resident_code.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
+$(FILESYSTEM_DIR)/in_game_panel.bin: $(BUILD_DIR)/suspend/resident_code.o
+	@$(N64_OBJCOPY) -O binary -j .panel_file $< $@
+
 # src/flashcart/sector_cache.c and flashcart.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
@@ -537,7 +655,7 @@ $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@[ $$(wc -c < $<) -le 4194304 ] || { echo "The menu is larger than 4 MB"; rm $<; exit 1; }
 	@used=$$($(N64_SIZE) $(BUILD_DIR)/$(PROJECT_NAME).elf | awk 'NR == 2 { print $$4 }'); \
 	echo "    [SIZE] $$used of $(MEMORY_LIMIT) bytes"; \
-	[ -n "$(FLAGS)$(RDP_CHECK)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
+	[ -n "$(FLAGS)$(RDP_CHECK)$(AUTO_FLAGS)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
 	@# A game keeps 64-bit values in registers. cheat_early is where the handler of the game goes later.
 	@! command -v python3 > /dev/null || python3 -B tools/check_handlers.py $(BUILD_DIR)/$(PROJECT_NAME).elf \
 		0x800001A8 cheat_stub=0x80000190:cheat_stub_end cheat_early=0x80000120:cheat_early_end --leave 0x80000120 --jumps-leave || { rm $<; exit 1; }

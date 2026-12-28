@@ -339,6 +339,9 @@ pak_err_t pak_backup_note (int port, const uint8_t *header, int index, time_t no
     if (err == PAK_OK && !header_matches(&pak, header)) {
         err = PAK_ERR_CHANGED;
     }
+    if (err == PAK_OK && pak_image_banks(pak.header) > pak.banks) {
+        err = PAK_ERR_WRONG_SIZE;       // The save can be in a bank that isn't there, and the header is not complete
+    }
     if (err == PAK_OK) {
         pages = malloc(pak.banks * PAK_BANK_PAGES * sizeof(*pages));
         if (pages && !pak_image_start_note(pak.header, index, &note, &size, pages)) {
@@ -495,7 +498,7 @@ static pak_err_t get_wanted_bank (void *context, int bank, const uint8_t *curren
 pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, char path[PAK_BACKUP_PATH_LENGTH], pak_progress_t progress) {
     path[0] = '\0';
     // Erasing gives a large pak that was used as a small one its full size back.
-    int needed = change->type == PAK_CHANGE_ERASE ? PAK_ALL_BANKS : change->type == PAK_CHANGE_REPLACE ? change->banks : 0;
+    int needed = change->type == PAK_CHANGE_ERASE ? PAK_ALL_BANKS : change->type == PAK_CHANGE_REPLACE ? change->banks : 1;
 
     open_pak_t pak;
     wanted_t *wanted = NULL;

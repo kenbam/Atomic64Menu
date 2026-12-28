@@ -118,6 +118,9 @@ static void process_pending (menu_t *menu) {
     } else {
         // Try by itself when a pak goes in, but not again and again with the same one.
         int paks = find_paks();
+        if (menu->actions.enter) {
+            virtual_pak_look_again();
+        }
         try_now = menu->actions.enter || (paks & ~tried_paks) != 0;
         tried_paks &= paks;
     }

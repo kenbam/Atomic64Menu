@@ -50,11 +50,17 @@
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
+#include "suspend/suspend.h"
+#include "flashcart/cart_memory.h"
+#include "suspended_game.h"
+#ifdef PANEL_AUTO
+#include "suspend/auto/panel_auto.h"
+#endif
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
 
-#define MENU_DIRECTORY              "/menu"
+#define MENU_DIRECTORY              "/" MENU_DIR
 #define MENU_SETTINGS_FILE          "config.ini"
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
@@ -213,6 +219,8 @@ static void menu_init (boot_params_t *boot_params) {
     settings_load(&menu->settings);
 #ifdef TEST_DEFAULT_SETTINGS
     settings_set_defaults(&menu->settings);     // For tests: the same start whatever config.ini says
+#endif
+#if defined(PANEL_AUTO) || defined(TEST_DEFAULT_SETTINGS)
     menu->settings.first_run = false;
 #endif
     path_pop(path);
@@ -227,6 +235,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     time(&menu->current_time);
     virtual_pak_init(menu->storage_prefix);
+    menu->has_left_game = suspend_has_left_game();
     player_start_init(menu);
 
     if (!menu->safe_start) {
@@ -305,6 +314,19 @@ static void menu_init (boot_params_t *boot_params) {
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
+    state_header_t state;
+    if (!flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) || !state_file_is_waiting(&state)) {
+        cart_memory_release();
+    }
+    menu->suspend_failure = suspend_get_failure();
+    if ((cart_memory_is_kept() || menu->suspend_failure) && menu->next_mode == MENU_MODE_STARTUP) {
+        menu->next_mode = MENU_MODE_SUSPENDED;
+    }
+
+#ifdef PANEL_AUTO
+    panel_auto_init(menu);
+#endif
+
     debugf("%s starts\n", MENU_NAME);
 }
 
@@ -376,6 +398,7 @@ static void menu_deinit (menu_t *menu) {
 
 static view_t menu_views[] = {
     { VIEW(STARTUP), .init = view_startup_init, .show = view_startup_display },
+    { VIEW(SUSPENDED), .init = view_suspended_init, .show = view_suspended_display },
     { VIEW(BROWSER), .init = view_browser_init, .show = view_browser_display },
     { VIEW(FILE_INFO), .init = view_file_info_init, .show = view_file_info_display },
     { VIEW(SYSTEM_INFO), .init = view_system_info_init, .show = view_system_info_display },
@@ -465,6 +488,9 @@ void menu_run (boot_params_t *boot_params) {
             frames_without_time++;
             ui_clock_update();
             actions_update(menu);
+#ifdef PANEL_AUTO
+            panel_auto_poll(menu);
+#endif
             bool was_asleep = screensaver_is_active();
             screensaver_update_state(menu);
             if (was_asleep && !screensaver_is_active()) {

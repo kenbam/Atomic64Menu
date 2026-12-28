@@ -10,6 +10,7 @@
 /filesystem/*.wav
 /filesystem/*.sprite
 /filesystem/*.nimg
+/filesystem/in_game_panel.bin
 /filesystem/build.txt
 
 # Ignore external development tools
@@ -30,6 +31,8 @@
 !/tools/previews/
 !/tools/pictures/
 !/tools/check_handlers.py
+!/tools/check_panel_registers.py
+!/tools/check_panel_transfers.py
 !/tools/check_hot_code.py
 !/tools/check_rdk.sh
 /tools/sc64/*

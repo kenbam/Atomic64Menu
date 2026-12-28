@@ -19,8 +19,8 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 
-#define PACK_FILE       "menu/texts.pack"
-#define MY_TEXTS        "menu/my-texts"
+#define PACK_FILE       MENU_DIR "/texts.pack"
+#define MY_TEXTS        MENU_DIR "/my-texts"
 #define PACK_MAGIC      (0x54585432)    /**< "TXT2" */
 #define COMES_FIRST     (1)             /**< Before the files in menu/metadata */
 #define MAX_GAMES       (8192)

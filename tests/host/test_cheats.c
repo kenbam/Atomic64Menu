@@ -13,7 +13,7 @@
 #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
 #include "boot/cheats.c"
 
-uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub_params[1];
+uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub_params[1], cheat_stub[1], cheat_stub_end[1];
 
 uint8_t cic_get_seed (cic_type_t cic_type) {
     return 0x85;

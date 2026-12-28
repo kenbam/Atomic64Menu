@@ -57,7 +57,7 @@ static screensaver_style_t pick_random_style(void) {
 }
 
 static bool can_start_in(menu_mode_t mode) {
-    return mode != MENU_MODE_NONE && mode != MENU_MODE_STARTUP && mode != MENU_MODE_BOOT && mode != MENU_MODE_FAULT;
+    return mode != MENU_MODE_NONE && mode != MENU_MODE_STARTUP && mode != MENU_MODE_SUSPENDED && mode != MENU_MODE_BOOT && mode != MENU_MODE_FAULT;
 }
 
 static uint32_t get_wait_seconds(const menu_t *menu) {

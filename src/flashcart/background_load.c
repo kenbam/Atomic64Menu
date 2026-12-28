@@ -9,6 +9,7 @@
 #include <rdk.h>
 
 #include "background_load.h"
+#include "cart_memory.h"
 #include "file_seek.h"
 #include "flashcart_utils.h"
 #include "utils/fs.h"
@@ -31,7 +32,7 @@ bool background_load_open (background_load_t *load, const char *path, uint32_t a
         loads = load;
     }
 
-    if (!background_read_is_available() || strncmp(path, "sd:/", 4) != 0
+    if (!cart_memory_may_write(address + start, end - start) || !background_read_is_available() || strncmp(path, "sd:/", 4) != 0
         || f_open(&load->fil, strip_fs_prefix((char *)path), FA_READ) != FR_OK) {
         return false;
     }

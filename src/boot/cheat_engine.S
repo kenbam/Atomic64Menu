@@ -1,4 +1,5 @@
 #include "cheat_engine.h"
+#include "ipl3_words.h"
 
 
 #define C0_COUNT                $9
@@ -36,15 +37,7 @@
 #define SAVED                   0x168       // the end of cheat_early, which is not used any more by then
 #define STUB_CODE               (CHEAT_STUB + 24)
 #define EARLY_JUMP              0x15C
-#define KEPT                    0xFFFFFFFF
 #define JUMP(address)           (0x08000000 | (((address) & 0x0FFFFFFF) >> 2))
-
-# The IPL3 leaves a copy of itself behind the vectors. Some games check a word of it. When it changed
-# they stop or break something. The code is placed around these words, and copy_code skips them.
-.macro ipl3_word address, start, start_address
-    .org \start + (\address - \start_address), 0xFF     # what fills a gap is KEPT as well
-    .word KEPT
-.endm
 
 .macro sync_line offset, base
     cache HIT_WRITE_BACK_D, \offset(\base)
@@ -71,7 +64,7 @@ cheat_patcher:
     sw $t4, OS_MEM_SIZE($t5)
     sw $t4, OS_MEM_SIZE_X105($t5)
 
-    addiu $t4, $t3, 12
+    addiu $t4, $t3, 16
 boot_writes:
     lw $t5, 0($t4)
     beqz $t5, boot_writes_done
@@ -107,7 +100,7 @@ spare_done:
     addiu $t6, $t6, -4
     lui $t4, CHEAT_PATCHER_ADDRESS >> 16
     ori $t4, $t4, cheat_stub - cheat_patcher
-    li $t5, cheat_stub_end - cheat_stub
+    lw $t5, 12($t3)
     li $t6, CHEAT_STUB
     bal copy_code
     nop
@@ -203,6 +196,7 @@ copy_code:
 
 # Handles every exception while the game runs. Lives right behind the vectors, in memory games leave alone.
 # The cheats are elsewhere, since there is little space here. May only change $k0 and $k1.
+.global cheat_stub
 cheat_stub:
     nop                         # ADJUST, replaced when the watch hits
     eret
@@ -216,7 +210,6 @@ cheat_stub_params:              # cheat_stub_params_t
     b stub_cause
     xori $k0, $k0, CAUSE_EXC_WATCH
 
-    # Cruis'n World
     ipl3_word 0x800001BC, cheat_stub, CHEAT_STUB
 
 stub_cause:
@@ -228,7 +221,6 @@ stub_cause:
     b stub_check
     lw $k1, ENGINE_LAST($k0)
 
-    # Banjo-Kazooie
     ipl3_word 0x800001D8, cheat_stub, CHEAT_STUB
 
     # The cheats begin with a word and end with its complement, unless the game wrote there
@@ -243,7 +235,6 @@ stub_check:
     b stub_restore
     lw $k1, ENGINE_ADDRESS($k0)
 
-    # Banjo-Kazooie, Diddy Kong Racing, Kirby 64, 1080 Snowboarding, NBA Courtside
     ipl3_word 0x80000200, cheat_stub, CHEAT_STUB
 
 stub_run:
@@ -261,7 +252,6 @@ stub_restore:
     b restore_word
     lui $k0, CHEAT_SPARE >> 16
 
-    # Banjo-Kazooie, Cruis'n World
     ipl3_word 0x8000022C, cheat_stub, CHEAT_STUB
     ipl3_word 0x80000234, cheat_stub, CHEAT_STUB
     ipl3_word 0x80000238, cheat_stub, CHEAT_STUB
@@ -283,7 +273,6 @@ stub_watch:
     jr $k1                      # uncached, the old instruction may be in the cache
     nop
 
-    # Diddy Kong Racing, NBA Courtside, Cruis'n World
     ipl3_word 0x80000284, cheat_stub, CHEAT_STUB
     ipl3_word 0x8000028C, cheat_stub, CHEAT_STUB
 
@@ -298,7 +287,6 @@ restore_done:
     b leave_to_game
     nop
 
-    # Yoshi's Story, Cruis'n World
     ipl3_word 0x800002B8, cheat_stub, CHEAT_STUB
 
 restore_word:
@@ -313,7 +301,6 @@ restore_word:
     b restore_done
     lui $k0, 0x8000
 
-    # Perfect Dark, Jet Force Gemini, Mickey's Speedway
     ipl3_word 0x800002E8, cheat_stub, CHEAT_STUB
 
 leave_to_game:
@@ -322,6 +309,7 @@ leave_to_game:
     j CHEAT_MOVED_VECTOR
     nop
 
+.global cheat_stub_end
 cheat_stub_end:
 .org cheat_stub + CHEAT_STUB_MAX_SIZE     # fails if the code is larger
 
@@ -351,7 +339,6 @@ cheat_early:
     j STUB_CODE
     mtc0 $k0, C0_WATCH_LO
 
-    # Yoshi's Story, Cruis'n World
     ipl3_word 0x80000164, cheat_early, CHEAT_EARLY
 
 early_timer:
@@ -363,6 +350,8 @@ early_timer:
     eret
 cheat_early_end:
 .org cheat_early + (CHEAT_VECTOR - CHEAT_EARLY)
+
+    check_ipl3_words CHEAT_EARLY, CHEAT_STUB + CHEAT_STUB_MAX_SIZE
 
 .global cheat_patcher_end
 cheat_patcher_end:

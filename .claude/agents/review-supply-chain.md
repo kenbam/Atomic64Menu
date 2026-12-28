@@ -18,6 +18,8 @@ all what runs on the computer that builds it. Report anything below that does no
 - After an RDK update, `tests/host/run.sh` has the new checksum of FatFs. The change says whether `f_mkdir` still frees clusters
   without setting `sobj` first. If not, `tools/check_fatfs.sh`
   and the same option in `run.sh` can go. Until then they stay.
+- After an RDK update, `src/libdragon/joypad_accessory.patch` may no longer fit, and the build stops. Read what changed in the detection of
+  accessories, make the patch again, and run `tests/host/run.sh pak_detect` and the count in the skill `emulator-test`.
 - The dependency is needed. Say so if a few lines of our own code would do.
 
 Known gap: `.devcontainer/Dockerfile` installs RDK packages without a fixed version.
