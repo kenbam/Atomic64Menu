@@ -2,6 +2,10 @@
 
 ## Next version
 
+- **Read the label**
+	- `Z` picks up the cartridge or the box, and `R` holds it closer, until you can read the label. About 300 labels have sharp scans, in a pack of their own.
+	- A game without box art shows its cartridge.
+
 - **Music player**
 	- `Start` has **Music**, a list of the songs in `menu/music`.
 	- Up and down change the song, and the next one follows by itself.
@@ -15,11 +19,16 @@
 	- SNES games with a Super FX, SA-1 or S-DD1 chip, which the emulator can't run, say so before you start them.
 
 - **Better**
+	- A new card starts in Atomic. If you have settings, your theme stays.
+	- Grids, tabs and the bar in Poster are calmer while you hold a direction.
 	- An MP3 as menu music takes less than a third of the time it took, so the menu stays smooth.
 	- The grid in Atomic scrolls more smoothly, and covers appear sooner after you let go.
 	- Without an Expansion Pak, about 140 KB more memory is free. Manuals open with a long list and music too.
 
 - **Fixed**
+	- Controller Paks: large ones no longer need much free memory, and playing a virtual pak keeps the other paks in a file with four.
+	- When the memory runs out, the menu no longer calls a save damaged or a list too long.
+	- Games start with the video settings of a console that was just switched on.
 	- With a slow card, the music had gaps in the first seconds.
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
 
