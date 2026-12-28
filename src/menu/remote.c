@@ -19,6 +19,7 @@
 #include "pad.h"
 #include "remote.h"
 #include "sound.h"
+#include "utils/fs.h"
 #include "utils/utils.h"
 
 #define STEPS_MAX       (256)
@@ -32,12 +33,12 @@
 
 
 typedef struct {
-    char kind;                  // p, w, m, d, s, l, o or e
+    char kind;                  // p, w, m, d, s, l, o, e or g (start)
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
     char name[NAME_LENGTH];
-    char *path;                 // open: the game
+    char *path;                 // open, start: the game
 } step_t;
 
 static step_t steps[STEPS_MAX];
@@ -50,6 +51,8 @@ static uint16_t ignored;            // Until they are released
 static joypad_buttons_t pressed;
 static char *page_to_open = NULL;
 static const char *last_view = "";
+static char *game_of_page = NULL;   // Without the "sd:"
+static bool is_untouched = false;   // No button since open
 static bool failed = false;         // The menu is not where the script wants it, so no step may follow
 
 /** Of the real controllers, since the last mark */
@@ -143,6 +146,11 @@ void remote_add_step (const char *line) {
     strcpy(step.name, value);
     if (step.kind == 'o') {
         step.path = strdup(line + strlen("open "));
+    } else if (strncmp(line, "start ", strlen("start ")) == 0) {
+        step.kind = 'g';
+        step.path = strdup(line + strlen("start "));
+        step.frames = 3;
+        step.pause = 300;
     }
     steps[(first + count++) % STEPS_MAX] = step;
 }
@@ -191,6 +199,7 @@ static void note_pads (void) {
             pads[port].first_ms = get_ticks_ms();
         }
         pads[port].buttons |= buttons.raw;
+        is_untouched = is_untouched && buttons.raw == 0;
         if (!pad_is_direction_ignored(port)) {
             pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
             pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
@@ -272,6 +281,18 @@ void remote_fail (const char *reason) {
     frame = 0;
     down.raw = 0;
     debugf("REMOTE done\n");
+}
+
+void remote_page_opened (const char *path) {
+    free(game_of_page);
+    game_of_page = strdup(strip_fs_prefix((char *)path));
+    remote_note("PAGE %s\n", game_of_page);
+}
+
+/** Only the page that "open" opened, because a button could have opened a menu or chosen something else on it. */
+static bool can_start (const char *path) {
+    return is_untouched && game_of_page && strcmp(game_of_page, path) == 0
+        && (strcmp(last_view, "LOAD_ROM") == 0 || strcmp(last_view, "LOAD_EMULATOR") == 0);
 }
 
 char *remote_take_page (void) {
@@ -396,12 +417,28 @@ void remote_update (void) {
             if (frame++ == 0) {
                 page_to_open = step->path;
                 step->path = NULL;
+                is_untouched = true;
+                free(game_of_page);
+                game_of_page = NULL;
                 break;
             }
+        } else if (step->kind == 'g' && frame == 0 && !can_start(step->path)) {
+            send_picture("unexpected");
+            remote_fail("start: this is not the page of the game as open left it");
+            break;
+        } else if (step->kind == 'g' && frame == 0) {
+            debugf("START %s\n", step->path);
+            free(step->path);
+            step->path = NULL;
+            step->buttons.a = 1;
+            down.raw = step->buttons.raw;
+            frame++;
+            break;
         } else if (step->kind == 'l') {
             debugf("CARD %s\n", sector_cache_is_read_only() ? "locked" : "open");
         } else if (frame < step->frames + step->pause) {
             down.raw = frame < step->frames ? step->buttons.raw : 0;
+            is_untouched = is_untouched && down.raw == 0;
             frame++;
             break;
         }

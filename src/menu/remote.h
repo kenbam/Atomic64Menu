@@ -13,8 +13,12 @@
 
 /** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator, or draw all/changes.
  *
- * "open /folder/game.z64" opens the page of a game from any tab, and "expect BROWSER" ends the script if another view is open. */
+ * "open /folder/game.z64" opens the page of a game from any tab, "expect BROWSER" ends the script if another view is open, and
+ * "start /folder/game.z64" presses A if "open" opened the page of this game. */
 void remote_add_step (const char *line);
+
+/** @brief The page of a game is open. Tests print the path, and "start" compares it. */
+void remote_page_opened (const char *path);
 
 /** @brief The path of the game whose page the script wants to open, or NULL. The caller frees it. */
 char *remote_take_page (void);
@@ -56,6 +60,7 @@ void remote_ignore_held (void);
 #define remote_stop_before_game()               ((void)0)
 #define remote_note(...)                        ((void)0)
 #define remote_in_view(name)                    ((void)(name))
+#define remote_page_opened(path)                ((void)(path))
 #define remote_get_buttons(port)                pad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        pad_get_buttons_pressed(port)
 #define remote_get_direction(port, axes)        pad_get_direction(port, axes)

@@ -7,6 +7,7 @@
 #include "utils/fs.h"
 #include "../player_start.h"
 #include "../players.h"
+#include "../remote.h"
 #include "../sound.h"
 #include "../time_text.h"
 #include "../virtual_pak.h"
@@ -321,6 +322,7 @@ void view_load_emulator_init (menu_t *menu) {
         return;
     }
 
+    remote_page_opened(path);
     game_name_from_file(file_basename(path), title, sizeof(title));
     write_played(menu, path);
     boxart_place = 1;

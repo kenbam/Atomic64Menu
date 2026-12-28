@@ -96,6 +96,7 @@ static void test_look_switches (void) {
 #ifdef FEATURE_PERF_TRACE
 /** Only from a tab, so that a message on the screen ends the script. */
 static void open_page_for_test (menu_t *menu) {
+    static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
     char *wanted = remote_take_page();
     if (!wanted) {
         return;
@@ -107,12 +108,18 @@ static void open_page_for_test (menu_t *menu) {
     } else if (!file_exists(path_get(path))) {
         remote_fail("open: no such game");
     } else {
-        path_free(menu->load.rom_path);
-        menu->load.rom_path = path;
-        menu->load.load_history_id = -1;
-        menu->load.load_favorite_id = -1;
         menu->load.back_mode = menu->mode;
-        menu->next_mode = MENU_MODE_LOAD_ROM;
+        if (file_has_extensions(path_get(path), n64_rom_extensions)) {
+            path_free(menu->load.rom_path);
+            menu->load.rom_path = path;
+            menu->load.load_history_id = -1;
+            menu->load.load_favorite_id = -1;
+            menu->next_mode = MENU_MODE_LOAD_ROM;
+        } else {
+            path_free(menu->load.emulated_path);
+            menu->load.emulated_path = path;
+            menu->next_mode = MENU_MODE_LOAD_EMULATOR;      // It tells about files that no emulator plays
+        }
         return;
     }
     path_free(path);
