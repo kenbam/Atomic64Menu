@@ -13,7 +13,8 @@ Many hacks need an Expansion Pak, and some only work in emulators. Old ones may 
 
 ### Discover doesn't work, and the lists show file names
 The menu makes a [list of your games](./31_file_browser.md#the-list-of-your-games) when it starts. Wait until the line at the bottom stops counting.
-If it says "Not all games fit", there is not enough memory for all of them, or the card has more than 8,192. They still start from **Files**. An Expansion Pak helps, and so does turning off the music or the background picture.
+If it says "Not all games fit", the card has more than the list can take: 8,192 games, or about 800 without an Expansion Pak. They still start from **Files**.
+If Discover says that the list is too large without an Expansion Pak, the list was made with one. It stays on the card, and only an Expansion Pak helps then.
 If `menu/games.idx` is missing on the card, games only have the names of their files. It is in the package of the menu.
 
 ### The playtime of a game is far too long
