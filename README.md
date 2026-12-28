@@ -10,6 +10,15 @@ This is Atomic, the look it starts with. There are three [others](#make-it-yours
 
 **[Get it](#get-started)** · [Set up your SD card](docs/10_getting_started_sd.md) · [Everything it does](#everything-it-does) · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
+## Built on N64FlashcartMenu
+
+This menu began as [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) and still builds on its code. If you enjoy this menu, support the people who made it possible:
+
+- **[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy)** made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64), the cartridge this runs on, and started N64FlashcartMenu. **[Support Mateusz on Ko-fi](https://ko-fi.com/polprzewodnikowy)**
+- **[Robin Jones (NetworkFusion)](https://github.com/networkfusion)** built much of what the menu can do and maintains N64FlashcartMenu. **[Support Robin on Ko-fi](https://ko-fi.com/networkfusion)** or on [GitHub Sponsors](https://github.com/sponsors/networkfusion)
+
+Many more people have work in here, from the menu to the emulators: [Thank you](#thank-you).
+
 ## Find a game
 
 **Discover** suggests what to play: what you played last, four games for tonight, games you never started, and favorites you forgot. It counts the controllers that are plugged in.
@@ -237,12 +246,13 @@ The menu comes without games and without the startup programs of the 64DD. The b
 
 ## Thank you
 
-[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
+Without Mateusz Faderewski and Robin Jones none of this would exist. What they made, and how to support them, is [at the top](#built-on-n64flashcartmenu).
 
-These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
+These people wrote parts of the menu too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
 
 And to those whose work this menu runs on or learns from:
 
+- The emulators: [neon64v2](https://github.com/hcs64/neon64v2) for the NES by Adam Gashlin. [sodium64](https://github.com/Hydr8gon/sodium64) for the SNES by Hydr8gon ([Patreon](https://www.patreon.com/Hydr8gon), [PayPal](https://paypal.me/Hydr8gon)), [continued](https://github.com/ironangelo/sodium64) by ironangelo. [smsPlus64](https://github.com/fhoedemakers/smsplus64) for Sega systems by Frank Hoedemakers. [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) for the Channel F by Keith Bourdon. [gb64](https://github.com/lambertjamesd/gb64) for the Game Boy by lambertjamesd, which the menu can start but doesn't come with.
 - [libdragon](https://github.com/DragonMinded/libdragon), which makes writing for the N64 a pleasure, and the [N64brew Wiki](https://n64brew.dev), which explains the rest.
 - [ares](https://github.com/ares-emulator/ares) for the list of what each game saves to, and [gopher64](https://github.com/gopher64/gopher64), in which every screen is tested.
 - Box art: [n64-flashcart-menu-metadata](https://github.com/n64-tools/n64-flashcart-menu-metadata) and [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64).
