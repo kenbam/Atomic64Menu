@@ -1,5 +1,11 @@
 # Changelog
 
+## Next version
+
+- **Two emulators for the Game Boy**
+	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
+	- Each has its own saves. No save of the other one is read or changed.
+
 ## 1.2.0
 
 - **Read the label**
