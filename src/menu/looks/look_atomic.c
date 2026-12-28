@@ -7,7 +7,6 @@
  * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in every second frame.
  */
 
-#include <ctype.h>
 #include <malloc.h>
 #include <math.h>
 #include <string.h>
@@ -801,45 +800,9 @@ static void row (look_row_t *r) {
 #define LABEL_LINE  (16)
 #define NAME_WAIT   (0.1f)          // Seconds. Laying out the name of each game that one passes takes too long.
 
-/** Where a line may end: behind a word. A word that has the line alone can also break behind a hyphen and before a capital. */
-static size_t next_piece (const char *line, size_t used) {
-    size_t at = used + strspn(line + used, " ");
-    bool is_alone = !memchr(line, ' ', at);
-    while (line[at] && line[at] != ' ') {
-        at++;
-        if (is_alone && (line[at - 1] == '-' || (islower((unsigned char)line[at - 1]) && isupper((unsigned char)line[at])))) {
-            break;
-        }
-    }
-    return at;
-}
-
-/** Words that are too long for the label are cut, so the others stay. */
 static void draw_label_text (area_t label, const char *name) {
     static const type_t type = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
-    char lines[3][64];
-    int width = label.x1 - label.x0 - 6, most = MIN(3, (label.y1 - label.y0) / LABEL_LINE), count = 0;
-    for (const char *rest = name; *rest && count < most; count++) {
-        char *line = lines[count];
-        size_t used = 0;
-        for (size_t length = 0; rest[used]; used = length) {
-            length = MIN(next_piece(rest, used), sizeof(lines[0]) - 1);
-            snprintf(line, sizeof(lines[0]), "%.*s", (int)length, rest);
-            if (used > 0 && (length == used || look_text_width(&type, line) > width)) {
-                break;
-            }
-        }
-        if (count < most - 1) {
-            snprintf(line, sizeof(lines[0]), "%.*s", (int)used, rest);
-        } else {
-            snprintf(line, sizeof(lines[0]), "%s", rest);
-        }
-        rest += used + strspn(rest + used, " ");
-    }
-    int y = (label.y0 + label.y1 - (count * LABEL_LINE)) / 2;
-    for (int i = 0; i < count; i++) {
-        look_text(&type, STL_DARK, label.x0 + 3, y + 13 + (i * LABEL_LINE), width, lines[i]);
-    }
+    look_text_label(&type, STL_DARK, (area_t) { label.x0 + 1, label.y0, label.x1 - 1, label.y1 }, LABEL_LINE, name);
 }
 
 static void draw_label (area_t label, const char *name, color_t paper_color, color_t stripe) {
@@ -925,7 +888,7 @@ static void art (const look_art_t *a, look_screen_t screen) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
     } else if (a->cartridge) {
         float w = fminf(a->w * 0.94f, (screen == LOOK_GAME ? 200 : look_atomic.list_art.h) / look_cartridge_height(a->cartridge)) * (1.0f - (a->turn * 0.12f));
-        draw_other_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, a->y + (sinf(look_time * 1.3f) * 3.0f), w);
+        draw_other_cartridge(a, name_for <= NAME_WAIT ? "" : a->is_folder ? a->inside : a->name, a->x, a->y + (sinf(look_time * 1.3f) * 3.0f), w);
     } else {
         draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f, false);
     }
@@ -1050,13 +1013,13 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
         } else if (!has_cover && t->cartridge) {
             game.cartridge = t->cartridge;
             game.x = (a.x0 + a.x1) / 2.0f;
-            game.y = a.y1;
-            game.w = fminf(a.x1 - a.x0, (a.y1 - a.y0) / look_cartridge_height(t->cartridge));
-            look_label_keep(a, color_to_packed32(game.color), draw_grid_cartridge, &game);
+            game.y = a.y1 - 1;         // Its outline is one pixel outside.
+            game.w = look_cartridge_grid_width(t->cartridge);
+            look_label_keep(look_cartridge_area(&game), color_to_packed32(game.color), draw_grid_cartridge, &game);
         } else if (!has_cover) {
             draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f, !t->is_selected);
             if (t->kind[0]) {
-                area_t label = { a.x1 - 54, a.y1 - 24, a.x1 - 4, a.y1 - 4 };
+                area_t label = { a.x1 - 4 - MAX(50, look_text_width(&kind, t->kind) + 14), a.y1 - 24, a.x1 - 4, a.y1 - 4 };
                 add_gel(label, look_mix(gold, black, 0.5f), look_mix(gold, white, 0.4f));
                 look_text(&kind, STL_DARK, label.x0, label.y0 + 15, label.x1 - label.x0, t->kind);
             }

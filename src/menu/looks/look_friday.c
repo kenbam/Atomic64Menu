@@ -315,12 +315,9 @@ static void draw_case (const look_art_t *a) {
 }
 
 static void draw_other_cartridge (const look_art_t *a) {
-    static const type_t large = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER, .spacing = -3), small = LOOK_TYPE(LABEL, STL_DARK, .align = ALIGN_CENTER, .spacing = -4);
+    static const type_t type = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
     area_t label = look_draw_cartridge(a->cartridge, a->x, a->y, a->w, RGBA32(0, 0, 0, 0), paper);
-    int border = label.x1 - label.x0 < 80 ? 1 : 4;
-    const type_t *type = border == 1 ? &small : &large;
-    int width = label.x1 - label.x0 - (2 * border), height = look_text_block(type, STL_DARK, -1, 0, width, label.y1 - label.y0 - (2 * border), a->name);
-    look_text_block(type, STL_DARK, label.x0 + border, (label.y0 + label.y1 - height) / 2, width, height + (2 * border), a->name);
+    look_text_label(&type, STL_DARK, (area_t) { label.x0 + 1, label.y0, label.x1 - 1, label.y1 }, 18, a->is_folder ? a->inside : a->name);
 }
 
 /** Up to three of its games, the best one in front */
@@ -429,15 +426,17 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
         if (t->is_loading) {
             look_rect((area_t) { x0, y0 + 8, x1, y1 }, tray);
         } else if (!has_cover && t->cartridge) {
-            art.w = fminf(art.w * 0.98f, (y1 - y0) / look_cartridge_height(t->cartridge));
-            look_label_keep((area_t) { x0, y0, x1, y1 }, 0, draw_other_cartridge, &art);
+            art.y--;            // Its outline is one pixel outside.
+            art.w = look_cartridge_grid_width(t->cartridge);
+            look_label_keep(look_cartridge_area(&art), 0, draw_other_cartridge, &art);
         } else if (!has_cover && t->is_folder) {
             draw_folder(&art);
         } else if (!has_cover) {
             draw_case(&art);
             if (t->kind[0]) {
-                look_rect((area_t) { x1 - 52, y1 - 24, x1 - 4, y1 - 5 }, yellow);
-                look_text(&small, STL_DARK, x1 - 52, y1 - 9, 48, t->kind);
+                int width = MAX(48, look_text_width(&small, t->kind) + 8);
+                look_rect((area_t) { x1 - 4 - width, y1 - 24, x1 - 4, y1 - 5 }, yellow);
+                look_text(&small, STL_DARK, x1 - 4 - width, y1 - 9, width, t->kind);
             }
         }
         return;

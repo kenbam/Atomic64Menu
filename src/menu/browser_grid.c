@@ -743,13 +743,11 @@ static void get_kind(const browser_grid_list_t *list, int index, char *kind, siz
     if (list->get_path(list->arg, index, path, sizeof(path)) != GRID_GAME) {
         return;
     }
-    const char *extension = strrchr(path, '.');
+    const game_system_t *system = game_type_get_system(path);
     if (game_type_is_disk(path)) {
         snprintf(kind, size, "64DD");
-    } else if (extension && game_type_is_emulated(path)) {
-        bool is_snes = strcasecmp(extension, ".sfc") == 0 || strcasecmp(extension, ".smc") == 0;
-        snprintf(kind, size, "%s", is_snes ? "SNES" : extension + 1);
-        strupr(kind);
+    } else if (system) {
+        snprintf(kind, size, "%s", system->short_name);
     }
 }
 
@@ -794,7 +792,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
     area.y = place.y + place.height - area.height;
 
     list_row_t row = { .style = STL_DEFAULT, .detail_style = STL_GRAY, .game = -1 };
-    char kind[8] = "";
+    char kind[12] = "";
     bool is_loading = tile_waits(index, key, slot, image != NULL, true);
     if (is_selected || !image || slot->is_folder) {
         list->get_row(list->arg, index, &row);
@@ -886,7 +884,7 @@ static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
         canvas_blend(tile.x, tile.y + 1, tile.x + 1, y1 - 1, EMPTY_LINE);
         canvas_blend(x1 - 1, tile.y + 1, x1, y1 - 1, EMPTY_LINE);
     } else {
-        char kind[8];
+        char kind[12];
         get_kind(list, index, kind, sizeof(kind));
         draw_name(&row, kind, tile);
     }

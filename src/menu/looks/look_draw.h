@@ -70,6 +70,9 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
 /** @brief The same for a sentence that says nothing when its end is missing: without room for all of it, nothing is drawn. */
 int look_text_whole (const type_t *type, int color, float x, float y, int width, int height, const char *text);
 
+/** @brief A name in the middle of a label. Long words are broken. Without room for all of them, the first words are drawn. */
+void look_text_label (const type_t *type, int color, area_t area, int line_height, const char *text);
+
 /** @brief Width of one line, and whether it would be cut. */
 int look_text_width (const type_t *type, const char *text);
 
@@ -120,6 +123,12 @@ typedef struct {
 } look_shape_t;
 
 const look_shape_t *look_cartridge_shape (cartridge_t cartridge);
+
+/** @brief In a tile of the grid. The selected one is larger, but its label would jump if the cartridge grew too. */
+float look_cartridge_grid_width (cartridge_t cartridge);
+
+/** @brief All that look_draw_cartridge() draws for it. */
+area_t look_cartridge_area (const look_art_t *art);
 
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);

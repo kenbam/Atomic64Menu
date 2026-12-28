@@ -9,11 +9,14 @@
 #include "look_draw.h"
 #include "look_labels.h"
 #include "utils/memory.h"
+#include "utils/utils.h"
 
 #define LABELS          (20)        // Four rows of a grid and some that come next
 #define NEW_PER_FRAME   (3)
 #define FREE_PER_FRAME  (4)
 #define KEEP_FRAMES     (3)         // Without a grid
+#define FREE_FRAMES     (3)         // Until the memory of a picture is back
+#define COVER_ROOM      KiB(192)    // In one piece, or the grid lets covers go
 
 static struct {
     surface_t picture;
@@ -39,6 +42,24 @@ static void free_deferred (surface_t *picture) {
     *picture = (surface_t) { 0 };
 }
 
+/** One that was not on the screen in the last frames. The next one can have its memory a frame later. */
+static void free_oldest (void) {
+    static uint32_t last;
+    if (frame - last < FREE_FRAMES) {
+        return;
+    }
+    last = frame;
+    int oldest = -1;
+    for (int i = 0; i < LABELS; i++) {
+        if (labels[i].picture.buffer && frame - labels[i].used > 2 && (oldest < 0 || labels[i].used < labels[oldest].used)) {
+            oldest = i;
+        }
+    }
+    if (oldest >= 0) {
+        free_deferred(&labels[oldest].picture);
+    }
+}
+
 bool look_label_begin (uint32_t key, int width, int height) {
     int oldest = 0;
     for (int i = 1; i < LABELS; i++) {
@@ -52,7 +73,9 @@ bool look_label_begin (uint32_t key, int width, int height) {
         free_deferred(picture);
     }
     if (!picture->buffer) {
-        if (!memory_is_free((width * height * 2) + COVERS_KEEP_FREE)) {
+        size_t size = width * height * 2;
+        if (memory_left() < size + COVERS_KEEP_FREE || !memory_is_free(size + COVER_ROOM)) {
+            free_oldest();
             return false;
         }
         *picture = surface_alloc(FMT_RGBA16, width, height);
