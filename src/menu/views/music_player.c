@@ -30,8 +30,7 @@
 #define NAME_TICKS          (3 * UI_CLOCK_RATE)
 
 static const ui_background_visualizer_style_t visualizers[] = {
-    UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE,
-    UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST,
+    UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE, UI_BACKGROUND_VISUALIZER_SUNBURST,
 };
 #define VISUALIZERS         ((int)(sizeof(visualizers) / sizeof(visualizers[0])))
 
@@ -39,6 +38,7 @@ static const ui_background_visualizer_style_t visualizers[] = {
 static struct {
     char name[256];
     int index;              // In the list of the file browser
+    int number, count;      // Among the songs of the folder
     int tried;              // After a song that ended, the file that was tried last. -1 for none
     bool was_chosen;        // By the player, so that a problem with it is told
     bool is_paused;
@@ -99,6 +99,21 @@ static int find_song (const menu_t *menu, int from, int step) {
     return -1;
 }
 
+static void count_songs (const menu_t *menu) {
+    const entry_t *last = NULL;
+    song.count = 0;
+    for (int i = 0; i < menu->browser.entries; i++) {
+        const entry_t *entry = &menu->browser.list[i];
+        if (entry->type == ENTRY_TYPE_MUSIC) {
+            song.count += !last || !is_same_song(entry->name, last->name);
+            last = entry;
+        }
+        if (i == song.index) {
+            song.number = song.count;
+        }
+    }
+}
+
 static mp3player_err_t load_song (menu_t *menu, int index) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.list[index].name);
     mp3player_err_t err = mp3player_load(path_get(path));
@@ -121,6 +136,7 @@ static mp3player_err_t play_song (menu_t *menu, int index) {
         *extension = '\0';
     }
     song.index = index;
+    count_songs(menu);
     song.tried = -1;
     song.was_chosen = song.is_paused = song.was_last = false;
     name_shown_at = ui_clock_ticks();
@@ -272,15 +288,19 @@ static void draw (menu_t *menu, surface_t *d) {
     canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_LEFT }, SEEKBAR_X, TIME_Y, played, strlen(played));
     canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_RIGHT }, SEEKBAR_X, TIME_Y, total, strlen(total));
 
-    bool has_others = find_song(menu, song.index, 1) >= 0 || find_song(menu, song.index, -1) >= 0;
+    if (song.count > 1) {
+        char place[24];
+        snprintf(place, sizeof(place), "%d/%d", song.number, song.count);
+        canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_CENTER }, SEEKBAR_X, TIME_Y, place, strlen(place));
+    }
+
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "A: %s%s\n"
-        "B: Back%s",
+        "B: Back",
         mp3player_is_playing() ? "Pause" : mp3player_is_finished() || song.was_last ? "Play again" : "Play",
-        has_others ? " | ▲ ▼: Song" : "",
-        mp3player_can_seek() ? " | ◀ ▶: Skip" : ""
+        song.count > 1 ? " | ▲ ▼: Song" : ""
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,

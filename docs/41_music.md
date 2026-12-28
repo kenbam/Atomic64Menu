@@ -14,7 +14,7 @@ You can also open music in any other folder, in the file list.
 | `Z` | A [visualizer](#visualizers) on the whole screen, the next one, and off again. |
 | `B` | Back to the songs. The music of the player stops. |
 
-A song that can't be played is left out. If you choose it yourself, the menu says what is wrong. If a folder has a song as MP3 and as WAV64 with the same name, only one of them plays.
+A song that can't be played is left out. If you choose it yourself, the menu says what is wrong. If a folder has a song as MP3 and as WAV64 with the same name, the list shows the MP3.
 
 ## Music for the menu
 Press `R` in the player, or press `Start`, open **Settings**, turn on **Music** and choose the file.
@@ -32,7 +32,7 @@ WAV64 also needs `audioconv64` from libdragon, in the version the menu was built
 ## Visualizers
 Bars, Pulse Wash, Sunburst and Oscilloscope move with the music behind the menu. They are in the settings under **Appearance**, for the look Classic.
 
-In the player, `Z` shows them on the whole screen, in every look.
+In the player, `Z` shows Bars, Oscilloscope and Sunburst on the whole screen, in every look.
 
 ## Sound effects
 They are off at first. Turn them on in the settings under **Sound**.

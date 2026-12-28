@@ -176,7 +176,7 @@ static bool plays_song (const char *name) {
 
 static void test_order (void) {
     open_list(1, (const char *[]) { "folder", "a.mp3", "notes.txt", "b.mp3", "c.wav64", NULL });
-    CHECK(plays_song("a.mp3") && strcmp(song.name, "a") == 0);
+    CHECK(plays_song("a.mp3") && strcmp(song.name, "a") == 0 && song.number == 1 && song.count == 3);
     PRESS(go_up);
     CHECK(plays_song("a.mp3") && plays == 1);        // Nothing before it, and it doesn't start again
     PRESS(go_down);
@@ -242,7 +242,9 @@ static void test_pairs (void) {
     CHECK(plays_song("a.wav64"));
     PRESS(go_up);
     CHECK(plays_song("a.wav64"));
+    CHECK(song.number == 1 && song.count == 3);
     open_list(3, names);
+    CHECK(song.number == 3);
     end_song();
     CHECK(!is_playing && song.was_last);
     // An old WAV64 is broken, but not the MP3 next to it
@@ -302,14 +304,14 @@ static void test_menu_music (void) {
 static void test_visualizers (void) {
     open_list(0, (const char *[]) { "a.mp3", "b.mp3", NULL });
     static const int order[] = {
-        UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE, UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST,
+        UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE, UI_BACKGROUND_VISUALIZER_SUNBURST,
     };
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         PRESS(look);
         CHECK(awake == i + 1 && drawn_style == order[i]);
     }
     PRESS(look);
-    CHECK(awake == 4);                          // Off again
+    CHECK(awake == 3);                          // Off again
     PRESS(look);
     show(200);
     names_shown = 0;
