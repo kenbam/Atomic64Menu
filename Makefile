@@ -169,6 +169,7 @@ SRCS = \
 	menu/screensaver_gradient.c \
 	menu/screensaver_mystify.c \
 	menu/screensaver_pipes.c \
+	menu/emulator_choice.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
 	menu/save_copy.c \

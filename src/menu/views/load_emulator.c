@@ -35,6 +35,8 @@ typedef struct {
 
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
+#define ATOMIC_KEYS     "Z: Select\nR: Size of the picture"
+#define OTHER_SAVES     "\nThe other Game Boy emulator\nhas its own saves."
 
 static const system_t systems[] = {
     { "nes", CART_LOAD_EMU_TYPE_NES, "NES", LOOK_CARTRIDGE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
@@ -51,6 +53,7 @@ static const system_t systems[] = {
 /** What the page reads from the card, in this order. */
 typedef enum {
     STEP_GAME,
+    STEP_EMULATOR,
     STEP_PROBLEM,
     STEP_SAVE_HINT,
     STEP_BOXART,
@@ -68,6 +71,7 @@ static game_save_t game_save;
 static bool saves;               // The emulator
 static bool has_older_saves;
 static const char *save_hint;
+static const char *keys;                // NULL until the emulator is known
 static int button_selected;             // On the page of a look
 static char played[96];
 static bool was_played;
@@ -94,6 +98,16 @@ static bool run_step (menu_t *menu) {
             if (!cart_load_read_emulated_game(menu, &game) && file_is_missing(path)) {
                 menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
                 step = STEP_DONE;
+            }
+            break;
+        case STEP_EMULATOR:
+            cart_load_choose_emulator(menu, console->emulator);
+            keys = console->keys;
+            if (menu->load.emulator.is_atomic) {
+                keys = ATOMIC_KEYS;
+                save_hint = menu->load.emulator.has_other ? SAVED_HINT OTHER_SAVES : SAVED_HINT;
+            } else if (menu->load.emulator.has_other) {
+                save_hint = GAME_BOY_HINT OTHER_SAVES;
             }
             break;
         case STEP_PROBLEM:
@@ -249,7 +263,7 @@ static void draw_page (menu_t *menu) {
         .chosen = player,
         .is_favorite = favorites_has(menu, path_get(menu->load.emulated_path)),
         .problem = shows_play ? NULL : text,
-        .keys = console->keys,
+        .keys = keys,
         .text = text,
         .cartridge = console->cartridge,
         .art = boxart ? boxart->image : NULL,
@@ -291,9 +305,9 @@ static void format_keys (const char *keys, char *text, size_t size) {
 /** Classic */
 static void draw_text (menu_t *menu) {
     const char *player = players_shown_name();
-    char keys[256] = "";
-    if (can_start && console->keys) {
-        format_keys(console->keys, keys, sizeof(keys));
+    char buttons[256] = "";
+    if (can_start && keys) {
+        format_keys(keys, buttons, sizeof(buttons));
     }
     ui_components_layout_draw();
     ui_components_title_draw(title);
@@ -305,8 +319,8 @@ static void draw_text (menu_t *menu) {
         "%s game\n%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s",
         console->name, played, player ? "\nPlaying as " : "", player ? player : "",
         favorites_has(menu, path_get(menu->load.emulated_path)) ? "\nOne of your favorites" : "",
-        can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", keys[0] ? "Buttons\n" : "", keys,
-        STL_YELLOW, keys[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
+        can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", buttons[0] ? "Buttons\n" : "", buttons,
+        STL_YELLOW, buttons[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
         STL_DEFAULT, get_save_hint()
     );
     if (boxart) {
@@ -375,7 +389,7 @@ static void load (menu_t *menu) {
 
     if (err == CART_LOAD_ERR_EMU_NOT_FOUND) {
         char text[128];
-        snprintf(text, sizeof(text), "The emulator for this game is missing.\n\nCopy %s to /menu/emulators.", cart_load_get_emulator_file(console->emulator));
+        snprintf(text, sizeof(text), "The emulator for this game is missing.\n\nCopy %s to /menu/emulators.", menu->load.emulator.file);
         menu_show_error(menu, text);
         return;
     }
@@ -423,6 +437,7 @@ void view_load_emulator_init (menu_t *menu) {
         return;
     }
     save_hint = console->save_hint;
+    keys = NULL;
 
     remote_page_opened(path);
     game_name_from_file(file_basename(path), title, sizeof(title));

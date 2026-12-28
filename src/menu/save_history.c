@@ -117,7 +117,10 @@ static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
         hash = fnv1a64_buf_update(hash, &letter, 1);
     }
 
-    // The name is for people. Without the region, and without the middle if it is long.
+    // The name is for people. Without what tells the saves of two emulators apart, without the region, and without the middle if it is long.
+    if (length > strlen(".atomic") && strncasecmp(name + length - strlen(".atomic"), ".atomic", strlen(".atomic")) == 0) {
+        length -= strlen(".atomic");
+    }
     const char *region = memchr(name, '(', length);
     if (region && region > name && name[length - 1] == ')') {
         length = region - name;

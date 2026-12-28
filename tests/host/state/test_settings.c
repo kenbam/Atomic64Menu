@@ -159,8 +159,9 @@ int main (void) {
 
     // The defaults count at once, and a later save doesn't bring the old values back.
     settings.use_saves_folder = false;
+    settings.game_boy_emulator = 1;
     settings_reset(&settings);
-    CHECK(!settings.use_saves_folder);
+    CHECK(!settings.use_saves_folder && settings.game_boy_emulator == 1);
     CHECK(settings.screensaver_wait_seconds == 30 && strcmp(settings.default_directory, "/") == 0);
     settings_save(&settings);
     settings_load(&settings);
