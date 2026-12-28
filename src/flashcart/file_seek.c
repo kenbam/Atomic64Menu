@@ -28,7 +28,8 @@ typedef struct {
     uint32_t distance;      // In clusters, between two places
     int count;
     DWORD clusters[PLACES];
-    uint32_t fat_sectors[FAT_BITS / 32];    // Read on the way to the places
+    uint32_t reached;       // The way to this cluster is in fat_sectors
+    uint32_t fat_sectors[FAT_BITS / 32];
     uint32_t last_used;
 } places_t;
 
@@ -79,9 +80,6 @@ static places_t *get_places (FIL *fil, uint32_t cluster_count) {
         .clusters = { fil->obj.sclust },
         .last_used = ++seek_clock,
     };
-    if (f_tell(fil) > 0) {
-        memset(oldest->fat_sectors, 0xFF, sizeof(oldest->fat_sectors));     // Nobody saw which ones were read before
-    }
     return oldest;
 }
 
@@ -109,6 +107,9 @@ file_seek_t file_seek (FIL *fil, FSIZE_t offset) {
 
     uint32_t goal = MIN(target, current + STEP_CLUSTERS);
     uint32_t start = TICKS_READ();
+    if (current > places->reached && places->count < PLACES) {
+        memset(places->fat_sectors, 0xFF, sizeof(places->fat_sectors));     // The file was read up to here, and nobody saw which sectors that took
+    }
     followed = places;
     file_seek_card_read(fs->winsect);    // FatFs has this one already
     while (current < goal && TICKS_SINCE(start) < TICKS_FROM_US(STEP_US)) {
@@ -125,6 +126,7 @@ file_seek_t file_seek (FIL *fil, FSIZE_t offset) {
         }
     }
     followed = NULL;
+    places->reached = MAX(places->reached, current);
     return current == target ? FILE_SEEK_DONE : FILE_SEEK_GOES_ON;
 }
 

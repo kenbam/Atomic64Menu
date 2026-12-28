@@ -250,6 +250,45 @@ static void test_card (int type, int cluster, uint32_t size, bool in_pieces) {
     memset(card, 0, 64 << 20);
 }
 
+static void go_to (FIL *file, FSIZE_t offset) {
+    file_seek_t state;
+    while ((state = file_seek(file, offset)) == FILE_SEEK_GOES_ON) {}
+    CHECK(state == FILE_SEEK_DONE);
+}
+
+/** The file goes on by itself between two jumps. A change on that part of the way counts too. */
+static void test_read_between (void) {
+    snprintf(situation, sizeof(situation), "read between two jumps");
+    const uint32_t cluster = 4096, size = 160 << 20;     // 640 clusters between two places
+    __wrap_disk_initialize(0);
+    MKFS_PARM format = { .fmt = FM_FAT32, .au_size = cluster };
+    CHECK(f_mkfs("", &format, work, sizeof(work)) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    for (int reads = 0; reads < 2; reads++) {
+        FIL file;
+        make_file(&file, "/large", size, NULL);
+        CHECK(f_close(&file) == FR_OK && f_open(&file, "/large", FA_READ) == FR_OK);
+        file_seek_forget_all();
+        go_to(&file, 10 * cluster);
+        for (uint32_t i = 0; reads && i < 600; i++) {
+            UINT done;
+            CHECK(f_read(&file, part, cluster, &done) == FR_OK && done == cluster);
+        }
+        go_to(&file, 700 * cluster);
+        CHECK(files[0].count > 1);
+        LBA_t changed = fs.fatbase + ((file.obj.sclust + 300) / (SECTOR / 4));
+        LBA_t behind = fs.fatbase + ((file.obj.sclust + 3000) / (SECTOR / 4));
+        uint32_t losses_before = file_seek_get_losses();
+        if (!reads) {
+            CHECK(disk_write(0, card + (behind * SECTOR), behind, 1) == RES_OK && file_seek_get_losses() == losses_before);
+        }
+        CHECK(disk_write(0, card + (changed * SECTOR), changed, 1) == RES_OK && file_seek_get_losses() == losses_before + 1);
+        CHECK(files[0].fs == NULL);
+        CHECK(f_close(&file) == FR_OK && f_unlink("/large") == FR_OK);
+    }
+    f_mount(NULL, "", 0);
+    memset(card, 0, 64 << 20);
+}
+
 /** Every 8 clusters, the file goes on in another part of the FAT. On a real card, the boxes were in many pieces and stopped the menu for 60 ms. */
 static void test_scattered (void) {
     snprintf(situation, sizeof(situation), "scattered");
@@ -337,4 +376,5 @@ int main (void) {
         }
     }
     test_scattered();
+    test_read_between();
 }
