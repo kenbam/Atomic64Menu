@@ -331,7 +331,8 @@ const char *library_check_why_empty (void) {
     if (library_index_count() > 0) {
         return NULL;
     }
-    return leaves_out ? "There is not enough memory for the list of your games.\n\nTurn off the music or the background picture, then turn the N64 off and on."
+    return library_index_does_not_fit() ? "The list of your games is too large without an Expansion Pak.\n\nYour games still start from Files."
+        : leaves_out ? "There is not enough memory for the list of your games.\n\nTurn off the music or the background picture, then turn the N64 off and on."
         : check == CHECK_STOPPED || (check == CHECK_DONE && failed_count > 0) ? "The SD card couldn't be read.\n\nTurn the N64 off and on to look for your games again."
         : NULL;
 }

@@ -526,6 +526,7 @@ static void test_too_large (void) {
     assert(!loads() && library_index_does_not_fit() && !loading.parts[0] && !loading.file);
     while (!library_check_poll(false));
     assert(library_check_has_left_out() && library_index_count() == 0);
+    assert(strstr(library_check_why_empty(), "Expansion Pak"));
     assert(stat(FILE_NAME, &after) == 0 && after.st_size == before.st_size && after.st_ino == before.st_ino);
     // New games stop before a list gets too long to load, and a longer one from the card stays there
     memory = 1 << 30;
