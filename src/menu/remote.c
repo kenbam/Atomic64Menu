@@ -19,7 +19,9 @@
 #include "pad.h"
 #include "remote.h"
 #include "sound.h"
+#include "utils/fs.h"
 #include "utils/utils.h"
+#include "utils/text_scan.h"
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
@@ -32,11 +34,12 @@
 
 
 typedef struct {
-    char kind;                  // p, w, m, d, s or l
+    char kind;                  // p, w, m, d, s, l, o, e or g (start)
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
     char name[NAME_LENGTH];
+    char *path;                 // open, start: the game
 } step_t;
 
 static step_t steps[STEPS_MAX];
@@ -47,6 +50,13 @@ static uint32_t frame_start = 0;
 static joypad_buttons_t down;
 static uint16_t ignored;            // Until they are released
 static joypad_buttons_t pressed;
+static char *page_to_open = NULL;
+static const char *last_view = "";
+static char *game_of_page = NULL;   // Without the "sd:"
+static char song[256];             // Loaded since the last mark
+static const char *button_of_page = NULL;
+static bool is_untouched = false;   // No button since open
+static bool failed = false;         // The menu is not where the script wants it, so no step may follow
 
 /** Of the real controllers, since the last mark */
 static struct {
@@ -66,7 +76,6 @@ static struct {
     uint32_t cpu_us;            // All work of the CPU, with waiting for the RSP and the card
     uint32_t drawing_us;        // The RDP had something to do
     uint32_t pipe_us;           // The RDP was drawing, and not waiting for commands or memory
-    uint32_t underruns;
     struct {
         const char *name;
         uint32_t us;
@@ -88,12 +97,13 @@ static uint32_t part_start = 0;
 /** Lines to send at the next mark. Sending one takes some milliseconds, which would make frames late. */
 static char notes[16 * 1024];
 static int notes_length = 0;
+static uint32_t printed_underruns = 0;    // Also those between two segments belong to one
 
 static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
     char name[8];
     int length;
-    while (sscanf(text, "%7[A-Z]%n", name, &length) == 1) {
+    while (text_scan(text, "%7[A-Z]%n", name, &length) == 1) {
         if (!strcmp(name, "A")) buttons.a = 1;
         if (!strcmp(name, "B")) buttons.b = 1;
         if (!strcmp(name, "Z")) buttons.z = 1;
@@ -118,10 +128,14 @@ static joypad_buttons_t parse_buttons (const char *text) {
 }
 
 void remote_add_step (const char *line) {
+    if (failed) {
+        debugf("REMOTE done\n");
+        return;
+    }
     char kind[8];
     char value[NAME_LENGTH] = "";
     step_t step = { .frames = 3, .pause = 5 };
-    if (count == STEPS_MAX || sscanf(line, "%7s %23s %d %d", kind, value, &step.frames, &step.pause) < 1) {
+    if (count == STEPS_MAX || text_scan(line, "%7s %23s %d %d", kind, value, &step.frames, &step.pause) < 1) {
         debugf("REMOTE ignored: %s\n", line);
         return;
     }
@@ -133,10 +147,26 @@ void remote_add_step (const char *line) {
         step.pause = atoi(value);
     }
     strcpy(step.name, value);
+    if (step.kind == 'o') {
+        step.path = strdup(line + strlen("open "));
+    } else if (strncmp(line, "start ", strlen("start ")) == 0) {
+        step.kind = 'g';
+        step.path = strdup(line + strlen("start "));
+        step.frames = 3;
+        step.pause = 300;
+    }
     steps[(first + count++) % STEPS_MAX] = step;
 }
 
+/** A picture or the lines of a segment stop the menu for up to half a second. The buffer holds more than that, but only when it is full. */
+static void fill_music (void) {
+    for (int i = 0; i < 64; i++) {
+        sound_poll();
+    }
+}
+
 static void send_picture (const char *name) {
+    fill_music();
     rspq_wait();
     // The register itself is one line further in every other field, because the picture is interlaced.
     uint32_t address = vi_read(VI_ORIGIN) & 0x00FFFFFF;
@@ -180,6 +210,7 @@ static void note_pads (void) {
             pads[port].first_ms = get_ticks_ms();
         }
         pads[port].buttons |= buttons.raw;
+        is_untouched = is_untouched && buttons.raw == 0;
         if (!pad_is_direction_ignored(port)) {
             pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
             pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
@@ -200,6 +231,7 @@ static void print_pads (void) {
 static void print_segment (void) {
     // The 32-bit counter only lasts 91 seconds.
     uint32_t ms = get_ticks_ms() - segment.start_ms;
+    fill_music();
     int frames = segment.frames ? segment.frames : 1;
     char views[160] = "";
     for (int i = 0, length = 0; i < VIEWS_MAX && segment.views[i].name && length < (int)sizeof(views); i++) {
@@ -208,9 +240,14 @@ static void print_segment (void) {
     debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu views%s\n", segment.name,
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
-        (unsigned long)(sound_get_underruns() - segment.underruns), views);
+        (unsigned long)(sound_get_underruns() - printed_underruns), views);
+    printed_underruns = sound_get_underruns();
     print_steps(frames);
     print_pads();
+    if (song[0]) {
+        debugf("SONG %s\n", song);
+        song[0] = '\0';
+    }
     for (char *line = strtok(notes, "\n"); line; line = strtok(NULL, "\n")) {
         debugf("%s\n", line);
     }
@@ -240,17 +277,57 @@ void remote_note (const char *format, ...) {
     }
 }
 
+void remote_song (const char *path, int hz, int channels) {
+    snprintf(song, sizeof(song), "%s, %d Hz, %d channels", path, hz, channels);
+}
+
 static void start_segment (const char *name) {
     uint32_t now = TICKS_READ();
     notes_length = 0;
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
     segment.last_frame = frame_start = now;
-    segment.underruns = sound_get_underruns();
     strcpy(segment.name, name);
 }
 
+void remote_fail (const char *reason) {
+    debugf("NOT VALID %s, the menu is in %s\n", reason, last_view);
+    failed = true;
+    while (count > 0) {
+        free(steps[first].path);
+        first = (first + 1) % STEPS_MAX;
+        count--;
+    }
+    frame = 0;
+    down.raw = 0;
+    debugf("REMOTE done\n");
+}
+
+void remote_page_opened (const char *path) {
+    free(game_of_page);
+    game_of_page = strdup(strip_fs_prefix((char *)path));
+    button_of_page = NULL;
+    remote_note("PAGE %s\n", game_of_page);
+}
+
+void remote_page_button (const char *text) {
+    button_of_page = text;
+}
+
+/** Only the page that "open" opened, because a button could have opened a menu or chosen something else on it. */
+static bool can_start (const char *path) {
+    return is_untouched && game_of_page && strcmp(game_of_page, path) == 0
+        && (strcmp(last_view, "LOAD_ROM") == 0 || strcmp(last_view, "LOAD_EMULATOR") == 0);
+}
+
+char *remote_take_page (void) {
+    char *path = page_to_open;
+    page_to_open = NULL;
+    return path;
+}
+
 void remote_in_view (const char *name) {
+    last_view = name;
     int i = 0;
     while (i < VIEWS_MAX && segment.views[i].name && segment.views[i].name != name) {
         i++;
@@ -355,10 +432,38 @@ void remote_update (void) {
             canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {
             send_picture(step->name);
+        } else if (step->kind == 'e') {
+            if (strcmp(step->name, last_view) != 0) {
+                send_picture("unexpected");
+                remote_fail(step->name);
+                break;
+            }
+        } else if (step->kind == 'o') {
+            if (frame++ == 0) {
+                page_to_open = step->path;
+                step->path = NULL;
+                is_untouched = true;
+                free(game_of_page);
+                game_of_page = NULL;
+                break;
+            }
+        } else if (step->kind == 'g' && frame == 0 && !can_start(step->path)) {
+            send_picture("unexpected");
+            remote_fail("start: this is not the page of the game as open left it");
+            break;
+        } else if (step->kind == 'g' && frame == 0) {
+            debugf(button_of_page ? "START %s [%s]\n" : "START %s\n", step->path, button_of_page);
+            free(step->path);
+            step->path = NULL;
+            step->buttons.a = 1;
+            down.raw = step->buttons.raw;
+            frame++;
+            break;
         } else if (step->kind == 'l') {
             debugf("CARD %s\n", sector_cache_is_read_only() ? "locked" : "open");
         } else if (frame < step->frames + step->pause) {
             down.raw = frame < step->frames ? step->buttons.raw : 0;
+            is_untouched = is_untouched && down.raw == 0;
             frame++;
             break;
         }
@@ -366,6 +471,7 @@ void remote_update (void) {
         first = (first + 1) % STEPS_MAX;
         if (--count == 0) {
             print_pads();
+            debugf("TOTAL underruns=%lu\n", (unsigned long)sound_get_underruns());
             debugf("REMOTE done\n");
         }
     }

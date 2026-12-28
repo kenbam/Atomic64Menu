@@ -19,6 +19,9 @@
  */
 void menu_bgm_poll (menu_t *menu);
 
+/** @brief A text about a song that could not be played because its audioconv64 was too old, or NULL. */
+const char *menu_bgm_get_old_song (void);
+
 /**
  * @brief Shut down the BGM subsystem and release resources.
  */

@@ -16,7 +16,7 @@
 	- The page of an NES, SNES, Game Boy or Sega game has the design of your theme, with the cartridge of its system.
 	- It shows the buttons that are different, and how to save and get back to the menu.
 	- History, Favorites, Playtime and the search show the system of these games after the name.
-	- SNES games with a Super FX, SA-1 or S-DD1 chip, which the emulator can't run, say so before you start them.
+	- SNES games with a Super FX, SA-1, S-DD1 or Cx4 chip, which the emulator can't run, say so before you start them.
 
 - **Better**
 	- A new card starts in Atomic. If you have settings, your theme stays.
@@ -29,8 +29,10 @@
 	- Controller Paks: large ones no longer need much free memory, and playing a virtual pak keeps the other paks in a file with four.
 	- When the memory runs out, the menu no longer calls a save damaged or a list too long.
 	- Games start with the video settings of a console that was just switched on.
+	- Discover and the search no longer change under your selection while the menu still looks for games.
 	- With a slow card, the music had gaps in the first seconds.
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
+	- Mono songs that an older version of audioconv64 made play as menu music again. The settings say when a song has to be converted again.
 
 ## 1.1.0
 

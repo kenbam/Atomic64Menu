@@ -177,7 +177,7 @@ static void command_receive_file (menu_t *menu) {
 #ifdef FEATURE_PERF_TRACE
 /** The rest is a step of a test script. */
 static void command_step (menu_t *menu) {
-    char line[64];
+    char line[256];
     if (usb_comm_read_string(line, sizeof(line), '\n')) {
         return usb_comm_send_error("Step too long\n");
     }

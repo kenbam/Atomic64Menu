@@ -16,6 +16,22 @@ The build runs from the memory of the SC64. The menu on the SD card stays as it 
 Scripts have `press`, `wait`, `mark`, `shot` and `repeat`, as in the emulator-test skill. Put `shot` last,
 because sending a picture stops the menu for a moment.
 
+Two more steps only work here:
+
+    open /N64 - USA/GoldenEye 007 (USA).z64
+    wait 300
+    expect LOAD_ROM
+
+`open` opens the page of a game by its path, only from a tab. `expect` checks which view is open. If a message or another page is on
+the screen, or the game is missing, the script ends there with a line `NOT VALID` and exit code 3. The page opens one frame after `open`,
+so put a `wait` between the two. The names of the views are those in the `SEG` lines, such as `BROWSER`, `ERROR`, `3D` and `3D_CLOSE`.
+
+`open` also opens games for the emulators. `start /folder/game.smc` presses `A`, but only if `open` opened the page of exactly this game and
+no button was pressed since. It prints `START` with the path and the button that it pressed, such as `[Play with mod]`. A test build without `CARD_WRITES=1` stops before the game starts, as always.
+
+Build with `-DTEST_DEFAULT_SETTINGS` for the same start whatever `config.ini` says, and `-DTEST_LOOK=N` for a look, the grid and the
+Files tab. The file on the card stays as it is. Start the script with `wait 500` and `expect BROWSER`.
+
 Each `mark` ends a segment and prints a line:
 
     SEG scroll  fps=31.0 frames=160 late=160 max=37.9ms cpu=32.1ms rdp=30.0ms pipe=32.5ms underruns=0 views DISCOVER:160
@@ -24,11 +40,18 @@ Each `mark` ends a segment and prints a line:
 the test takes a picture with the name of the segment, and waits 60 frames, which count for no segment. So the picture of the next
 `mark` is the end of the one before. End a script with a last `mark`, and look at the pictures before you believe a number.
 
+`underruns` counts the gaps in the music since the last segment was printed, also while the picture was taken. At the end of the script comes
+`TOTAL underruns=0`, with those since boot. Any other number is a gap that
+one can hear, and `console.py` ends with exit code 4. Find the cause before you believe the run.
+
 `cpu` is the time from the start of a frame to the end of its work, with waiting for the RSP and the card.
 `rdp` is how long the RDP had commands. Both have to stay under 16.6 ms for 60 fps.
 
 At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
 two thirds of it costs 7 ms, and a page of text 8 ms.
+
+The first `mark` after a song was loaded also has a line `SONG` with its file and format. An MP3 costs more time than most WAV64, so compare
+only runs with the same song. The owner's `config.ini` can name another one than the default.
 
 After it comes a line `STEPS` with the mean time of each step per frame. Frames of more than 21 ms are listed at the end of
 the segment, with their steps and what reading the card took:
@@ -82,8 +105,9 @@ It stops when a game is loaded, because the memory belongs to the game then.
   and stops before a game would start. Only set `CARD_WRITES=1` for a test
   of saving that uses its own files.
 - Never write the firmware of the SC64. Ask first before changing files on its card.
-- On the owner's card, a script must not count on the place of anything in a menu or a list. One that counted two rows to **Music** opened a game there.
-  It presses `A` only if the build has opened the right page by itself, and the script has checked its name in the log first.
+- On the owner's card, a script must not count on the place of anything in a menu or a list. One that counted two rows to **Music** opened
+  a game there, and after a game the menu starts in the folder of that game. Open the page with `open`. Press `A` only on a page that
+  `expect` has checked first.
 - Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
   `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
 - Run a new script in the emulator first and look at every picture: one pressed `A` in a 3D view that was still open, and started a game.

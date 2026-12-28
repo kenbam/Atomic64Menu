@@ -18,6 +18,7 @@
 #include "song_file.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
+#include "wav64_file.h"
 
 #define WAV64_HEADER_SIZE   (32)
 #define SOUND_START_AT      (24)            // In the header, where it says where the sound starts
@@ -29,6 +30,7 @@ static struct {
     int position;
     uint8_t *header;        // All before the sound, only while it is opened
     int header_size;
+    int moved;              // How much further the sound is than in the file, because the header of an old song was shorter
     bool failed;
 } song = { .fd = -1 };
 
@@ -50,7 +52,7 @@ static int read_song (void *file, uint8_t *out, int length) {
     }
     if (done < length && !song.failed) {
         // A song with Huffman codes also asks for what comes after its end. But nothing starts there.
-        int start = song.position + done;
+        int start = song.position + done - song.moved;
         int count = lseek(song.fd, start, SEEK_SET) == start ? read(song.fd, out + done, length - done) : -1;
         song.failed = count <= 0;
         done += MAX(count, 0);
@@ -84,6 +86,22 @@ static mp3player_err_t read_header (void) {
     }
     const uint8_t *at = &start[SOUND_START_AT];
     uint32_t size = ((uint32_t)at[0] << 24) | (at[1] << 16) | (at[2] << 8) | at[3];
+    song.moved = 0;
+    if (start[4] < WAV64_VERSION) {
+        uint8_t old[WAV64_OLD_HEADER_MAX];
+        song.header = malloc(WAV64_NEW_HEADER_SIZE);
+        if (!song.header || !memory_is_free(WAV64_NEW_HEADER_SIZE + OPEN_RESERVE)) {
+            return MP3PLAYER_ERR_OUT_OF_MEM;
+        }
+        if (lseek(song.fd, 0, SEEK_SET) != 0 || read(song.fd, old, sizeof(old)) != sizeof(old)) {
+            return MP3PLAYER_ERR_IO;
+        }
+        int old_size = wav64_file_convert_header(old, song.header);
+        song.header_size = WAV64_NEW_HEADER_SIZE;
+        song.moved = WAV64_NEW_HEADER_SIZE - old_size;
+        song.size += song.moved;
+        return old_size > 0 ? MP3PLAYER_OK : MP3PLAYER_ERR_OLD_FILE;
+    }
     if (size < sizeof(start) || size > (uint32_t)song.size) {
         return MP3PLAYER_ERR_INVALID_FILE;
     }

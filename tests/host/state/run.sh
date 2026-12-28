@@ -8,7 +8,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
 mini=src/libs/mini.c/src/mini.c
-common="tests/host/state/host.c src/utils/safe_file.c src/utils/ini_file.c src/utils/config_names.c"
+common="tests/host/state/host.c src/utils/safe_file.c src/utils/ini_file.c src/utils/config_names.c src/utils/date_text.c src/utils/text_scan.c"
 
 run() {
     local name=$1; shift
@@ -52,13 +52,14 @@ run test_read_ahead src/menu/read_ahead.c
 run test_folder_list src/menu/folder_list.c src/menu/name_blocks.c -Wl,--wrap=malloc,--wrap=realloc,--wrap=directory_next
 run test_name_blocks src/menu/name_blocks.c -Wl,--wrap=malloc
 run test_browser_search src/menu/game_type.c src/menu/name_match.c src/menu/path.c src/menu/game_name.c src/menu/time_text.c
+run test_discover -Wno-unused-variable src/menu/path.c src/menu/time_text.c
 run test_time_text src/menu/time_text.c
 # Finds the use of a local variable whose function has returned
 ASAN_OPTIONS=detect_stack_use_after_return=1 run test_attract_text src/menu/time_text.c
 run test_text_viewer -I tests/host/mock
 run test_music_player
 run test_wav64_file src/menu/wav64_file.c
-run test_song_file src/menu/song_file.c -Wl,--wrap=read,--wrap=open,--wrap=close
+run test_song_file src/menu/song_file.c src/menu/wav64_file.c -Wl,--wrap=read,--wrap=open,--wrap=close
 run test_manual_cache -I tests/host/mock src/menu/manual_file.c
 run test_manual_viewer -I tests/host/mock src/menu/path.c -lm
 run test_box_scans -I tests/host/mock src/menu/manual_file.c src/menu/box_scans.c src/menu/path.c

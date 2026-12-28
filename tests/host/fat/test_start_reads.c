@@ -26,6 +26,8 @@ static void *cache_malloc (size_t size) { return has_memory ? malloc(size) : NUL
 void sound_poll_if_low (void) {}
 #include "menu/path.c"
 #include "utils/fs.c"
+#include "utils/date_text.c"
+#include "utils/text_scan.c"
 #include "utils/safe_file.c"
 #include "menu/save_history.c"
 
