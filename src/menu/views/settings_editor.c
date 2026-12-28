@@ -4,6 +4,7 @@
 #include <time.h>
 #include "../library_index.h"
 #include "../menu.h"
+#include "../menu_bgm.h"
 #include "../players.h"
 #include "../screensaver.h"
 #include "../sound.h"
@@ -729,6 +730,10 @@ static const char *get_background (menu_t *menu) {
 }
 
 static const char *get_music_file (menu_t *menu) {
+    const char *old_song = menu_bgm_get_old_song();
+    if (old_song) {
+        return old_song;
+    }
     const char *file = menu->settings.bgm_file;
     return file && file[0] ? file_basename((char *)file) : "Automatic";
 }
