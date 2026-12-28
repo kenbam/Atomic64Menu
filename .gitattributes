@@ -6,6 +6,8 @@
 # C code reads these in the tests
 tests/host/texts/* text eol=lf
 tests/host/cheat_programs/* text eol=lf
+# grep compares whole lines
+tests/host/cart_writes.txt text eol=lf
 *.yml text eol=lf
 *.patch text eol=lf
 tests/host/texts/*.txt text eol=lf

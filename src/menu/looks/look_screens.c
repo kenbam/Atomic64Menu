@@ -943,7 +943,6 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
     }
 }
 
-/** The last play sessions, at the end of the box. Returns their height. */
 /** Its buttons and how to save, because there is nothing else to say about it. */
 static void draw_about_emulated (const box_t *box, const look_game_t *game) {
     const look_t *look = look_active;
@@ -979,28 +978,39 @@ static void draw_about_emulated (const box_t *box, const look_game_t *game) {
     look_text_block(&look->body, look->body.color, note.x, note.y, note.w, note.h, game->text);
 }
 
-static int draw_sessions (const box_t *box, const char *sessions) {
+/** The last play sessions at the end of the box, or where the game was suspended. Returns their height. */
+static int draw_sessions (const box_t *box, const char *sessions, const char *place) {
     const look_t *look = look_active;
-    if (!sessions) {
+    if (!sessions && !place[0]) {
         return 0;
     }
     int count = 0;
-    for (const char *at = sessions; (at = strchr(at, '\n')) != NULL; at++) {
+    for (const char *at = place[0] ? "" : sessions; (at = strchr(at, '\n')) != NULL; at++) {
         count++;
     }
     count = MIN(count, box->h > 200 ? 2 : 1);
-    if (!look->session_height || (count == 0 && !look->never_played)) {
+    if (!look->session_height || (count == 0 && !place[0] && !look->never_played)) {
         return 0;
     }
-    bool is_new = count == 0;
-    count = MAX(count, 1);
-    int height = (count * look->session_height) + 8, y = box->y + box->h - height;
+    type_t type = look->fact;
+    type.color = look->session.color;
+    const char *text = NULL;
+    int text_height = 0;
+    if (count == 0) {
+        text = place[0] ? place : look->never_played_by_you && players_shown_name() ? look->never_played_by_you : look->never_played;
+        count = 1;
+        if (look_text_width(&type, text) > box->w - 2) {
+            text_height = look_text_block(&type, type.color, -1, 0, box->w - 2, box->h / 2, text);
+        }
+    }
+    int height = (text_height ? text_height : count * look->session_height) + 8, y = box->y + box->h - height;
     look_rect((area_t) { box->x, y, box->x + box->w, y + 2 }, look->colors[look->session.color]);
-    if (is_new) {
-        type_t type = look->fact;
-        type.color = look->session.color;
-        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2,
-            look->never_played_by_you && players_shown_name() ? look->never_played_by_you : look->never_played);
+    if (text_height) {
+        look_text_block(&type, type.color, box->x + 2, y + 6, box->w - 2, box->h / 2, text);
+        return height;
+    }
+    if (text) {
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, text);
         return height;
     }
     type_t right = look->session;
@@ -1072,9 +1082,12 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text_block(fits, STL_DARK, big->x + 3, y + 3, big->w, big->h, game->title);
         look_text_block(fits, look->big_title.color, big->x, y, big->w, big->h, game->title);
     }
-    int sessions = draw_sessions(&about, game->sessions);
+    const char *place = game->place ? game->place : "";
+    int sessions = draw_sessions(&about, game->sessions, place);
     about.h -= sessions;
-    played = sessions ? "" : played;
+    if (sessions ? !place[0] : place[0]) {
+        played = place;     // Said there already, or not said yet
+    }
     if (game->is_emulated) {
         draw_about_emulated(&about, game);
     } else {

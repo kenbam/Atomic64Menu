@@ -18,13 +18,13 @@ done
 needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
 needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/blank_save.[ch] src/utils/date_text.[ch] src/utils/text_scan.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
 if [ "$1" = --list ]; then
-    printf '%s\n' mock pak_detect paks fatfs tools
+    printf '%s\n' mock pak_detect paks fatfs states tools
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit
 fi
-[ $# -gt 0 ] || set -- mock pak_detect paks fatfs "${cuts[@]}" tools
+[ $# -gt 0 ] || set -- mock pak_detect paks fatfs states "${cuts[@]}" tools
 for part in "$@"; do
-    [[ " mock pak_detect paks fatfs tools ${cuts[*]} " = *" $part "* ]] || { echo "There is no part $part" >&2; exit 2; }
+    [[ " mock pak_detect paks fatfs states tools ${cuts[*]} " = *" $part "* ]] || { echo "There is no part $part" >&2; exit 2; }
 done
 
 out=$(mktemp -d)
@@ -68,9 +68,20 @@ check_calls() {
     [ -z "$calls" ] || { echo "Use text_scan and date_text from src/utils:"; echo "$calls"; exit 1; }
 }
 
+# Fails if something new writes to cartridge memory. A suspended game may wait there, see src/flashcart/cart_memory.h.
+check_cart_writes() {
+    local files
+    files=$(grep -rlE '(^|[^A-Za-z0-9_])(io_write|dma_write[a-z_]*|dma_start[a-z_]*|disk_read|cart_card_rd_cart) ?\(' src --include='*.[ch]' \
+        --exclude-dir=libs --exclude-dir=resident --exclude-dir=auto --exclude-dir=boot \
+        | grep -vxF "$(grep -v '^#' tests/host/cart_writes.txt)" || true)
+    [ -z "$files" ] || { echo "Write to cartridge memory with pi_dma_write_data() or fatfs_read_to_cart(). For another way ask"
+        echo "cart_memory_may_write() first, and add the file to tests/host/cart_writes.txt:"; echo "$files"; exit 1; }
+}
+
 run_mock() {
     local test name extra
     check_calls
+    check_cart_writes
     for test in tests/host/test_*.c; do
         name=$(basename "$test" .c)
         extra=()
@@ -116,10 +127,13 @@ run_fatfs() {
     "$out/test_read_to_cart"
     echo "ok test_read_to_cart"
     gcc $fatfs_checks -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
-        -iquote src -I tests/host/background -I "$out" -o "$out/test_background" tests/host/background/test_background.c \
+        -iquote src -I tests/host/background -I "$out" -I tests/host/mock -o "$out/test_background" tests/host/background/test_background.c \
         -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
     "$out/test_background"
     echo "ok test_background"
+    compile_with_format test_write_from_cart
+    "$out/test_write_from_cart"
+    echo "ok test_write_from_cart"
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"
@@ -145,7 +159,7 @@ run_fatfs() {
     echo "ok test_make_list"
     gcc $fatfs_checks -Wno-unused-function -O1 -D_GNU_SOURCE -Ddisk_read=__wrap_disk_read -Ddisk_write=__wrap_disk_write \
         -Ddisk_ioctl=__wrap_disk_ioctl -Ddisk_initialize=__wrap_disk_initialize -iquote src -iquote src/menu \
-        -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs -o "$out/test_card_tasks" tests/host/fat/test_card_tasks.c \
+        -I tests/host/state -I tests/host/fat -I "$out/format" -I tests/host/mock -I src/libs -o "$out/test_card_tasks" tests/host/fat/test_card_tasks.c \
         -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
     "$out/test_card_tasks"
     echo "ok test_card_tasks"
@@ -162,8 +176,21 @@ compile_with_format() {
         cp -r "$fatfs" "$out/format/fatfs"
         sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
     fi
-    gcc $fatfs_checks -O1 "${@:2}" -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
+    gcc $fatfs_checks -O1 "${@:2}" -iquote src -I tests/host/fat -I "$out/format" -I tests/host/mock -o "$out/$1" "tests/host/fat/$1.c" \
         -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+}
+
+# Suspended games, first with small states to try every sector
+run_states() {
+    local size
+    for size in 0x10000 0x800000; do
+        compile_with_format test_state_file -DSTATE_MEMORY_SIZE=$size -Wno-unused-function
+        "$out/test_state_file"
+    done
+    echo "ok test_state_file"
+    compile_with_format test_place_of_player -DSTATE_MEMORY_SIZE=0x10000 -I src/libs -Wno-unused-function
+    "$out/test_place_of_player"
+    echo "ok test_place_of_player"
 }
 
 run_tools() {

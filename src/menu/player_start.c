@@ -10,6 +10,7 @@
 #include "player_start.h"
 #include "players.h"
 #include "save_history.h"
+#include "suspended_game.h"
 #include "views/views.h"
 #include "virtual_pak.h"
 
@@ -50,6 +51,8 @@ static void open_files (menu_t *menu) {
     save_history_use_folder(path);
     players_get_path(VIRTUAL_PAK_FOLDER, path, sizeof(path));
     virtual_pak_use_folder(path);
+    players_get_path(SUSPENDED_FOLDER, path, sizeof(path));
+    suspended_game_use_folder(path);
 
     // Without a path they are empty, and nothing is written.
     bool known = players_get_state() != PLAYERS_UNREADABLE;
@@ -124,7 +127,7 @@ bool player_start_needs_question (menu_t *menu) {
         return false;
     }
     if (players_get_state() == PLAYERS_OK) {
-        bool warm = sys_reset_type() == RESET_WARM;
+        bool warm = sys_reset_type() == RESET_WARM || menu->has_left_game;
         // Without a game before it, the reset may have come before the answer.
         bool same = players_count() < 2 || (warm && (menu->after_game || !players_asks()));
         if (same) {

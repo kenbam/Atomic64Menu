@@ -39,6 +39,9 @@ bool safe_file_recover (const char *path);
  */
 file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover);
 
+/** @brief As safe_file_check(), for a new file that has another name than "<path>.tmp". */
+file_state_t safe_file_check_from (const char *tmp_path, const char *path);
+
 /**
  * @brief As safe_file_check(), for a file that is only read, or changed in place.
  *

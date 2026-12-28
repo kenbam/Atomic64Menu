@@ -16,6 +16,7 @@
 #include <rdk.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
+#include <libcart/cart.h>
 
 #include "background_load.h"
 #include "background_read.h"
@@ -469,6 +470,11 @@ static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
         return RES_OK;
     }
 #endif
+    if (PhysicalAddr(buffer) >= 0x00800000) {
+        // libdragon only writes from RDRAM. Only suspended games are written from cartridge memory, and only the SC64 has those.
+        // cart_card_wr_cart() would also bring this code for the other flashcarts, 2 KB that are never used.
+        return cart_type != CART_SC || sc_card_wr_cart(PhysicalAddr(buffer), sector, count) ? RES_ERROR : RES_OK;
+    }
     return __real_disk_write(drive, buffer, sector, count);
 }
 
@@ -490,8 +496,9 @@ static DRESULT write_through (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
         if (!line->valid || line->drive != drive || line->first >= sector + count || sector >= line->first + LINE_SECTORS) {
             continue;
         }
-        if (result != RES_OK) {
-            line->valid = false;    // Some of the sectors may have been written
+        // After an error, some of the sectors may have been written. The CPU can't copy from the cartridge.
+        if (result != RES_OK || PhysicalAddr(buffer) >= 0x00800000) {
+            line->valid = false;
             continue;
         }
         LBA_t start = (sector > line->first) ? sector : line->first;

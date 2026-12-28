@@ -2,6 +2,7 @@
 //! Enabled by setting RIG_SCRIPT. All timestamps are emulated milliseconds.
 use crate::device::{self, cop0::COP0_COUNT_REG};
 use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 #[derive(Default)]
@@ -33,8 +34,10 @@ enum Step {
     Draw(bool),
     Pak(usize, String),
     PakFail(u32),
+    Controllers(u64),
     CardDead(u32),
     CardOut(bool),
+    Slow(u32, u32),
     Quit,
 }
 
@@ -169,6 +172,8 @@ fn parse(text: &str) -> Vec<Step> {
             Some("menu") => out.push(Step::Reset(true)),
             // pak PORT none|rumble|FILE, with FILE in the output folder
             Some("pak") => out.push(Step::Pak(num(1, 1) as usize - 1, t[2..].join(" "))),
+            // controllers N: how many are connected from now on. Needs RIG_CONTROLLERS.
+            Some("controllers") => out.push(Step::Controllers(num(1, 1) as u64)),
             // pakfail N: every Nth pak command has a transfer error, 0 for none
             Some("pakfail") => out.push(Step::PakFail(num(1, 0))),
             // card dead [N]: every command to the card fails, for N fields or until card ok
@@ -180,6 +185,8 @@ fn parse(text: &str) -> Vec<Step> {
                 "in" => Step::CardOut(false),
                 other => panic!("unknown card command {other}"),
             }),
+            // slow MS [SKIP]: commands of the SC64 take this long, after the next SKIP
+            Some("slow") => out.push(Step::Slow(num(1, 0), num(2, 0))),
             Some("quit") => out.push(Step::Quit),
             Some(other) => panic!("unknown rig command {other}"),
         }
@@ -349,6 +356,10 @@ pub fn exception(now: u64, cause: u32, pc: u32, address: u32) {
 }
 
 pub fn watch(now: u64, value: u32, pc: u32) {
+    // cheat_early in cheat_engine.S does this every few microseconds until the game has its exception handler
+    if (0x80000120..0x80000180).contains(&pc) {
+        return;
+    }
     let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         if rig.last_watch == Some(value) {
@@ -395,11 +406,13 @@ fn low_log(device: &device::Device, line: String) {
 }
 
 pub fn vi_field(device: &mut device::Device) {
+    flashcart_field(device);
     let now = time(device.cpu.cop0.regs[COP0_COUNT_REG]);
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
     rig.clock = device.cpu.clock_rate;
     SLOT.lock().unwrap().field += 1;
+    answer_request(device, rig);
     if !rig.record.is_empty() {
         if rig.recorded % rig.record_every == 0 {
             screenshot(device, rig.out.join(format!("{}-{:04}.ppm", rig.record, rig.recorded / rig.record_every)), rig.first_field);
@@ -440,6 +453,7 @@ pub fn vi_field(device: &mut device::Device) {
             Step::Record(name, every) => (rig.record, rig.record_every, rig.recorded) = (name, every, 0),
             Step::Mark(name) => rig.finish_segment(now, name),
             Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
+            Step::Controllers(number) => CONTROLLERS.store(number, Ordering::Relaxed),
             Step::PakFail(every) => PAKS.lock().unwrap().fail_every = every,
             Step::CardDead(fields) => {
                 let mut slot = SLOT.lock().unwrap();
@@ -450,7 +464,17 @@ pub fn vi_field(device: &mut device::Device) {
                 let mut slot = SLOT.lock().unwrap();
                 slot.inserted = !out;
                 slot.initialized &= !out;
+                if out {
+                    let mut cart = FLASHCART.lock().unwrap();
+                    cart.writeback = false;
+                    cart.changed = None;
+                }
                 note_card(rig, now, if out { "out" } else { "in" });
+            }
+            Step::Slow(ms, skip) => {
+                let mut cart = FLASHCART.lock().unwrap();
+                cart.command_ms = ms;
+                cart.slow_after = skip;
             }
             Step::Fuzz(seed, n, mask) => {
                 rig.fuzz = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
@@ -506,12 +530,54 @@ pub fn vi_field(device: &mut device::Device) {
     }
 }
 
+/// With RIG_MENU=FILE the ROM of a run can be all of the cartridge memory, and what the bootloader reads from the card is FILE.
+fn read_menu(rig: &Rig) -> Vec<u8> {
+    let path = std::env::var_os("RIG_MENU").map_or(rig.out.join("menu.n64"), std::path::PathBuf::from);
+    std::fs::read(path).unwrap()
+}
+
+/// A program can look into the cartridge memory while a game runs, as sc64deployer does over USB. It moves a file "request" to RIG_OUT
+/// with a line "read ADDRESS LENGTH FILE", "write ADDRESS FILE", "press BUTTONS" or "quit", numbers in hex. The rig deletes it when it is done.
+fn answer_request(device: &mut device::Device, rig: &mut Rig) {
+    let path = rig.out.join("request");
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let number = |i: usize| usize::from_str_radix(words[i], 16).expect("number in a request");
+    let cart = &mut device.cart.rom;
+    match words[0] {
+        "read" => {
+            // sc64deployer has the EEPROM at the same address
+            const EEPROM: usize = 0x500_2000;
+            let eeprom = &device.ui.storage.saves.eeprom.data;
+            let bytes: Vec<u8> = (number(1)..number(1) + number(2))
+                .map(|a| *a.checked_sub(EEPROM).and_then(|a| eeprom.get(a)).or(cart.get(a)).unwrap_or(&0))
+                .collect();
+            std::fs::write(rig.out.join(words[3]), bytes).unwrap();
+        }
+        "write" => {
+            for (i, byte) in std::fs::read(rig.out.join(words[2])).unwrap().iter().enumerate() {
+                cart_write(cart, number(1) + i, *byte);
+            }
+        }
+        "press" => {
+            rig.steps.insert(rig.pos, Step::Press(button(words[1]), 10));
+            rig.left = 0;
+        }
+        "quit" => {
+            rig.steps.insert(rig.pos, Step::Quit);
+            rig.left = 0;
+        }
+        other => panic!("unknown request {other}"),
+    }
+    std::fs::remove_file(&path).unwrap();
+}
+
 /// Only at the reset itself. Before it, the running program can still load a game over the menu.
 pub fn on_reset(device: &mut device::Device) {
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
     if std::mem::take(&mut rig.menu_back) {
-        let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
+        let rom = read_menu(rig);
         device.cart.rom[..rom.len()].copy_from_slice(&rom);
     }
 }
@@ -699,6 +765,175 @@ pub fn card_status() -> u32 {
     4 | ((slot.initialized as u32) << 1) | slot.inserted as u32
 }
 
+/// The write-back of the SC64 and its settings for the play time. Times are in fields.
+struct Flashcart {
+    fields: u64,
+    writeback: bool,
+    changed: Option<u64>,
+    settings: [u32; 4],
+    counted_from: u64,
+    command_ms: u32,
+    slow_after: u32,
+}
+
+static FLASHCART: Mutex<Flashcart> =
+    Mutex::new(Flashcart { fields: 0, writeback: false, changed: None, settings: [0; 4], counted_from: 0, command_ms: 0, slow_after: 0 });
+
+const SETTING_PLAYTIME_ACTIVE: usize = 1;
+const SETTING_PLAYTIME_SECONDS: usize = 3;
+static WRITEBACK_FIELDS: LazyLock<u64> = LazyLock::new(|| env_u64("RIG_WRITEBACK_MS", 1000) * 60 / 1000);
+
+pub fn load_menu(rom: &mut [u8]) {
+    let guard = RIG.lock().unwrap();
+    let Some(rig) = guard.as_ref() else { return };
+    let menu = read_menu(rig);
+    rom[..menu.len()].copy_from_slice(&menu);
+}
+
+pub fn writeback_enable(on: bool) {
+    let mut cart = FLASHCART.lock().unwrap();
+    cart.writeback = on;
+    cart.changed = None;
+}
+
+/// How long a command takes, in cycles.
+pub fn command_time(command: char, data: [u32; 2]) -> u64 {
+    let mut cart = FLASHCART.lock().unwrap();
+    if cart.command_ms == 0 {
+        return 0;
+    }
+    if cart.slow_after > 0 {
+        cart.slow_after -= 1;
+        return 0;
+    }
+    note(&format!("SC64 slow {command} {} {}", data[0], data[1]));
+    cart.command_ms as u64 * RIG.lock().unwrap().as_ref().unwrap().clock / 1000
+}
+
+pub fn save_changed() {
+    let mut cart = FLASHCART.lock().unwrap();
+    if cart.writeback {
+        if cart.changed.is_none() {
+            note(&format!("SAVE changes field={}", cart.fields));
+        }
+        cart.changed = Some(cart.fields);
+    }
+}
+
+pub fn writeback_pending() -> bool {
+    FLASHCART.lock().unwrap().changed.is_some()
+}
+
+pub fn get_setting(id: u32) -> Option<u32> {
+    note(&format!("SC64 setting {id} read"));
+    let cart = FLASHCART.lock().unwrap();
+    let mut value = *cart.settings.get(id as usize)?;
+    if id as usize == SETTING_PLAYTIME_SECONDS && cart.settings[SETTING_PLAYTIME_ACTIVE] != 0 {
+        value += ((cart.fields - cart.counted_from) / 60) as u32;
+    }
+    Some(value)
+}
+
+pub fn set_setting(id: u32, value: u32) -> bool {
+    note(&format!("SC64 setting {id} = {value}"));
+    let mut cart = FLASHCART.lock().unwrap();
+    if cart.settings[SETTING_PLAYTIME_ACTIVE] != 0 {
+        // Stopping the clock keeps the time, as in the firmware
+        cart.settings[SETTING_PLAYTIME_SECONDS] += ((cart.fields - cart.counted_from) / 60) as u32;
+    }
+    cart.counted_from = cart.fields;
+    cart.settings.get_mut(id as usize).map(|setting| *setting = value).is_some()
+}
+
+/// SRAM and FlashRAM are the end of the memory behind the ROM, at offset 0x03FE0000.
+pub fn save_in_rom(saves: &crate::ui::storage::Saves, save_type: u32, offset: u32) -> Option<u8> {
+    let data = match save_type {
+        3 | 5 | 6 => &saves.sram.data,
+        4 => &saves.flash.data,
+        _ => return None,
+    };
+    data.get(offset.checked_sub(0x03FE_0000)? as usize).copied()
+}
+
+/// Writes a changed save to the card, some time after the last change.
+fn flashcart_field(device: &device::Device) {
+    let mut cart = FLASHCART.lock().unwrap();
+    cart.fields += 1;
+    if !cart.changed.is_some_and(|changed| cart.fields - changed >= *WRITEBACK_FIELDS) {
+        return;
+    }
+    note(&format!("SAVE on card, last change field={}", cart.changed.take().unwrap()));
+    let saves = &device.ui.storage.saves;
+    let data = match device.cart.sc64.cfg[device::cart::sc64::SC64_SAVE_TYPE as usize] {
+        1 => &saves.eeprom.data[..512],
+        2 => &saves.eeprom.data[..2048],
+        4 => &saves.flash.data[..],
+        _ => &saves.sram.data[..],
+    };
+    for (data, sector) in data.chunks_exact(512).zip(&device.cart.sc64.writeback_sector) {
+        if *sector != 0 && card_active() {
+            card_write(*sector as u64, data);
+        }
+    }
+}
+
+/// What the panel of src/suspend must not change in a game.
+#[derive(Clone, PartialEq)]
+struct GameState {
+    memory: Vec<u8>,
+    registers: Vec<u64>,
+    interrupts: u32,
+}
+
+static GAME: Mutex<Option<GameState>> = Mutex::new(None);
+const PANEL_CODE: [std::ops::Range<usize>; 2] = [0x190..0x300, 0x360..0x3F0];
+
+/// The panel unlocks the SC64 before it touches the game, and locks it when all is put back.
+pub fn panel_check(device: &device::Device, opens: bool) {
+    let pc = device.cpu.pc as usize & 0x1FFFFFFF;
+    if !PANEL_CODE.iter().any(|code| code.contains(&pc)) {
+        return;
+    }
+    crate::ui::video::check_rdram_read(0, device.rdram.size);
+    let mut memory: Vec<u8> = (0..device.rdram.size).map(|a| peek(device, a)).collect();
+    PANEL_CODE.iter().for_each(|code| memory[code.clone()].fill(0));
+    // Without those that stub.S saves itself
+    let mut registers: Vec<u64> =
+        (0..32).filter(|i| !matches!(i, 8 | 9 | 10 | 26 | 27)).map(|i| device.cpu.gpr[i]).collect();
+    registers.extend([device.cpu.lo, device.cpu.hi]);
+    registers.extend([COP0_COMPARE_REG, device::cop0::COP0_STATUS_REG, device::cop0::COP0_EPC_REG, device::cop0::COP0_WATCHLO_REG]
+        .map(|i| device.cpu.cop0.regs[i]));
+    // Without Status.FR the game can't see the odd ones
+    let step = if device.cpu.cop0.regs[device::cop0::COP0_STATUS_REG as usize] & (1 << 26) != 0 { 1 } else { 2 };
+    registers.extend(device.cpu.cop1.fgr.iter().step_by(step));
+    registers.push(device.cpu.cop1.fcr31 as u64);
+    // With RIG_PANEL_RAM=1: the memory at both ends, to compare a suspended game with the one that goes on later
+    if std::env::var("RIG_PANEL_RAM").is_ok()
+        && let Some(rig) = RIG.lock().unwrap().as_ref()
+    {
+        let name = if opens { "open" } else { "close" };
+        std::fs::write(rig.out.join(format!("{name}.ram")), &memory).unwrap();
+        std::fs::write(rig.out.join(format!("{name}.txt")), format!("{registers:X?}\n")).unwrap();
+    }
+    let state = GameState { memory, registers, interrupts: device.mi.regs[device::mi::MI_INTR_REG] };
+    let mut game = GAME.lock().unwrap();
+    if opens {
+        *game = Some(state);
+        return;
+    }
+    let Some(before) = game.take() else { return };
+    let changed: Vec<usize> = (0..state.memory.len()).filter(|&a| state.memory[a] != before.memory[a]).collect();
+    let registers = state.registers != before.registers;
+    let lost = before.interrupts & !state.interrupts;
+    let transfer = state.interrupts & device::mi::MI_INTR_PI;
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        let _ = writeln!(rig.log, "PANEL changed bytes={} first={:08X} registers={registers} interrupts={:X}",
+            changed.len(), changed.first().unwrap_or(&0), lost | transfer);
+    }
+}
+
+const COP0_COMPARE_REG: usize = 11;
+
 /// SD card image that is never modified: written sectors stay in memory.
 struct Card {
     file: std::fs::File,
@@ -808,8 +1043,45 @@ pub fn use_paks() -> bool {
     *USE_PAKS
 }
 
+/// What the menu loads from the card for the game.
+pub fn save_in_rom_write(saves: &mut crate::ui::storage::Saves, save_type: u32, offset: u32, value: u8) -> bool {
+    let data = match save_type {
+        3 | 5 | 6 => &mut saves.sram.data,
+        4 => &mut saves.flash.data,
+        _ => return false,
+    };
+    match offset.checked_sub(0x03FE_0000).and_then(|i| data.get_mut(i as usize)) {
+        Some(byte) => *byte = value,
+        None => return false,
+    }
+    true
+}
+
+static CONTROLLERS: LazyLock<AtomicU64> = LazyLock::new(|| AtomicU64::new(env_u64("RIG_CONTROLLERS", 1)));
+
 pub fn controller_connected(port: usize) -> bool {
-    (port as u64) < env_u64("RIG_CONTROLLERS", 1)
+    (port as u64) < CONTROLLERS.load(Ordering::Relaxed)
+}
+
+/// Who asks for a pak? While a game has the panel, the watch is set. The menu never sets it.
+pub fn pak_command(device: &device::Device, port: usize, tx: &[u8]) {
+    if tx.len() < 3 || !(2..=3).contains(&tx[0]) {
+        return;
+    }
+    let who = if device.cpu.cop0.regs[device::cop0::COP0_WATCHLO_REG] != 0 { "game" } else { "menu" };
+    let what = if tx[0] == 2 { "read" } else { "write" };
+    note(&format!("PAK {who} port={} {what} {:02X}{:02X}", port + 1, tx[1], tx[2] & 0xE0));
+}
+
+/// Every new kind of transfer for the controllers, before the answers are in it.
+pub fn pif_commands(headers: &[Option<usize>], ram: &[u8]) {
+    static SEEN: Mutex<Vec<Vec<(usize, usize, u8)>>> = Mutex::new(Vec::new());
+    let shape = headers.iter().enumerate().filter_map(|(port, header)| header.map(|at| (port, at, *ram.get(at + 2).unwrap_or(&0)))).collect();
+    let mut seen = SEEN.lock().unwrap();
+    if seen.len() < 60 && !seen.contains(&shape) {
+        seen.push(shape);
+        note(&format!("JOYBUS {}", ram.iter().map(|b| format!("{b:02X}")).collect::<String>()));
+    }
 }
 
 fn insert_pak(port: usize, what: &str, out: &std::path::Path) {

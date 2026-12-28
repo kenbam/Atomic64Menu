@@ -13,11 +13,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "menu_paths.h"
+
 #define LIBRARY_SIMILAR     (8)
 #define LIBRARY_NO_GAME     (0xFFFF)
 #define LIBRARY_NO_TEXT     (0xFFFFFFFF)
 
-#define LIBRARY_FILE        "menu/library.idx"
+#define LIBRARY_FILE        MENU_DIR "/library.idx"
 #define LIBRARY_MAGIC       (0x4C494231)    /**< "LIB1" */
 #define LIBRARY_GAMES_MAX   (8192)
 #define LIBRARY_TEXTS_MAX   (1024 * 1024)   /**< Bytes */

@@ -9,6 +9,7 @@
 #include <rdk.h>
 
 #include "flashcart/background_load.h"
+#include "suspend/resident/layout.h"
 #include "flashcart/flashcart.h"
 #include "heartbeat.h"
 #include "sound.h"
@@ -17,6 +18,7 @@
 #define HEARTBEAT_MAGIC     (0x42454154)    // BEAT
 
 _Static_assert(HEARTBEAT_ADDRESS >= BACKGROUND_LOAD_MEMORY_END, "The covers and the next game are in this memory");
+_Static_assert(HEARTBEAT_ADDRESS >= STATE_CART_END, "A suspended game waits in this memory when the menu starts");
 
 static volatile uint32_t loops = 0;
 static volatile int current_mode = 0;

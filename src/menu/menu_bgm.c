@@ -11,6 +11,7 @@
 
 #include <rdk.h>
 
+#include "menu_paths.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "mp3_player.h"
@@ -21,10 +22,10 @@
 #define RETRY_MS            (5000)      // After a read error
 
 static const char *default_songs[] = {
-    "/menu/music/menu.wav64",
-    "/menu/music/menu.mp3",
-    "/menu/music/bgm.wav64",
-    "/menu/music/bgm.mp3",
+    "/" MENU_DIR "/music/menu.wav64",
+    "/" MENU_DIR "/music/menu.mp3",
+    "/" MENU_DIR "/music/bgm.wav64",
+    "/" MENU_DIR "/music/bgm.mp3",
 };
 #define DEFAULT_SONGS   (sizeof(default_songs) / sizeof(default_songs[0]))
 #define SONG_CHOICES    (2 + DEFAULT_SONGS)

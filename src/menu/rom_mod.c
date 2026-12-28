@@ -12,11 +12,12 @@
 
 #include <rdk.h>
 
+#include "menu_paths.h"
 #include "flashcart/flashcart_utils.h"
 #include "rom_mod.h"
 #include "utils/fs.h"
 
-#define MODS_DIRECTORY  "menu/mods"
+#define MODS_DIRECTORY  MENU_DIR "/mods"
 #define PATCH_EXTENSION ".ips"
 #define ROM_EXTENSION   ".z64"    // Both are equally long
 #define EXTENSION_LENGTH (4)

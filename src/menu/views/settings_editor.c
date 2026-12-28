@@ -3,6 +3,7 @@
 #include <string.h>
 #include <time.h>
 #include "../cart_load.h"
+#include "../menu_paths.h"
 #include "../library_index.h"
 #include "../menu.h"
 #include "../menu_bgm.h"
@@ -80,7 +81,7 @@ static void set_menu_music_file_auto (menu_t *menu, void *arg) {
 }
 
 static void open_menu_music_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/menu/music", menu->settings.bgm_file, MENU_MODE_SETTINGS_EDITOR);
+    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/" MENU_DIR "/music", menu->settings.bgm_file, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
@@ -107,7 +108,7 @@ static void set_screensaver_crt_border_type (menu_t *menu, void *arg) {
 }
 
 static void open_screensaver_logo_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/menu/screensavers", menu->settings.screensaver_logo_file, MENU_MODE_SETTINGS_EDITOR);
+    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/" MENU_DIR "/screensavers", menu->settings.screensaver_logo_file, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static void set_text_panel_enabled_type (menu_t *menu, void *arg) {

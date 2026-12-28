@@ -5,6 +5,7 @@
  */
 
 #include "list_view.h"
+#include "menu_paths.h"
 #include "players.h"
 #include "sound.h"
 #include "start_menu.h"
@@ -23,7 +24,7 @@ static component_context_menu_t about_menu = { .list = {
 }};
 
 static void open_music(menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_SONGS, "/menu/music", NULL, menu->mode);
+    view_browser_pick(menu, BROWSER_PICKER_SONGS, "/" MENU_DIR "/music", NULL, menu->mode);
 }
 
 static void toggle_view(menu_t *menu, void *arg) {

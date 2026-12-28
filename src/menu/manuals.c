@@ -9,12 +9,13 @@
 #include <string.h>
 #include <strings.h>
 
+#include "menu_paths.h"
 #include "manual_file.h"
 #include "manuals.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 
-#define FOLDER          "menu/manuals"
+#define FOLDER          MENU_DIR "/manuals"
 #define CODE_LENGTH     (4)
 #define FILES_MAX       (4096)
 

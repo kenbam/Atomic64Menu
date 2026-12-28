@@ -13,9 +13,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "menu_paths.h"
 #include "utils/fs.h"
 
-#define LIBRARY_GAMES_FILE  "menu/games.idx"
+#define LIBRARY_GAMES_FILE  MENU_DIR "/games.idx"
 
 typedef enum {
     LIBRARY_MAKER_IDLE,         /**< Nothing left to do */

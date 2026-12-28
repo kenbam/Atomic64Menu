@@ -25,7 +25,7 @@ from check_in_game import default_keys, run
 from cheat_codes import read_list
 from make_cheat_files import roms
 
-SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'boot', 'cheat_engine.S')
+WORDS_HEADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'boot', 'ipl3_words.h')
 GAMES = {
     'CD7559ACB26CF5AE': 'Banjo-Kazooie', 'E402430DD2FCFC9D': 'Diddy Kong Racing', '2337D8E86B8E7CEC': "Yoshi's Story",
     'DFE61153D76118E6': "Cruis'n World", '46039FB40337822C': 'Kirby 64', '1FBAF1612C1C54F1': '1080 Snowboarding',
@@ -53,8 +53,8 @@ HARMLESS = {('CD7559ACB26CF5AE', 0x80000180)}
 
 
 def ipl3_words():
-    with open(SOURCE) as f:
-        return [int(address, 16) for address in re.findall(r'^\s+ipl3_word (0x[0-9A-F]{8}),', f.read(), re.M)]
+    with open(WORDS_HEADER) as f:
+        return [int(address, 16) for address in re.findall('0x80000[0-9A-F]{3}', f.read())]
 
 
 def memory(log):

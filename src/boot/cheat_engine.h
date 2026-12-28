@@ -37,6 +37,7 @@ typedef struct {
     uint32_t memory_size;       /**< Size of the RDRAM to report to the game */
     uint32_t engine_size;       /**< In bytes */
     uint32_t spare_size;        /**< In bytes, 0 if the cheats are too large for a spare copy */
+    uint32_t stub_size;         /**< In bytes */
 } cheat_patcher_params_t;
 
 /** @brief What the exception handler needs to know. Part of the patcher's code. */
@@ -56,6 +57,7 @@ typedef struct {
 extern uint32_t cheat_patcher[];
 extern uint32_t cheat_patcher_end[];
 extern uint32_t cheat_stub[];
+extern uint32_t cheat_stub_end[];
 extern uint32_t cheat_stub_params[];
 extern uint32_t cheat_early[];
 

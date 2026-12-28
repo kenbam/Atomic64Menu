@@ -97,14 +97,7 @@ static inline uint32_t cheats_calc_x106_xor(uint8_t seed, uint8_t offset) {
     return val;
 }
 
-/**
- * @brief Make the IPL3 jump to the cheat patcher when it would start the game.
- *
- * @param cic_type The CIC type.
- * @param target Where the IPL3 should jump to.
- * @return true if patched, false for an IPL3 that isn't known.
- */
-static bool cheats_patch_ipl3 (cic_type_t cic_type, uint32_t target) {
+bool cheats_patch_ipl3 (cic_type_t cic_type, uint32_t target) {
     uint32_t patch_offset = 0;
     uint32_t jump = I_J(target);
     uint32_t xor = 0;
@@ -496,6 +489,7 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
     params->memory_size = expansion_pak ? MEMORY_SIZE_EXPANSION_PAK : MEMORY_SIZE_NO_EXPANSION_PAK;
     params->engine_size = engine_size;
     params->spare_size = spare ? engine_size : 0;
+    params->stub_size = (uint32_t)(cheat_stub_end) - (uint32_t)(cheat_stub);
 
     cheat_stub_params_t *stub = (cheat_stub_params_t *)(patcher + (cheat_stub_params - cheat_patcher));
     stub->engine_address = engine_address + sizeof(uint32_t);

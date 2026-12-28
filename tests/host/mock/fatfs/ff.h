@@ -46,6 +46,8 @@ static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) {
 }
 static inline FRESULT f_close(FIL *file) { return FR_OK; }
 typedef unsigned int UINT;
+typedef uint64_t FSIZE_t;
+typedef uint32_t LBA_t;
 static inline uint64_t f_size(FIL *file) { return 0; }
 static inline FRESULT f_lseek(FIL *file, uint64_t offset) { return FR_DISK_ERR; }
 static inline FRESULT f_read(FIL *file, void *data, UINT length, UINT *read) { return FR_DISK_ERR; }

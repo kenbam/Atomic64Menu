@@ -11,6 +11,7 @@
 typedef struct { void *buffer; } surface_t;
 
 static inline void data_cache_hit_writeback_invalidate (void *p, size_t n) {}
+#define debugf(...) ((void) 0)
 static inline void data_cache_hit_writeback (void *p, size_t n) {}
 static inline void dma_read_async (void *ram, uint32_t pi, size_t n) {}
 static inline void dma_write_raw_async (void *ram, uint32_t pi, size_t n) {}

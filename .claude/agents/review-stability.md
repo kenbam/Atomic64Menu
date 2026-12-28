@@ -106,6 +106,9 @@ with the code, with file and line, and the input or timing that triggers them.
   (`rom_preload.c`), the covers, the heartbeat of test builds, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
   to stay under 4 MB. Anything that loads into the cartridge goes through `flashcart_load_*`, which turns all of that off first.
   After a launch that failed, `menu_show_error` or `load_failure_show` turns it on again, and everything is loaded again. Reads that were running are repeated.
+  After a game was suspended, the only copy of the player's place is in there too. Every way to write there asks `cart_memory_may_write`,
+  which says no from the start of the menu until `cart_memory_release`. Only the code that looks for a suspended game or stores it calls that.
+  The host tests fail if a new file writes by itself, see `tests/host/cart_writes.txt`.
 - **Background reads.** The SC64 ignores commands while it reads from the card. A command that goes neither through
   `sc64_ll.c` nor the wrapped `disk_*` and `usb_*` functions calls `background_read_make_way` first. A read into RDRAM is
   canceled before its memory is freed. After a cancel, the cartridge memory can still change until the next read starts.
@@ -117,7 +120,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Timers.** `TICKS_SINCE` turns negative after 45 seconds. Use `get_ticks_us` for anything longer than a frame or two.
 - **Mods and cheats.** A mod can be a patch or a complete ROM, larger than the game and with another save type. Its save has
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
-  is tried with `tools/cheats/check_handler.py`. It never writes to an `ipl3_word`: some games check those and stop.
+  is tried with `tools/cheats/check_handler.py`. It goes around the words in `ipl3_words.h`: some games check those and stop.
   Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true. A game whose cheats are on never starts without them unless the player
   said so: `cheat_loader_finish` and `cheat_list_load` tell an error from a file without cheats.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written

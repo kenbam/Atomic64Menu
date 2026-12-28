@@ -9,6 +9,7 @@ Press `START`, choose Settings, then Players, then New player. The first time, t
 | Saves of N64 games, mods and emulators | Games, pictures, manuals and music |
 | [Older saves](./23_saves.md#older-saves) | Settings |
 | [Virtual paks](./15_controller_paks.md) | Real Controller Paks and their backups |
+| [Suspended games](./25_menu_in_the_game.md#suspend-a-game) | |
 | Favorites, history and playtime | Cheats, the chosen mod and other settings of a game |
 | | [64DD disks](./17_64dd.md), because a game saves into the disk image |
 
@@ -31,7 +32,7 @@ Each of the others has a folder with a name such as `Alice - player K3F9Z`. The 
 
     sd:/menu/players/list of players.ini
     sd:/menu/players/copy of players.ini
-    sd:/menu/players/Alice - player K3F9Z/history.ini, playtime.ini, save_history, virtual_paks
+    sd:/menu/players/Alice - player K3F9Z/history.ini, playtime.ini, save_history, virtual_paks, suspended
     sd:/N64/saves/Alice - player K3F9Z/Game.sav
 
 If the list is damaged, the menu uses the copy. Without a copy it shows the players whose folders are on the card and asks who plays before a game can start.

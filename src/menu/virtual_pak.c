@@ -30,7 +30,7 @@
 #include "utils/text_scan.h"
 #include "virtual_pak.h"
 
-#define SESSION_FILE        "/menu/virtual_pak_session.ini"
+#define SESSION_FILE        "/" MENU_DIR "/virtual_pak_session.ini"
 #define BACKUP_FILE         "_controller1_physical_backup.pak"
 #define TITLE_FILE          "title.txt"
 #define PORT                (0)

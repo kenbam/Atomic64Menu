@@ -8,6 +8,8 @@
 
 **Copy only these files.** Never copy the folder `menu` from a download over the one on your card. A Mac deletes the old folder first, and your settings, playtime, history, favorites and older saves are in it.
 
+**Finish suspended games first.** A [suspended game](./25_menu_in_the_game.md#suspend-a-game) may only go on with the menu that suspended it. Your saves stay.
+
 ## New texts, emulators or box art
 The release notes say when one of these files is new. Unpack the download on your computer, open its folder `menu`, and copy the file into the folder `menu` on the card, one at a time:
 

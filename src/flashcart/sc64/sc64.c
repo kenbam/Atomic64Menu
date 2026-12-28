@@ -370,6 +370,7 @@ static bool sc64_has_feature (flashcart_features_t feature) {
         case FLASHCART_FEATURE_DIAGNOSTIC_DATA: return true;
         case FLASHCART_FEATURE_SAVE_WRITEBACK: return true;
         case FLASHCART_FEATURE_ROM_REBOOT_FAST: return true;
+        case FLASHCART_FEATURE_IN_GAME_PANEL: return true;
         default: return false;
     }
 }
@@ -711,6 +712,8 @@ static flashcart_err_t sc64_set_bootmode (flashcart_reboot_mode_t boot_mode) {
     return FLASHCART_OK;
 }
 
+// The settings are the counter of the play time. A test must not count its games for the player, nor collect a time that waits there.
+#ifndef PANEL_AUTO
 static flashcart_err_t sc64_get_setting_u32 (uint32_t id, uint32_t *value) {
     if (!value) {
         return FLASHCART_ERR_ARGS;
@@ -727,6 +730,7 @@ static flashcart_err_t sc64_set_setting_u32 (uint32_t id, uint32_t value) {
     }
     return FLASHCART_OK;
 }
+#endif
 
 
 static flashcart_t flashcart_sc64 = {
@@ -743,8 +747,10 @@ static flashcart_t flashcart_sc64 = {
     .set_save_type = sc64_set_save_type,
     .set_save_writeback = sc64_set_save_writeback,
     .set_next_boot_mode = sc64_set_bootmode,
+#ifndef PANEL_AUTO
     .get_setting_u32 = sc64_get_setting_u32,
     .set_setting_u32 = sc64_set_setting_u32,
+#endif
 };
 
 

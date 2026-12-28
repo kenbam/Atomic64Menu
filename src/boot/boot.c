@@ -5,6 +5,7 @@
 #include "cheats.h"
 #include "cic.h"
 #include "reboot.h"
+#include "suspend/suspend.h"
 
 /**
  * Selects the base IO address for the configured boot device.
@@ -156,7 +157,7 @@ void boot (boot_params_t *params) {
         cpu_io_write(&ipl3_dst[i], io_read((uint32_t) (&ipl3_src[i])));
     }
 
-    bool cheats_installed = cheats_install(cic_type, params->cheat_list);
+    bool patched = params->in_game_panel ? suspend_install(cic_type, params->go_on) : cheats_install(cic_type, params->cheat_list);
 
     register uint32_t skip_rdram_reset asm ("a0");
     register uint32_t boot_device asm ("s3");
@@ -165,7 +166,7 @@ void boot (boot_params_t *params) {
     register uint32_t cic_seed asm ("s6");
     register uint32_t version asm ("s7");
 
-    skip_rdram_reset = cheats_installed;
+    skip_rdram_reset = patched;
     boot_device = (params->device_type & 0x01);
     tv_type = (params->tv_type & 0x03);
     reset_type = BOOT_RESET_TYPE_COLD;
