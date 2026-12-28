@@ -7,6 +7,7 @@
 #include "../ui_components/constants.h"
 #include "views.h"
 #include "flashcart/sector_cache.h"
+#include "utils/fs.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -160,6 +161,19 @@ void view_music_player_poll (menu_t *menu) {
     }
 }
 
+/** Whether it is the "Music file" of the settings, and heard in the menu. */
+static bool is_menu_music (const menu_t *menu) {
+    const char *path = mp3player_get_path(), *file = menu->settings.bgm_file;
+    return path && file && menu->settings.bgm_enabled && strcasecmp(strip_fs_prefix((char *)path), file) == 0;
+}
+
+static void use_in_menu (menu_t *menu) {
+    settings_set_string(&menu->settings.bgm_file, strip_fs_prefix((char *)mp3player_get_path()));
+    menu->settings.bgm_enabled = true;
+    menu->bgm_reload_requested = true;
+    settings_save_soon();
+}
+
 static void process (menu_t *menu) {
     mp3player_err_t err;
 
@@ -186,6 +200,9 @@ static void process (menu_t *menu) {
             menu_show_error(menu, mp3player_error_text(err));
         }
         sound_play_effect(SFX_ENTER);
+    } else if (menu->actions.options && !is_menu_music(menu)) {
+        use_in_menu(menu);
+        sound_play_effect(SFX_SETTING);
     } else if (mp3player_can_seek() && (menu->actions.go_left || menu->actions.go_right)) {
         int seconds = menu->actions.go_fast ? SEEK_SECONDS_FAST : SEEK_SECONDS;
         err = mp3player_seek(menu->actions.go_left ? (-seconds) : seconds);
@@ -224,22 +241,20 @@ static void draw (menu_t *menu, surface_t *d) {
     canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_LEFT }, SEEKBAR_X, TIME_Y, played, strlen(played));
     canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_RIGHT }, SEEKBAR_X, TIME_Y, total, strlen(total));
 
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        "A: %s\n"
-        "B: Back\n",
-        mp3player_is_playing() ? "Pause" : mp3player_is_finished() || song.was_last ? "Play again" : "Play"
-    );
-
     bool has_others = find_song(menu, song.index, 1) >= 0 || find_song(menu, song.index, -1) >= 0;
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
+        ALIGN_LEFT, VALIGN_TOP,
+        "A: %s%s\n"
+        "B: Back%s",
+        mp3player_is_playing() ? "Pause" : mp3player_is_finished() || song.was_last ? "Play again" : "Play",
+        has_others ? " | ▲ ▼: Song" : "",
+        mp3player_can_seek() ? " | ◀ ▶: Skip" : ""
+    );
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "^%02X▲ ▼: Other song^00\n"
-        "^%02X◀ ▶: Rewind and forward^00",
-        has_others ? STL_DEFAULT : STL_GRAY,
-        mp3player_can_seek() ? STL_DEFAULT : STL_GRAY
+        "\n%s", is_menu_music(menu) ? "In the menu" : "R: Use in menu"
     );
 
     canvas_show();
