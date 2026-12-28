@@ -56,11 +56,14 @@ static void path_free (path_t *path) { free(path); }
 
 /* The song. A name with "broken" can't be opened, one with "cut" ends with an error. */
 static char loaded[64];
-static bool is_playing, is_finished, card_is_dead;
+static bool is_playing, is_finished, card_is_dead, no_memory;
+static int loads;
 static int plays;
 mp3player_err_t mp3player_init (void) { return MP3PLAYER_OK; }
 void mp3player_deinit (void) { loaded[0] = '\0'; is_playing = false; }
+void mp3player_unload (void) { mp3player_deinit(); }
 mp3player_err_t mp3player_load (char *path) {
+    loads++;
     if (card_is_dead) {
         mp3player_deinit();
         return MP3PLAYER_ERR_IO;
@@ -86,6 +89,7 @@ bool mp3player_is_playing (void) { return is_playing; }
 bool mp3player_is_finished (void) { return loaded[0] && is_finished; }
 mp3player_err_t mp3player_play (void) {
     if (!loaded[0]) return MP3PLAYER_ERR_NO_FILE;
+    if (no_memory) return MP3PLAYER_ERR_OUT_OF_MEM;
     is_playing = true;
     is_finished = false;
     plays++;
@@ -237,6 +241,27 @@ static void test_broken (void) {
     CHECK(menu.next_mode == MENU_MODE_ERROR && strcmp(message, "read") == 0);
 }
 
+static void test_no_memory (void) {
+    open_list(0, (const char *[]) { "a.mp3", "b.mp3", "c.mp3", "d.mp3", NULL });
+    no_memory = true;
+    loads = 0;
+    end_song();
+    show(40);
+    CHECK(strcmp(loaded, "a.mp3") == 0 && strcmp(song.name, "a") == 0 && !is_playing && !message[0]);
+    CHECK(menu.browser.selected == 0 && loads == 2);     // The next one, and this one again
+    show(2 * RETRY_TICKS);
+    CHECK(strcmp(loaded, "a.mp3") == 0 && loads > 2 && loads <= 8);
+    no_memory = false;
+    show(2 * RETRY_TICKS);
+    CHECK(plays_song("b.mp3"));                         // None was left out
+
+    // One that the player chose tells it
+    no_memory = true;
+    PRESS(go_down);
+    CHECK(menu.next_mode == MENU_MODE_ERROR && !loaded[0]);
+    no_memory = false;
+}
+
 static void test_pairs (void) {
     const char *names[] = { "a.mp3", "a.wav64", "ab.mp3", "c.mp3", "C.wav64", NULL };
     open_list(0, names);
@@ -335,6 +360,7 @@ int main (void) {
     test_order();
     test_screensaver();
     test_broken();
+    test_no_memory();
     test_pairs();
     test_pause();
     test_many();

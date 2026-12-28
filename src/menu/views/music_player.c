@@ -29,6 +29,7 @@
 #define NAME_HEIGHT         (28)
 
 #define NAME_TICKS          (3 * UI_CLOCK_RATE)
+#define RETRY_TICKS         (3 * UI_CLOCK_RATE)     // Without memory for the next song
 
 static const ui_background_visualizer_style_t visualizers[] = {
     UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE, UI_BACKGROUND_VISUALIZER_SUNBURST,
@@ -41,6 +42,7 @@ static struct {
     int index;              // In the list of the file browser
     int number, count;      // Among the songs of the folder
     int tried;              // After a song that ended, the file that was tried last. -1 for none
+    uint32_t retry_at;      // The same, 0 for now
     bool was_chosen;        // By the player, so that a problem with it is told
     bool is_paused;
     bool was_last;          // It ended, and nothing comes after it
@@ -142,7 +144,9 @@ static mp3player_err_t load_song (menu_t *menu, int index) {
 
 static mp3player_err_t play_song (menu_t *menu, int index) {
     mp3player_err_t err = load_song(menu, index);
-    err = err == MP3PLAYER_OK ? mp3player_play() : err;
+    if (err == MP3PLAYER_OK && (err = mp3player_play()) != MP3PLAYER_OK) {
+        mp3player_unload();     // Or it would be there with the name of the last one
+    }
     if (err != MP3PLAYER_OK) {
         return err;
     }
@@ -157,6 +161,7 @@ static mp3player_err_t play_song (menu_t *menu, int index) {
     song.index = index;
     count_songs(menu);
     song.tried = -1;
+    song.retry_at = 0;
     song.was_chosen = song.is_paused = song.was_last = false;
     name_shown_at = ui_clock_ticks();
     return MP3PLAYER_OK;
@@ -174,6 +179,10 @@ static void choose_song (menu_t *menu, int index) {
 
 /** Goes on with the next song. Files that can't be played are left out, one per frame. */
 static void go_on (menu_t *menu) {
+    if (song.retry_at && (int32_t)(ui_clock_ticks() - song.retry_at) < 0) {
+        return;
+    }
+    song.retry_at = 0;
     int next = find_song(menu, song.tried, 1);
     if (next < 0) {
         song.tried = -1;
@@ -195,6 +204,9 @@ static void go_on (menu_t *menu) {
     mp3player_err_t err = play_song(menu, next);
     if (err == MP3PLAYER_ERR_IO && sector_cache_card_is_dead()) {
         menu_show_error(menu, mp3player_error_text(err));
+    } else if (err == MP3PLAYER_ERR_OUT_OF_MEM) {
+        load_song(menu, song.index);        // The one on the screen
+        song.retry_at = ui_clock_ticks() + RETRY_TICKS;
     } else if (err != MP3PLAYER_OK) {
         song.tried = next;
     }
