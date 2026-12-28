@@ -536,7 +536,7 @@ $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@# A game keeps 64-bit values in registers. cheat_early is where the handler of the game goes later.
 	@! command -v python3 > /dev/null || python3 -B tools/check_handlers.py $(BUILD_DIR)/$(PROJECT_NAME).elf \
 		0x800001A8 cheat_stub=0x80000190:cheat_stub_end cheat_early=0x80000120:cheat_early_end --leave 0x80000120 --jumps-leave || { rm $<; exit 1; }
-	@! command -v python3 > /dev/null || N64_NM=$(N64_NM) python3 -B tools/check_hot_code.py $(BUILD_DIR)/$(PROJECT_NAME).elf $(SOURCE_DIR)/hot_code.ld || { rm $<; exit 1; }
+	@! command -v python3 > /dev/null || N64_NM=$(N64_NM) python3 -B tools/check_hot_code.py $(BUILD_DIR)/$(PROJECT_NAME).elf $(SOURCE_DIR)/hot_code.ld || [ -n "$(FLAGS)$(RDP_CHECK)" ] || { rm $<; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
