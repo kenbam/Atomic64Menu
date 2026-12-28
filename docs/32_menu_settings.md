@@ -56,9 +56,9 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 If a USB cable is connected, the last game also starts again after the console was off. With a 64DD disk, the first reset gives a black screen and the second one the menu.
 
 ## Looks
-- **Classic** is the fast, plain one. It has 13 color themes and can show a background picture.
+- **Classic** is the fast, plain one, and the only one without an Expansion Pak. It has 13 color themes and can show a background picture.
 - **Friday Night** is a video store on a Friday evening. Games stand on a shelf with their art on the spine.
-- **Atomic** is the see-through plastic of the colored consoles. It takes the color of the selected game.
+- **Atomic** is the see-through plastic of the colored consoles. It takes the color of the selected game. A new card starts with it if there is an Expansion Pak.
 - **Poster** prints the names in huge letters, and the whole screen takes the color of the box.
 
 ## Screensavers
