@@ -6,7 +6,7 @@
 	- Discover, the search over the whole card, playlists and clean titles work without a computer. `setup_card.py` is no longer needed for them.
 	- It finds games that are new, moved or gone at each start, while you use the menu. If you start a game before it is done, it goes on the next time.
 	- The facts about the games come from the new file `menu/games.idx`. A list that the setup tool made keeps working.
-	- Without an Expansion Pak, a list that is too large for the memory no longer stops the menu.
+	- Without an Expansion Pak, a list that is too large for the memory no longer stops the menu. It is not used then. If you delete `menu/library.idx`, the menu makes one with as many games as fit, about 800.
 
 - **Warnings**
 	- The menu says when the card is nearly full, also when the card has the wrong number for its free space.
