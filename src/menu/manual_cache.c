@@ -23,6 +23,7 @@
 #define TRIES_MAX           (3)
 #define KEEP_FREE           (512 * 1024)
 #define KEEP_FREE_4MB       (128 * 1024)
+#define KEEP_PIECE_4MB      (64 * 1024)     // In one piece. Only what is on the screen takes more
 #define KEEP_FREE_NEEDED    (48 * 1024)
 #define FRAMES_IN_USE       (3)
 
@@ -192,6 +193,10 @@ static int add_buffer (bool needed) {
     }
     uint8_t *data = malloc_uncached_aligned(16, band_bytes());
     if (!data) {
+        return -1;
+    }
+    if (!needed && !is_memory_expanded() && !memory_is_free(KEEP_PIECE_4MB)) {
+        free_uncached(data);
         return -1;
     }
     buffers[buffer_count] = (buffer_t) { .data = data, .key.sheet = -1 };
