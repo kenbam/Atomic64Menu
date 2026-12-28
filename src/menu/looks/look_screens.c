@@ -526,6 +526,7 @@ static void read_row (list_row_t *row, int index, list_get_row_t get_row, void *
     row->detail_style = STL_GRAY;
     row->bar = 0;
     row->game = -1;
+    row->system = NULL;
     row->is_folder = false;
     get_row(arg, index, row);
 }
