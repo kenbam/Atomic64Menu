@@ -48,6 +48,8 @@
 
 # About 100 ms in the cartridge, longer than a frame takes to draw
 #define RCP_TRIES               0x2000
+# Frames until it waits for them again to say that a game can't be suspended
+#define RCP_PAUSE               60
 # A transfer of 8 KB takes a few thousand
 #define PI_TRIES                0x00100000
 
@@ -338,16 +340,24 @@ guard_start:
     lw $t0, PI_DRAM_ADDR($t1)
     sw $t0, PAGE(saved_dram_addr)($k0)
     sd $t2, PAGE(saved_t2)($k0)
+    compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
 
     lw $t2, PAGE(suspend_mode)($k0)
     beqz $t2, wait_rcp
     li $k1, RCP_TRIES
-
+    # The comparison ends before these words. With any other value they belong to the game.
+    lui $t1, MODE_CONTINUE >> 16
+    ori $t1, $t1, MODE_CONTINUE & 0xFFFF
+    beq $t1, $t2, 1f
+    lui $t1, MODE_SUSPEND >> 16
+    ori $t1, $t1, MODE_SUSPEND & 0xFFFF
     # A state can only be taken at the start of a picture, when nothing else is going on. The rules are from
     # SC64 Save States by John Steinmeyer (mt_why in monitor.S and state_service in hook.c).
+    bne $t1, $t2, stay_and_resume
+1:
     lui $t0, %hi(STATE_OPEN)
     lw $t1, PAGE(suspend_tries)($k0)
-    beqz $t1, give_up
+    beqz $t1, wait_rcp          # no clean moment, only a message
     addiu $t1, $t1, -1
 
     lui $k1, MI_REGS >> 16
@@ -471,27 +481,30 @@ wait_rcp:
     andi $t0, $t0, SP_STATUS_HALT
     beqz $t0, 1f
     andi $t1, $t1, DPC_STATUS_BUSY
+    bnez $t1, 1f
     lui $t0, %hi(PANEL_OPEN)
-    beqz $t1, open
+    beqz $t2, open
     addiu $t0, $t0, %lo(PANEL_OPEN)
+    addiu $t0, $t0, STATE_OPEN - PANEL_OPEN
+    li $t1, NO_TRIES_LEFT
+    b open
+    sw $t1, PAGE(suspend_tries)($k0)
 1:
     bnez $k1, wait_rcp
     addiu $k1, $k1, -1
+    bnez $t2, 2f
+    li $t1, RCP_PAUSE
     # The next controller transfer tries again, not only in half a second
     mfc0 $t0, C0_COUNT
     lui $t1, HALF_SECOND >> 16
     subu $t0, $t0, $t1
     b stay_and_resume
     sw $t0, PAGE(hold_start)($k0)
+2:
+    b stay_and_resume
+    sw $t1, PAGE(suspend_tries)($k0)
 
-give_up:
-    addiu $t0, $t0, %lo(STATE_OPEN)
-    sw $t1, PAGE(suspend_tries)($k0)    # now NO_TRIES_LEFT
 open:
-    # Only here, so that less runs at each interrupt while a state is wanted
-    move $t2, $t0
-    compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
-    move $t0, $t2
     lui $t1, %hi(transfer)
     addiu $t1, $t1, %lo(transfer)
     jr $t1

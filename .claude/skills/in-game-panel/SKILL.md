@@ -56,6 +56,8 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
    and the game goes on.
 6. NFL Quarterback Club 98 and All-Star Baseball 99 write over the code at 0x80000360. Take them out of the list of impossible games
    in a copy, and hold the buttons: nothing may happen, and there may be no line `EXC` with code 10.
+   A game can also write only to the words behind the code, from 0x800003E4 on. The guard doesn't touch them unless the first one is
+   `MODE_SUSPEND` or `MODE_CONTINUE`. `poke` other values there and hold the buttons: `mem` has to show the same values.
 7. `card out` takes the SD card out. Exit has to say so and stay in the game.
 8. `tools/emulator/suspend_test.py MENU_ROM OUT_DIR ROM...` suspends each game and goes on in a new emulator that only gets the card.
    No byte of the memory and no register may be different. `card dead` while the menu writes, then `card ok`, has to end with

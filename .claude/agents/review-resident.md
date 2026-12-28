@@ -16,6 +16,8 @@ The in-game-panel skill says where everything is.
 - **Waits.** Every loop on hardware has a limit, and the way out of it leaves the game as it was.
 - **Memory.** Only the addresses in `layout.h`, which has the only copy. Nothing at or above 0x13FE0000, the save is there.
   Never change a word listed in `src/boot/ipl3_words.h`, games check them. Both handlers end with `check_ipl3_words`.
+  Before the guard reads or writes a variable in low memory, it has to know that the game didn't put something of its own there.
+  Every way to the panel or to `state.c` waits for the RSP and RDP before it borrows memory, also the one that only shows a message.
 - **Forbidden.** Writing to the SD card or to the save, the flash memory of the SC64, firmware updates, USB.
 - **Saving.** Games save in many steps. The panel only opens when the SC64 reports nothing left to write, and never when it
   doesn't answer. Before it leaves, it asks again, and checks the SD card: without a card the SC64 also reports nothing left.

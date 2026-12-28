@@ -15,7 +15,7 @@ from check_handlers import Program   # noqa: E402
 GAME, STUB_CODE = 0x80000120, 0x800001A8
 BLOCK, SECOND = 0x200000, 46875000
 HELD, NOT_HELD, OTHER_BUTTON, NOT_YET = '30100000', '00000000', '80000000', 'FFFFFFFF'
-MODE_SUSPEND = 0x53555350
+MODE_SUSPEND, MODE_CONTINUE, NO_TRIES_LEFT = 0x53555350, 0x434F4E54, 0xFFFFFFFF
 SI_INTERRUPT, VI_INTERRUPT = 2, 8
 
 
@@ -40,7 +40,8 @@ def pak(port, command, address=0x0500, before='FF'):
 
 class Machine:
     """As much of the CPU as this code uses."""
-    def __init__(self, program, data, console, count, mode=0, interrupt=SI_INTERRUPT, hold_start=0, damage=None):
+    def __init__(self, program, data, console, count, mode=0, interrupt=SI_INTERRUPT, hold_start=0, damage=None,
+                 tries=100, moments=0, chips=None):
         self.program, self.symbols = program, program.symbols
         self.memory, self.count, self.registers = {}, count, [0] * 32
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/suspend/resident/layout.h'), encoding='utf8') as f:
@@ -48,12 +49,12 @@ class Machine:
         for i, value in enumerate(data):
             self.memory[BLOCK + i] = value
         self.chips = {0x04300008: interrupt, 0x0430000C: 0x3F, 0x04800000: BLOCK + (0x38 if console else 0), 0x04800018: 0, 0x04040010: 1,
-                      0x0410000C: 0, 0x04600010: 0, 0x04600004: 0, 0x04600000: 0}
+                      0x0410000C: 0, 0x04600010: 0, 0x04600004: 0, 0x04600000: 0, **(chips or {})}
         self.set('hold_start', hold_start)
         self.set('suspend_mode', mode)
-        self.set('suspend_tries', 100)
-        self.set('suspend_moments', 0)
-        if mode:            # as in arm.c
+        self.set('suspend_tries', tries)
+        self.set('suspend_moments', moments)
+        if mode in (MODE_SUSPEND, MODE_CONTINUE):       # as in arm.c
             guard = self.symbols['guard'] + self.layout['GUARD_ARM_OFFSET']
             for i in (0, 12):
                 self.store(program.word(guard + i), program.word(guard + i + 4), 4)
@@ -138,7 +139,7 @@ class Machine:
     def run(self):
         """Returns where it goes: game, or the program whose list it hands to transfer."""
         pc = STUB_CODE
-        for _ in range(200000):
+        for _ in range(400000):
             if pc == GAME:
                 return 'game'
             if pc == self.symbols['transfer']:
@@ -223,6 +224,30 @@ def main():
     for damage in ('transfer', 'resume'):
         list(check(f'{damage} is damaged', read(HELD), ('game', 0), count=start + SECOND * 6 // 10, hold_start=start, damage=damage))
     list(check('transfer is damaged, suspend', read(NOT_HELD), ('game', 0), count=start, mode=MODE_SUSPEND, interrupt=VI_INTERRUPT, damage='transfer'))
+
+    # A game may keep something of its own where the three words are. Not a byte of it may change.
+    words = 'suspend_mode', 'suspend_tries', 'suspend_moments'
+    for own in ((1, 0, 0), (1, 1, 1), (0x80, 5, 0), (0xFFFFFFFF, 0, 7), (0x53555351, 0, 0), (0x434F0000, 100, 60)):
+        for damage in (None, 'transfer'):
+            for interrupt in (SI_INTERRUPT, SI_INTERRUPT | VI_INTERRUPT):
+                for machine in check(f'the game has {own[0]:X}, {own[1]:X}, {own[2]:X} there', read(HELD), ('game', 0), count=start + SECOND * 6 // 10, hold_start=start,
+                                     mode=own[0], tries=own[1], moments=own[2], damage=damage, interrupt=interrupt):
+                    left = tuple(machine.get(word) for word in words)
+                    if left != own:
+                        faults.append(f'the game had {own} there, and now {left}')
+
+    # Without a clean moment there is only a message, but it needs the same memory. The graphics chips may still use that.
+    busy = {'RSP': {0x04040010: 0}, 'RDP': {0x0410000C: 0x40}}
+    for mode in (MODE_SUSPEND, MODE_CONTINUE):
+        for interrupt in (SI_INTERRUPT, VI_INTERRUPT):
+            for name, chips in (('nothing', None), *busy.items()):
+                for machine in check(f'gives up, {name} is busy', read(NOT_HELD), ('game' if chips else 'state', 0), count=start, mode=mode, tries=0,
+                                     interrupt=interrupt, chips=chips):
+                    tries = machine.get('suspend_tries')
+                    if (tries != NO_TRIES_LEFT) if not chips else not 0 < tries <= 100:
+                        faults.append(f'gives up, {name} is busy: {tries:X} tries are left')
+    for name, chips in busy.items():
+        list(check(f'panel, {name} is busy', read(HELD), ('game', start + SECOND // 10 * 6 - 0x01650000), count=start + SECOND // 10 * 6, hold_start=start, chips=chips))
 
     # A write to the memory of a pak starts the count of frames again, and nothing else does
     def count_again(name, data, again):
