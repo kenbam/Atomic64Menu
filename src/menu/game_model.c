@@ -492,7 +492,7 @@ bool game_model_drop_scans (game_model_t *model) {
     for (int i = 0; i < SIDE_COUNT; i++) {
         component_boxart_t *side = model->sides[i];
         if (side && side->is_scan) {
-            model->sides[i] = i == SIDE_FRONT ? NULL : load_image(model, small_images[i]);
+            model->sides[i] = NULL;     // Nothing loads the small one during the start, so it is drawn
             ui_components_boxart_free(side);
             dropped = true;
         }
