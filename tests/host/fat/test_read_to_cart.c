@@ -5,6 +5,7 @@
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 
+#include "flashcart/cart_memory.c"
 #include "flashcart/flashcart_utils.c"
 
 #define SECTOR          (512)
@@ -105,6 +106,17 @@ int main (void) {
     }
     format_card();
     CHECK(f_mount(&fs, "", 1) == FR_OK);
+
+    // A suspended game may wait there
+    FIL waiting;
+    UINT got = 1;
+    write_files("a.bin", "b.bin", 1);
+    CHECK(f_open(&waiting, "a.bin", FA_READ) == FR_OK);
+    commands = 0;
+    CHECK(fatfs_read_to_cart(&waiting, (void *) (uintptr_t) (STATE_CART_ADDRESS - SECTOR), CLUSTER, &got) == FR_DENIED);
+    CHECK(got == 0 && commands == 0);
+    CHECK(f_close(&waiting) == FR_OK);
+    cart_memory_release();
 
     for (UINT piece = 1; piece <= 256; piece = piece * 3 + 1) {
         write_files("a.bin", "b.bin", piece);

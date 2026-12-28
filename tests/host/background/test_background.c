@@ -10,6 +10,7 @@
 
 #include "flashcart/async_file.c"
 #include "flashcart/background_load.c"
+#include "flashcart/cart_memory.c"
 #include "flashcart/file_seek.c"
 #undef FILES
 #undef STEP_SIZE
@@ -510,6 +511,7 @@ int main (void) {
         contents[i] = malloc(SIZES[i] + 4);
     }
     change_card(512);
+    cart_memory_release();
 
     // Not every flashcart can do it.
     rom_preload_start(PATHS[GAME], false);
@@ -519,6 +521,14 @@ int main (void) {
     back_to_menu();
     pack_address = rom_preload_reserve(PACK_SIZE);
     CHECK(pack_address == BACKGROUND_LOAD_MEMORY_END - 0xF0000 && rom_preload_reserve(64 * 1024 * 1024) == 0);
+
+    // Nothing, as long as a suspended game may wait there.
+    is_kept = true;
+    int reads_before = background_reads;
+    rom_preload_start(PATHS[GAME], false);
+    rom_preload_poll();
+    CHECK(!load.active && background_reads == reads_before);
+    cart_memory_release();
 
     // All of a game, and only that game.
     rom_preload_start(PATHS[GAME], false);

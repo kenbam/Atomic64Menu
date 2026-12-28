@@ -14,6 +14,7 @@ typedef struct { void *buffer; } surface_t;
 #define PhysicalAddr(p)     ((uintptr_t)(p) < 0x20000000 ? (uint32_t)(uintptr_t)(p) : 0)
 
 static inline void data_cache_hit_writeback_invalidate (void *p, size_t n) {}
+#define debugf(...) ((void) 0)
 static inline void data_cache_hit_writeback (void *p, size_t n) {}
 static inline bool is_memory_expanded (void) { return true; }
 

@@ -32,6 +32,7 @@ static bool is_memory_expanded (void) { return true; }
 #undef FLASHCART_UTILS_H__
 #define pi_dma_read_data utils_read_data
 #define pi_dma_read_data_start utils_read_data_start
+#include "flashcart/cart_memory.c"
 #include "flashcart/flashcart_utils.c"
 
 /* The card */
@@ -241,6 +242,7 @@ static void test_card (int type, int cluster, uint32_t size, bool in_pieces) {
 int main (void) {
     card = mmap(NULL, CARD_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     CHECK(card != MAP_FAILED);
+    cart_memory_release();
     CHECK(sizeof(cartridge) >= SECTOR_CACHE_CART_MEMORY_SIZE);
     sector_cache_use_cart_memory(cartridge);
     int clusters[] = { 2048, 4096, 32768 };
