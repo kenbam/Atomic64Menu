@@ -37,6 +37,7 @@ TEXTS_FILE = 'menu/texts.pack'
 GAMES_FILE = 'menu/games.idx'      # The menu adds new games to its list with it
 BOXES_FILE = 'menu/boxes.pack'
 LARGE_BOXES_FILE = 'menu/boxes-large.pack'
+LABELS_FILE = 'menu/labels-large.pack'
 MENU_FILE = 'sc64menu.n64'
 BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
 KNOWS_MARKS = b'knows marks in trivia'
@@ -309,6 +310,13 @@ def write_large_boxes(card, option):
                    f'The fronts and backs so large that you can read them on a TV, about {size}. Download them too?')
 
 
+def write_labels(card, option):
+    if picture_data.LABELS in picture_data.DOWNLOADS['files']:
+        size = megabytes(picture_data.size_of_download(picture_data.LABELS))
+        write_box_pack(card, 'label-scans', option, picture_data.LABELS, LABELS_FILE, 'scans of the cartridge labels to read them',
+                       f'The labels of the cartridges so large that you can read them, about {size}. Download them too?')
+
+
 def write_box_pack(card, name, option, file, on_card, what, question):
     """One file with pictures. Another one that is there already stays."""
     size = picture_data.size_of_download(file)
@@ -568,9 +576,10 @@ def set_up(card, options):
         card.write(GAMES_FILE, GamesIndex(known).data, generated=True)
         card.save_state()
     write_pictures(card, pictures)
-    if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans:
+    if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans or options.label_scans:
         write_boxes(card, options.boxes)
         write_large_boxes(card, options.box_scans)
+        write_labels(card, options.label_scans)
     if playlists:
         write_playlists(card, library.roms, options.playlists == 'yes')
     write_emulators(card, library.emulated, options.emulators)
@@ -610,6 +619,7 @@ def main():
     parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder or zip')
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
     parser.add_argument('--box-scans', choices=('yes', 'no'), help='download the fronts and backs of the boxes so large that you can read them, or leave them out')
+    parser.add_argument('--label-scans', choices=('yes', 'no'), help='download the labels of the cartridges so large that you can read them, or leave them out')
     parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--emulators', choices=('yes', 'no'), help='download emulators for games of other consoles, or leave them out')

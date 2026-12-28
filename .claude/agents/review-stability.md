@@ -25,6 +25,9 @@ with the code, with file and line, and the input or timing that triggers them.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
   After a block has run, the RSP writes the next commands into the rest of its memory. Before `rdpq_call_deferred` frees the block that
   ran last, call `canvas_leave_block`.
+  Never use `rspq_block_begin_reuse`, record a new block instead. With recordings of different length, the emulator stopped after a few frames
+  with "invalid terminator command in chain". The RSP was idle then, and all terminators were right until the recording began, so it
+  happens while the CPU records. Which write does it isn't known. New blocks in the same places never crashed. libdragon checks the terminators whenever it frees one.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Commands behind a SYNC_FULL.** An RDP that gets commands while a SYNC_FULL still runs can hang until the N64 is switched off. The sign
   that it is done is `DP_STATUS_PIPE_BUSY` going off. `DP_STATUS_BUSY` goes off earlier on the console, but not in the emulator, and libdragon waits for that one.

@@ -585,6 +585,14 @@ def test_downloads(test):
     test.run('--box-scans', 'yes')
     assert read(large) == files[pictures.LARGE_BOXES] and read(test.path('menu/boxes.pack')) == files[pictures.BOXES]
 
+    # The same for the labels of cartridges, which need no other pack
+    files[pictures.LABELS] = b'BXL1' * 1000
+    pictures.DOWNLOADS['files'][pictures.LABELS] = [4000, hashlib.sha256(files[pictures.LABELS]).hexdigest()]
+    write(f'{server}/releases/download/1/{pictures.LABELS}', files[pictures.LABELS])
+    assert '--label-scans yes gets them.' in test.run('--pictures', 'yes') and not os.path.exists(test.path('menu/labels-large.pack'))
+    test.run('--label-scans', 'yes')
+    assert read(test.path('menu/labels-large.pack')) == files[pictures.LABELS]
+
     source = pictures.ZipPictures(f'{downloads}/download/{pictures.PICTURES}')
     fronts = {'N/K/T/E': 'E', 'N/K/T/P': 'P', 'N/T/R/J': 'J', 'N/G/R/E': 'G'}
     source.find = lambda folder: {'boxart_front': fronts[folder]} if folder in fronts else {}

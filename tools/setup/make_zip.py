@@ -191,10 +191,11 @@ def main():
                   {**files, **{f'menu/{name}': path for name, path in art.items()}, f'{ABOUT}/{SOURCES}': sources})
         write_zip(os.path.join(extras, 'n64-menu-art.zip'), {**art, SOURCES: sources})
         write_zip(os.path.join(for_tool, 'n64-box-art.zip'), {**pictures, SOURCES: sources})
-        for name in PACKS:
+        packs = [name for name in (*PACKS, LABELS) if name in art]
+        for name in packs:
             shutil.copyfile(art[name], os.path.join(for_tool, name))
         write_sums(for_tool)
-        downloads = {name: [os.path.getsize(os.path.join(for_tool, name)), sha256(os.path.join(for_tool, name))] for name in ('n64-box-art.zip', *PACKS)}
+        downloads = {name: [os.path.getsize(os.path.join(for_tool, name)), sha256(os.path.join(for_tool, name))] for name in ('n64-box-art.zip', *packs)}
         with open(os.path.join(game_data.HERE, 'box-art.json'), 'w', encoding='utf-8', newline='\n') as f:
             lines = ',\n'.join(f'  {json.dumps(name)}: {json.dumps(value)}' for name, value in downloads.items())
             f.write(f'{{\n "release": "{BOX_ART}",\n "files": {{\n{lines}\n }}\n}}\n')

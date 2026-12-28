@@ -55,6 +55,9 @@ void scene3d_set_camera (float down, float screen_x, float screen_y);
 /** @brief How everything that follows reflects the light. */
 void scene3d_set_material (const material_t *material);
 
+/** @brief How bright a side is that faces this way, without a highlight. 1 is the color as it is. */
+float scene3d_get_light (vec3_t normal, const material_t *material);
+
 /** @brief How much a flat side faces the camera: 1 is head on, and below 0 it cannot be seen. */
 float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal);
 
@@ -64,6 +67,12 @@ bool scene3d_is_mirrored (void);
 
 /** @brief Fill the screen with a gradient from `top` to `bottom` between two lines. */
 void scene3d_gradient (int y0, int y1, color_t top, color_t bottom);
+
+/** @brief The same colors in an image with the lines of the screen, RGBA16. A narrow one is enough, because they repeat after 2 pixels. */
+void scene3d_gradient_to_image (surface_t *image, int y0, int y1, color_t top, color_t bottom);
+
+/** @brief The largest upright part of the screen that a flat front or back certainly covers, false if there is none. */
+bool scene3d_get_covered (const pose_t *pose, float x, float bottom, float top, float z, area_t *covered);
 
 /** @brief The part of it that is in the area. Cutting it with the scissor is not enough, see canvas_custom(). */
 void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part);

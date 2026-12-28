@@ -308,6 +308,14 @@ void manual_cache_retry (void) {
     manual_file_retry();
 }
 
+void manual_cache_draw_again (void) {
+    for (int i = 0; i < buffer_count; i++) {
+        if (buffers[i].drawn == frame - 1) {
+            buffers[i].drawn = frame;
+        }
+    }
+}
+
 void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) {
     band_t key = make_key(sheet, part, band);
     int buffer = find_buffer(&key);

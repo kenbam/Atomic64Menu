@@ -13,7 +13,7 @@ Most SD cards are ready as they are. The SummerCart64 reads FAT32 and exFAT. If 
 The [quick start guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md) of the SummerCart64 says how to update its firmware. You can do that later.
 
 ## 2. Copy the menu to the card
-Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) (600 MB) and unpack it on your computer. On Windows, right-click it and choose **Extract All**. Then copy everything in the unpacked folder to the top of the card. The file `sc64menu.n64` must be at the top and not in a folder.
+Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) (780 MB) and unpack it on your computer. On Windows, right-click it and choose **Extract All**. Then copy everything in the unpacked folder to the top of the card. The file `sc64menu.n64` must be at the top and not in a folder.
 
 If you don't want box art, take `n64-menu.zip` from the [latest release](../../../releases/latest). It is 3 MB and has everything else.
 
@@ -71,7 +71,7 @@ Your games, saves, settings and playlists are never changed. To see what the too
 | `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
-| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. For `menu/boxes-large.pack` it is `--box-scans yes`. |
+| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. For `menu/boxes-large.pack` it is `--box-scans yes`, and for `menu/labels-large.pack` it is `--label-scans yes`. |
 | "The menu on the card is newer", or "from somewhere else" | It stays. To replace it with the one of the package, add `--menu sc64menu.n64`. |
 | A file with `-before` in its name | A copy of a menu, list or cover file that was not from the tool. Delete it if you don't miss anything. |
 | The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |

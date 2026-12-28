@@ -376,11 +376,14 @@ SMALL_SRCS = \
 	menu/browser_search.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
+	menu/console_model.c \
 	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
 	menu/disk_pairs.c \
+	menu/drive_model.c \
 	menu/game_viewer.c \
+	menu/launch_scene.c \
 	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_maker.c \

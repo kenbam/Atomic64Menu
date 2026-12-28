@@ -42,7 +42,7 @@ MANUAL = ('Pilotwings 64', [       # Heading, picture in docs/images, text
     ('The menu\nin six pages', 'first', 'A manual made for this picture.'),
     ('Moving around', 'files', 'Up and down: choose a game\nC left and C right: change the tab\nA: open    B: go back\nStart: search and settings\nZ: covers    L: a random game'),
     ('What to play', 'discover', 'Discover shows what you played last,\ngames for tonight, games you never\nstarted, and favorites you forgot.'),
-    ('The box', 'box', 'Z picks up the box. The stick turns it,\nR changes to the cartridge,\nand A starts the game.'),
+    ('The box', 'box', 'Z picks up the box. The stick turns it,\nZ changes to the cartridge,\nand A starts the game.'),
     ('Cheats', 'cheats', 'Press Start on the page of a game,\nturn on what you want with A,\nand press Start again to play.'),
     ('Older saves', 'saves', 'The last 8 versions of each save\nstay on the card. Press R on the page\nof a game to put one back.'),
 ])

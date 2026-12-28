@@ -55,6 +55,10 @@ The page of a game says why to play it, who made it, and how long you have playe
 
 Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides, for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
 
+Hold it closer with `R`, until you can read the small print on the back of the box or on the label. The scans for that take another 400 MB for the boxes and 180 MB for about 300 labels. [About the scans](docs/19_gamepak_boxart.md#scans-to-read)
+
+<p align="center"><img src="docs/images/label.webp" width="640" alt="The cartridge of GoldenEye 007 comes closer until its label fills the screen, and the view moves down to the small print."></p>
+
 | Box and cartridge | The start of a game |
 | --- | --- |
 | <img src="docs/images/box.webp" alt="The box of Ocarina of Time turns, then changes to its gold cartridge."> | <img src="docs/images/start.webp" alt="The Paper Mario cartridge slides into an N64 while the game loads."> |
@@ -216,7 +220,7 @@ The numbers are frames a second, and in brackets how many frames came late, out 
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
-1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 600 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
+1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 780 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
 2. Copy everything in it to the top of your SD card.
 3. Copy your games to the card, in any folders you like except `menu`. Put the card in the SummerCart64 and turn on the N64.
 
