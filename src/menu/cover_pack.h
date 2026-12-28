@@ -21,8 +21,8 @@
 /** @brief Call it before the first cover. Does nothing the next time. */
 void cover_pack_open (const char *storage_prefix);
 
-/** @brief Copy a bit more of the pack into cartridge memory, so that covers don't need the card. Call it once per frame. */
-void cover_pack_poll (void);
+/** @brief Copy a bit more of the pack into cartridge memory, so that covers don't need the card. Call it once per frame. Returns true while it copies. */
+bool cover_pack_poll (void);
 
 /**
  * @brief Load the cover of a ROM.
@@ -41,6 +41,9 @@ bool cover_pack_is_waiting (void);
 
 /** @brief The pack has no cover for the last one, or it can't be read. Otherwise a load that failed may work on a later frame, like after memory was freed. */
 bool cover_pack_is_missing (void);
+
+/** @brief The last cover is only missing because of read errors. Later it may be there. */
+bool cover_pack_gave_up (void);
 
 /** @brief There is no pack, or it can't be read. False until somebody asked for a cover. */
 bool cover_pack_is_gone (void);

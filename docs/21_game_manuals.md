@@ -1,7 +1,7 @@
 [Back to the index](./00_index.md)
 # Manuals
 
-The menu shows the scanned manual of a game, and the music keeps playing while you read. The menu comes without manuals. The setup tool can make them on your computer, from scans you have or from a public set.
+The menu shows the scanned manual of a game, and the music keeps playing while you read. The manuals are a [download of their own](#get-the-manuals).
 
 ### Reading
 A game with a manual has `L: Manual` at the bottom of its page. In a look with buttons there is also a button "Manual". In a list, press `R` and choose "Read the manual".
@@ -23,8 +23,11 @@ With the larger size the stick moves in all directions, and C left and right tur
 
 The menu opens a manual where you closed it the last time.
 
-### Getting manuals
-Your computer needs two free programs to read the scans. This installs them:
+### Get the manuals
+Download [n64-menu-manuals.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-manuals.zip) (2 GB) and unpack it on your computer. Copy the folder `manuals` into the folder `menu` on the card. It has 192 manuals, made from a [public set](https://archive.org/details/Nintendo64Manuals_201812) of American ones. The menu finds the right one for each game by itself. If you only want a few, copy only those files into `menu/manuals`.
+
+### With the setup tool
+The [setup tool](./10_getting_started_sd.md#the-setup-tool) can make manuals from your own PDFs, CBZ files or folders of pictures. Your computer needs two free programs to read them:
 
 | | |
 | --- | --- |
@@ -32,12 +35,11 @@ Your computer needs two free programs to read the scans. This installs them:
 | macOS | `brew install imagemagick poppler` |
 | Linux | `sudo apt install imagemagick poppler-utils` |
 
-Open a new terminal afterwards. Then the [setup tool](./10_getting_started_sd.md) can do the rest:
+Open a new terminal afterwards:
 
-    python setup_card.py D: --manuals yes
-    python setup_card.py D: --manuals "C:/Scans"
+    python tools/setup_card.py D: --manuals "C:/Scans"
 
-The first line downloads the manuals for the games on your card from a [public set](https://archive.org/details/Nintendo64Manuals_201812) of 205 scans of American manuals. The second one takes your own PDFs, CBZ files or folders of pictures. A manual takes about 20 seconds to make, and 5 to 20 MB on the card. Games that have one already are left out, so you can stop and start again.
+With `--manuals yes` it makes them from the public set, only for the games on your card. A manual takes about 20 seconds to make, and 5 to 20 MB on the card. Games that have one already are left out, so you can stop and start again.
 
 ### Making them yourself
 `tools/manuals/make_manuals.py` makes them from PDFs, CBZ or ZIP files with pictures, and folders of pictures. It needs Python 3, [ImageMagick](https://imagemagick.org), and for PDFs `pdftoppm` from Poppler. Put the SD card into the PC and name the card and your scans:
@@ -77,3 +79,4 @@ It leaves the old folders where they are. If a game has both, the menu shows the
 - **"This manual can't be read."** The file is damaged or was not copied completely. Copy it again.
 - **"This page can't be read."** The card had an error at this page. Press `A` to try again. The other pages still work.
 - **"This manual needs the Expansion Pak."** The manual is one of the older folders. Turn it into the new kind.
+- **"There is not enough memory for this manual."** With many games on the card, the console needs an Expansion Pak for manuals. If the memory is just enough, the manual opens, but its pages can't be made larger.

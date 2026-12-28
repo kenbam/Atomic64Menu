@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "emulator_save.h"
+#include "utils/blank_save.h"
 #include "utils/fs.h"
 #include "utils/safe_file.h"
 
@@ -95,7 +96,8 @@ bool emulator_save_grow (const char *path, size_t size) {
     if (state != FILE_FOUND) {
         return state == FILE_MISSING;
     }
-    if (old_size >= (int64_t)size) {
+    // blank_save_make_if_missing() makes one that is too short again.
+    if (old_size >= (int64_t)size || blank_save_is(path)) {
         return true;
     }
 

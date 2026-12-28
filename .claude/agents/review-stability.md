@@ -12,16 +12,22 @@ with the code, with file and line, and the input or timing that triggers them.
   and nothing on the screen may depend on one large piece without a way that needs only small ones.
   Memory of `surface_alloc` doesn't fit into the place of a surface of the same size that was freed: the alignment needs up to 100 bytes more.
   Large pictures that are replaced use `canvas_alloc_picture` and `canvas_free_picture`. Test with little free memory, because it works while a larger piece is left.
+  Only Classic has the user's background picture, 600 KB, in memory. `ui_components_background_poll` frees it in the other looks, and `look_use` loads it again.
+  Nothing else may load it while `look_is_active()`.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
 - **Buttons.** Views read `menu->actions`. The buttons of the controllers come from `pad.h`, which notes every press between two frames. `joypad_get_buttons_pressed` misses presses, because a timer polls too.
+  A button may stay down forever, because something lies on a controller. Never wait until everything is released: call `actions_ignore_until_released`, which ignores only what is down.
   After work that stops the menu for long, call `pad_forget` before the result is shown. Otherwise an old press closes it.
 - **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
 - **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
   After a block has run, the RSP writes the next commands into the rest of its memory. Before `rdpq_call_deferred` frees the block that
   ran last, call `canvas_leave_block`.
+  Never use `rspq_block_begin_reuse`, record a new block instead. With recordings of different length, the emulator stopped after a few frames
+  with "invalid terminator command in chain". The RSP was idle then, and all terminators were right until the recording began, so it
+  happens while the CPU records. Which write does it isn't known. New blocks in the same places never crashed. libdragon checks the terminators whenever it frees one.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Commands behind a SYNC_FULL.** An RDP that gets commands while a SYNC_FULL still runs can hang until the N64 is switched off. The sign
   that it is done is `DP_STATUS_PIPE_BUSY` going off. `DP_STATUS_BUSY` goes off earlier on the console, but not in the emulator, and libdragon waits for that one.
@@ -30,6 +36,10 @@ with the code, with file and line, and the input or timing that triggers them.
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
   `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds all three, see the skill `emulator-test`.
+- **Commands behind a SYNC_FULL.** They hang the RDP if it isn't done. On a console BUSY goes off too early, only PIPE_BUSY tells, both measured.
+  A test program hung a console that way, with the same status as a crash of the menu. `rdp_test.sh` has to pass after a change to drawing or to libdragon.
+- **Memory that the RDP still reads.** The emulator reads it too early to show a fault. Ask for a run with the settings of `rdp_vars.sh`, see the skill
+  `emulator-test`: it finds memory that was changed or freed before the end of the frame.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
   begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
@@ -66,7 +76,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Losing power.** A rename can leave two names for the same data, and deleting one damages the other, so call `file_drop_second_name`
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
-  Try changes with `tests/host/fat/test_save_history_cuts.c`.
+  The empty save of a first start is made by `blank_save.c` without a `.tmp`, so an empty or short file of only 0xFF counts as missing.
+  Try changes with `tests/host/fat/test_save_history_cuts.c` and `test_blank_save.c`.
 - **Damaged folders.** libdragon stops the console on `FR_INT_ERR`, which FatFs returns for half an entry or a broken chain of clusters.
   `fat_errors.c` turns it into a read error, for `fopen` and everything after it. A new FatFs function that libdragon calls needs the same.
   List folders with `directory_first` and `directory_next`, and ask for files with `file_get_state` or `file_get_details`. `tests/host/run.sh`
@@ -110,8 +121,12 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Folders.** Whatever lists files leaves out names that start with `._`. macOS puts them on every card.
 - **Kept lists.** The browser keeps folders in memory (`browser_history.c`), the results of smart playlists (`smart_results_clear`), and the page of the
   selected game (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
+- **A dead card.** `sector_cache_card_is_dead` forgets the failure when it is asked. In the main loop only `card_tasks_watch` asks, everything else looks at `menu->fault`.
 - **Missing games.** The library can name files that are gone. Whatever suggests a game asks `library_check_is_missing`, and only a folder that was read to the end makes a game missing. Whatever writes a game file calls `library_check_set_there`.
 - **The setup tool.** `tools/setup_card.py` writes only what `ALLOWED` in `tools/setup/card.py` names, and never a file that the user changed or deleted. `tests/host/test_setup_card.py` stops it at every file.
+- **The list of games.** `library_maker.c` and `tools/library/make_library_index.py` have to make the same list for the same card. Change both, and
+  `tests/host/fat/test_make_list.py` compares them. `library.idx` is only written under a new name, after a walk without a read error, and read back before it takes the place of the old one. If the old one doesn't fit into memory, or memory runs out, nothing is written. The number of a game and pointers to
+  it stay valid while the menu runs, but `library_index_count()` grows, so whatever has one entry per game looks at it again.
 - **Texts about games.** Their places and order are in `game_texts_open` and, for the tools, in `tools/library/game_texts.py`. Change both, and `tests/host/texts/test_text_order.py`. What `metadata.ini` can say is in `tests/host/texts/metadata.txt`, which both read.
 - **Screensaver.** It starts over any screen and that screen stays in memory. A view that reads, searches, copies, or asks before it deletes calls
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.

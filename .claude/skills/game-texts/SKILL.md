@@ -51,8 +51,9 @@ Use the spelling of a genre or series that other games already have. "More like 
 The package for new users has the texts in `tools/setup/games.json`. After a change, make it again with
 `python tools/setup/make_games_file.py menu/metadata`, in a commit of its own.
 
-Then rebuild `menu/library.idx` with `tools/library/make_library_index.py`. Give it the playlists of
-the card as well, or the suggestions change.
+Then make `menu/games.idx` with `tools/library/games_index.py -o`. The menu brings its list of the card up to date when this
+file changes, except games that `make_library_index.py` listed with other texts. For those, run that tool, with the playlists
+of the card, or the suggestions change.
 
 ## Before and after
 

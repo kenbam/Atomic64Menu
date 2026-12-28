@@ -39,6 +39,7 @@ typedef struct {
     cheat_t *cheats;
     int count;
     cheat_code_t *codes;
+    const char *note;       /**< About all cheats of this game, for the player. NULL if there is none */
     int space;              /**< For all cheats that are on, in bytes */
     const char *left_out;   /**< The first cheat that was on, but there was no space for it. NULL if all fit */
     int left_out_count;
@@ -48,6 +49,8 @@ typedef struct {
 /**
  * @brief Read a cheat file: lines of "ADDRESS VALUE Name", further codes of a cheat follow without a name.
  * A code after a repeater belongs to the same cheat, whatever its name is.
+ *
+ * The first comment "# note: TEXT" before the first code is the note.
  *
  * Leaves out enabler codes, cheats for the button of a GameShark, conditions and repeaters without a code after them, and cheats
  * with a code that can't be used, such as "8033B1?? 0020".

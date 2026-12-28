@@ -7,7 +7,7 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 | --- | --- |
 | Up and down | Choose. `C-Up` and `C-Down` move by a page. |
 | `C-Left` and `C-Right` | Change the tab. In a list, left and right do the same. |
-| `Start` | Search, settings, Controller Pak, virtual paks, and information about the menu, the flashcart and the console. |
+| `Start` | Search, settings, [music](./41_music.md), Controller Pak, virtual paks, and information about the menu, the flashcart and the console. |
 | `R` | More about the selected file: favorites, sorting, the folder to start in, delete, and file details. |
 | `Z` | A list or a grid of covers. In the grid, left and right move to the next cover. |
 | `L` | A random game from this folder. In the top folder it comes from the whole library. |
@@ -22,17 +22,32 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 | Left and right | More pictures, if there are any. |
 
 ## Pick up a game
-Press `Z` on the page of a game. Turn the box with the stick. `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back.
+Press `Z` on the page of a game. Turn the box with the stick. `Z` changes between the box and the cartridge, `A` plays, and `B` puts it back.
 A 64DD disk has its own shell. All of this needs an Expansion Pak.
+
+`R` holds it closer, as in the manuals, so that you can read what is on the box:
+
+| Close to the box | |
+| --- | --- |
+| `R` and `L` | Closer and farther. |
+| Stick | Move over the side. |
+| D-pad left and right | The next side. |
+| `A` | Read on: down, to the right, and then the next side. |
+| `B` | Back to the whole box. |
+| `Start` | Show or hide the buttons. |
+
+The small text on the front and the back needs [the scans to read](./19_gamepak_boxart.md#scans-to-read). Without them you see one side as large as the screen.
+
+The label of a cartridge comes closer in the same way, down to its small print. It needs a scan too. There is nothing to read on its other sides, so the d-pad does nothing there.
 
 The back of the box has a fact about the game under it, and another one each time you turn it around.
 
 ## Random games
 After `L` in the top folder, `A` opens the game and `L` picks another one. `R` and **L picks from** sets which games it can be.
-This needs the file `menu/library.idx`, see [lists, search and Discover](./31_file_browser.md).
+It picks from the [list of your games](./31_file_browser.md#the-list-of-your-games).
 
 ## Safe start
-Hold `Z` while you turn the N64 on. The menu starts without your look, pictures and music, in case one of them stops it. Your settings stay, and the next
+Hold `Z` on the first controller while you turn the N64 on. The menu starts without your look, pictures and music, in case one of them stops it. Your settings stay, and the next
 normal start uses them again. See [questions and problems](./81_faq.md#the-menu-stops-at-every-start).
 
 ## When the screensaver runs

@@ -23,6 +23,8 @@
 #include "utils/fs.h"
 #include "views.h"
 
+#define LOOK_UPS    (8)         // Games in a frame, before anyone scrolls to them
+
 typedef enum {
     TAB_HISTORY,
     TAB_FAVORITES,
@@ -35,12 +37,15 @@ typedef struct {
     playtime_entry_t *playtime;     // NULL if the game was never played
     const char *path;
     int game;                       // In the library, or -1
+    int library;                    // Games in the library when it was looked up, plus 1
     int check;                      // For game_check_is_missing()
+    bool is_known;                  // The last three, see look_up()
 } game_t;
 
 static tab_t tab = TAB_HISTORY;
 static game_t *games = NULL;
 static int game_count = 0;
+static int known_count = 0;         // The first games that check_games() has looked up
 static int selected = -1;
 static struct {
     int position;
@@ -98,16 +103,30 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
         .item = item,
         .playtime = playtime,
         .path = path,
-        .game = library_index_find(path, 0),
-        .check = game_check_add(path),
     };
+}
+
+/** Only when it is needed. For all games at once it takes longer than a frame. */
+static const game_t *look_up(int index) {
+    game_t *game = &games[index];
+    if (!game->is_known) {
+        game->check = game_check_add(game->path);
+        game->game = -1;
+        game->is_known = true;
+    }
+    // The library can get this game later.
+    if (game->game < 0 && game->library != library_index_count() + 1) {
+        game->game = library_index_find(game->path, 0);
+        game->library = library_index_count() + 1;
+    }
+    return game;
 }
 
 static void free_games(void) {
     browser_grid_refresh();
     free(games);
     games = NULL;
-    game_count = 0;
+    game_count = known_count = 0;
 }
 
 static void load_games(menu_t *menu) {
@@ -270,13 +289,13 @@ static grid_file_t get_grid_path(void *arg, int index, char *path, size_t size) 
 }
 
 static bool is_gone(void *arg, int index) {
-    return game_check_is_missing(games[index].check);
+    return game_check_is_missing(look_up(index)->check);
 }
 
 static void get_row(void *arg, int index, list_row_t *row);
 
 static int get_grid_game(void *arg, int index) {
-    return games[index].game;
+    return look_up(index)->game;
 }
 
 static browser_grid_list_t get_grid(menu_t *menu) {
@@ -359,11 +378,12 @@ static void get_title(const game_t *game, char *out, size_t size) {
 
 static void get_row(void *arg, int index, list_row_t *row) {
     menu_t *menu = arg;
-    const game_t *game = &games[index];
+    const game_t *game = look_up(index);
     get_title(game, row->text, sizeof(row->text));
     row->game = game->game;
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
+    game_type_add_system(game->path, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
         time_text_duration(game->playtime->total_seconds, row->detail, sizeof(row->detail));
         row->detail_style = STL_DEFAULT;
@@ -384,8 +404,8 @@ static void get_row(void *arg, int index, list_row_t *row) {
 static void draw(menu_t *menu, surface_t *display) {
     static const char *empty[TAB_COUNT] = {
         "Games you start appear here.",
-        "No favorites yet.\n\nPress R on a game in any list to add it.",
-        "Games you have played appear here, the most played first.",
+        "No favorites yet.\n\nPress R on a game to add it.",
+        "Your most played games appear here.",
     };
 
     canvas_begin(display);
@@ -456,7 +476,13 @@ static void check_games(menu_t *menu) {
     if (actions_any(menu)) {
         busy_at = ui_clock_ticks();
     } else if (ui_clock_ticks() - busy_at >= PREPARE_PAGE_TICKS && !ui_components_background_is_busy() && menu_frame_has_time()) {
-        game_check_poll();
+        if (known_count < game_count) {
+            for (int i = 0; i < LOOK_UPS && known_count < game_count; i++) {
+                look_up(known_count++);
+            }
+        } else {
+            game_check_poll();
+        }
     }
 }
 
@@ -474,14 +500,17 @@ static void show(menu_t *menu, surface_t *display) {
         check_games(menu);
     }
 
-    bool is_rom = selected >= 0 && !game_check_is_missing(games[selected].check) && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
+    bool is_rom = selected >= 0 && !game_check_is_missing(look_up(selected)->check) && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
     view_load_rom_prepare_selected(menu, is_rom ? games[selected].path : NULL, grid_busy);
 
     if (menu->next_mode != menu->mode) {
         if (is_grid && menu->next_mode == MENU_MODE_LOAD_ROM) {
             browser_grid_leave_to_game(&grid);
         }
-        browser_grid_leave(is_grid ? &grid : NULL);
+        // Another list can go on with the covers. Freeing them means waiting for the RDP.
+        if (is_grid || !menu_is_tab(menu->next_mode) || !is_memory_expanded()) {
+            browser_grid_leave(is_grid ? &grid : NULL);
+        }
         save_selection();
         free_games();
     }

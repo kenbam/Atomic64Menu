@@ -209,7 +209,7 @@ index 3994201..a22462d 100644
          } else {
              *device.cart.rom.get(j as usize).unwrap_or(&0)
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..8839043 100644
+index 3f97169..b33828e 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
 @@ -32,17 +32,42 @@ pub struct Sc64 {
@@ -446,35 +446,49 @@ index 3f97169..8839043 100644
                  }
              }
 diff --git a/src/device/cart/sram.rs b/src/device/cart/sram.rs
-index a1e5633..2a19b11 100644
+index a1e5633..f937b28 100644
 --- a/src/device/cart/sram.rs
 +++ b/src/device/cart/sram.rs
-@@ -93,7 +93,15 @@ pub fn format_flash(device: &mut device::Device) {
-     }
+@@ -49,6 +49,17 @@ fn is_sram(device: &device::Device) -> bool {
+     })
  }
  
-+// Where the SC64 answers with the save. Without this, libcart finds an EverDrive in the save of a game.
-+fn is_mapped(device: &device::Device, address: u64) -> bool {
-+    device.ui.storage.save_type.contains(&ui::storage::SaveTypes::Sram768k) || address & 0xFFFFFFF < 0x8020000
++// The SC64 answers on the first 128 KB only, except for banked SRAM. Without this, libcart
++// takes a save byte at 0x0804002C for the version of an EverDrive after a reset.
++fn is_mapped(device: &device::Device, address: u32) -> bool {
++    address & 0x000F_FFFF < 0x20000
++        || device
++            .ui
++            .storage
++            .save_type
++            .contains(&ui::storage::SaveTypes::Sram768k)
 +}
 +
- fn read_mem_sram(device: &mut device::Device, address: u64) -> u32 {
-+    if !is_mapped(device, address) {
-+        return (address as u32 & 0xFFFF) * 0x10001;
-+    }
-     let offset = sram_offset(device, address as u32);
+ pub fn sram_size(device: &device::Device) -> usize {
+     let save_type = &device.ui.storage.save_type;
+     if save_type.contains(&ui::storage::SaveTypes::Sram1m) {
+@@ -146,6 +157,10 @@ pub fn read_mem(
+     let cycles = device::pi::calculate_cycles(device, 2, 4);
+     device::cop0::add_cycles(device, cycles);
  
-     device
-@@ -154,6 +162,9 @@ pub fn read_mem(
++    if !is_mapped(device, address as u32) {
++        let bus = address as u32 & 0xFFFF;
++        return (bus << 16) | bus;
++    }
+     if is_sram(device) {
+         read_mem_sram(device, address)
+     } else {
+@@ -180,7 +195,9 @@ fn write_mem_flash(device: &mut device::Device, address: u64, value: u32, mask:
  }
  
- fn write_mem_sram(device: &mut device::Device, address: u64, value: u32, mask: u32) {
-+    if !is_mapped(device, address) {
-+        return;
-+    }
-     let offset = sram_offset(device, address as u32);
- 
-     let Some(sram) = device
+ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u32) {
+-    if is_sram(device) {
++    if !is_mapped(device, address as u32) {
++        // Nothing takes the value
++    } else if is_sram(device) {
+         write_mem_sram(device, address, value, mask)
+     } else {
+         write_mem_flash(device, address, value, mask)
 diff --git a/src/device/controller.rs b/src/device/controller.rs
 index 714ed70..d958ca5 100644
 --- a/src/device/controller.rs
@@ -655,7 +669,7 @@ index 1fe4cbb..535e405 100644
          return;
      }
 diff --git a/src/device/cpu.rs b/src/device/cpu.rs
-index 07aedb0..ec8ccc3 100644
+index 07aedb0..6595074 100644
 --- a/src/device/cpu.rs
 +++ b/src/device/cpu.rs
 @@ -35,6 +35,8 @@ pub struct Cpu {
@@ -667,6 +681,24 @@ index 07aedb0..ec8ccc3 100644
      #[serde(skip, default = "savestates::default_instructions")]
      pub instrs: [fn(&mut device::Device, u32); 64],
      #[serde(skip, default = "savestates::default_instructions")]
+@@ -260,7 +262,17 @@ pub fn in_delay_slot_taken(device: &device::Device) -> bool {
+ 
+ pub fn run(device: &mut device::Device) {
+     device.cpu.running = true;
++    let heap = *crate::rdpcheck::HEAP;
+     while device.cpu.running {
++        if let Some(heap) = heap {
++            let pc = device.cpu.pc as u32;
++            if crate::rdpcheck::RETURNS.load(std::sync::atomic::Ordering::Relaxed) {
++                crate::rdpcheck::heap_return(device, pc);
++            }
++            if let Some(which) = heap.iter().position(|f| *f == pc) {
++                crate::rdpcheck::heap(device, which);
++            }
++        }
+         device.cpu.gpr[0] = 0; // gpr 0 is read only
+         let (cached, err);
+         (device.cpu.pc_phys, cached, err) = device::memory::translate_address(
 diff --git a/src/device/cpu_instructions.rs b/src/device/cpu_instructions.rs
 index 6496c9b..ae4c744 100644
 --- a/src/device/cpu_instructions.rs
@@ -1179,6 +1211,68 @@ index e4da5cf..22ff5cd 100644
          netplay.connected[port]
      } else if let Some(playback) = &device.bk2_playback {
          playback.connected(port)
+diff --git a/src/device/rdp.rs b/src/device/rdp.rs
+index bb062e5..2c4f7be 100644
+--- a/src/device/rdp.rs
++++ b/src/device/rdp.rs
+@@ -114,6 +114,9 @@ pub fn write_regs_dpc(device: &mut device::Device, address: u64, value: u32, mas
+ }
+ 
+ fn run_rdp(device: &mut device::Device) {
++    if *crate::rdpcheck::ON {
++        crate::rdpcheck::list(device, device.rdp.regs_dpc[DPC_CURRENT_REG], device.rdp.regs_dpc[DPC_END_REG]);
++    }
+     // The RSP runs a whole burst while COUNT stands still, so commands it
+     // submits arrive at COUNT plus its progress through the current burst.
+     let rsp_cycles = if device.rsp.cpu.running {
+@@ -122,12 +125,15 @@ fn run_rdp(device: &mut device::Device) {
+         0
+     };
+     let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + rsp_cycles;
+-    let timer = ui::video::process_rdp_list(now);
++    let timer = ui::video::process_rdp_list(now) * *crate::rdpcheck::SLOW;
+     device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_START_GCLK | DPC_STATUS_PIPE_BUSY;
+     device.rdp.regs_dpc[DPC_PIPEBUSY_REG] = 0xFFFFFF;
+ 
+     if timer != 0 {
+-        device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_CMD_BUSY;
++        // On a console, BUSY goes off when all commands are read, long before a SYNC_FULL is done. Only PIPE_BUSY stays on.
++        if !*crate::rdpcheck::ON {
++            device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_CMD_BUSY;
++        }
+         device::events::create_event(device, device::events::EVENT_TYPE_DP, rsp_cycles + timer)
+     }
+ }
+@@ -188,11 +194,17 @@ fn update_dpc_status(device: &mut device::Device, w: u32) {
+         device.rdp.regs_dpc[DPC_TMEM_REG] = 0
+     }
+     if w & DPC_CLR_PIPE_CTR != 0 {
+-        device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_PIPE_BUSY;
++        // This clears a counter. The RDP is as busy as before.
++        if !*crate::rdpcheck::ON {
++            device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_PIPE_BUSY;
++        }
+         device.rdp.regs_dpc[DPC_PIPEBUSY_REG] = 0
+     }
+     if w & DPC_CLR_CMD_CTR != 0 {
+-        device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_CMD_BUSY;
++        // This clears a counter. The RDP is as busy as before.
++        if !*crate::rdpcheck::ON {
++            device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_CMD_BUSY;
++        }
+         device.rdp.regs_dpc[DPC_BUFBUSY_REG] = 0
+     }
+ 
+@@ -209,6 +221,9 @@ pub fn init(device: &mut device::Device) {
+ }
+ 
+ pub fn rdp_interrupt_event(device: &mut device::Device) {
++    if *crate::rdpcheck::ON {
++        crate::rdpcheck::done(device);
++    }
+     device.rdp.regs_dpc[DPC_STATUS_REG] &=
+         !(DPC_STATUS_START_GCLK | DPC_STATUS_PIPE_BUSY | DPC_STATUS_CMD_BUSY);
+ 
 diff --git a/src/device/rdram.rs b/src/device/rdram.rs
 index e8f6740..e2d0fc0 100644
 --- a/src/device/rdram.rs
@@ -1252,13 +1346,26 @@ index 090e301..8f9aa9e 100644
      let reg = (address & 0xFFFF) >> 2;
      if reg as usize == RI_SELECT_REG {
 diff --git a/src/device/rsp_interface.rs b/src/device/rsp_interface.rs
-index 2823aef..4be3321 100644
+index 2823aef..6c36ef9 100644
 --- a/src/device/rsp_interface.rs
 +++ b/src/device/rsp_interface.rs
-@@ -185,6 +185,9 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
+@@ -160,6 +160,9 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
+     if dma.dir == DmaDir::Read {
+         // SP read DMA: DMEM/IMEM -> RDRAM
+         ui::video::check_rdram_write(dram_addr, dram_length);
++        if *crate::rdpcheck::ON {
++            crate::rdpcheck::rsp_wrote(device, dram_addr, dram_length);
++        }
+         let mut j = 0;
+         while j < count {
+             let mut i = 0;
+@@ -185,6 +188,12 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
          }
      } else {
          ui::video::check_rdram_read(dram_addr, dram_length);
++        if *crate::rdpcheck::ON {
++            crate::rdpcheck::rsp_reads(device, dram_addr);
++        }
 +        if dram_addr < 0x400 {
 +            crate::testrig::low_read(device, "RSP", dram_addr, dram_length);
 +        }
@@ -1320,7 +1427,7 @@ index 593659b..a098992 100644
          }
          VI_ORIGIN_REG if changed != 0 && !netplay::in_rollback(device.netplay.as_ref()) => {
              let _ = device.ui.video.fps_tx.as_ref().unwrap().send(true);
-+            crate::testrig::origin_write(now, value);
++            crate::testrig::origin_write(now, value, device.vi.scanout_field);
          }
          _ => {}
      }
@@ -1362,11 +1469,14 @@ index 593659b..a098992 100644
  
  fn reset_pace_deadline(device: &mut device::Device) {
 diff --git a/src/lib.rs b/src/lib.rs
-index 4e51a1b..7571fc6 100644
+index 4e51a1b..02b2ed5 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -5,6 +5,7 @@ mod device;
+@@ -3,8 +3,10 @@
+ mod cheats;
+ mod device;
  mod netplay;
++mod rdpcheck;
  mod retroachievements;
  mod savestates;
 +mod testrig;

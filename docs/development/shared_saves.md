@@ -3,14 +3,14 @@
 Not built. `Game.nes`, `Game.gb`, `Game.sfc` and `Game.z64` in one folder all use `Game.sav`.
 
 ## What goes wrong
-- NES and Game Boy saves both have 128 KB, SNES and N64 SRAM both have 32 KB, and N64 FlashRAM has 128 KB. One game loads the save of the other and can overwrite it.
+- NES, Game Boy and Master System saves all have 128 KB, SNES and N64 SRAM both have 32 KB, and N64 FlashRAM has 128 KB. One game loads the save of the other and can overwrite it.
 - With different sizes, the smaller save is extended (the old one stays as `.sav.bak`). Then the game that needs the smaller size refuses to start.
 
 It needs the same file name for two consoles in one folder. A card with about 6,600 games had none.
 
 ## Proposal
 - The save of an emulated game that shares its name goes to `saves/nes/Game.sav`, also when the saves folder is turned off. No mod or ROM name can collide with it, and the older saves are found without further work because the name of the save stays.
-- `.sfc` and `.smc` count as one console. Names are compared without upper and lower case. Consoles that can't save (`.sms`, `.gg`, `.sg`, `.chf`) don't count.
+- `.sfc` and `.smc` count as one console. Names are compared without upper and lower case. `.sms`, `.gg` and `.sg` count as one console too. The Channel F (`.chf`) can't save and doesn't count.
 - If `saves/nes/Game.sav` exists, the NES game uses it. If no game of another console has the same name, nothing changes.
 - Otherwise the menu asks at the start of either game, also the N64 game, before anything is loaded: whose save is `Game.sav`? The question says its date and size and when each game was last played.
 - The save of the game that doesn't get `Game.sav` starts empty. `Game.sav` itself is never renamed, changed or deleted by this.

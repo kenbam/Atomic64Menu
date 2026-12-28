@@ -13,6 +13,7 @@
 #include "menu_state.h"
 #include "fonts.h"
 #include "game_name.h"
+#include "png_decoder.h"
 
 
 /** 
@@ -298,6 +299,18 @@ void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t a
 /** @brief Show a short text instead of the date and time, for some seconds from when it is drawn first. */
 void ui_components_actions_bar_set_note(const char *text);
 
+/** @brief A note after a game. Friday Night prints it on a slip. */
+void ui_components_actions_bar_set_welcome(const char *text);
+
+/** @brief The same in yellow, for what can cost a save. */
+void ui_components_actions_bar_set_warning(const char *text);
+
+/** @brief Whether a note is still on the screen or waits for it. */
+bool ui_components_actions_bar_has_note(void);
+
+/** @brief The same for a warning. */
+bool ui_components_actions_bar_has_warning(void);
+
 /** @brief Draw this text on a screen of a look that has no date and time. Nothing if there is none. */
 void ui_components_actions_bar_note_draw(void);
 
@@ -346,11 +359,21 @@ bool ui_components_background_exists(void);
 bool ui_components_background_move_to_pictures(void);
 /** @brief Check if the user's own background is shown, not one of a playlist. */
 bool ui_components_background_is_main(void);
+/** @brief Check if a playlist's background is shown or being read. */
+bool ui_components_background_is_temporary(void);
+/** @brief Start to load a playlist's background. While a look is active, it comes with Classic. False if only the PNG is there. */
 bool ui_components_background_load_temporary_cached(const char *source_path);
+/** @brief Start to decode the PNG of a playlist's background. A look needs the memory itself, so there it can be refused with PNG_ERR_OUT_OF_MEM. */
+png_err_t ui_components_background_decode(char *source_path, png_callback_t *callback);
 /** @brief Check if the last one couldn't be read to the end. */
 bool ui_components_background_load_failed(void);
 void ui_components_background_save_temporary_cache(const char *source_path);
+/** @brief Go back to the user's own background. While a look is active, which doesn't show it, nothing is loaded. */
 void ui_components_background_reload_cache(void);
+/** @brief A look was chosen. It doesn't show the backgrounds, so ui_components_background_poll gives their memory back in 3 seconds. */
+void ui_components_background_keep_a_moment(void);
+/** @brief Load the background of the playlist or the user's own again after a look. Nothing happens if one is there. */
+void ui_components_background_restore(void);
 
 typedef enum {
     UI_BACKGROUND_VISUALIZER_BARS = 0,
@@ -384,6 +407,9 @@ bool ui_components_background_is_busy(void);
  * @brief Draw the background component.
  */
 void ui_components_background_draw(void);
+
+/** @brief Draw Bars, Sunburst or Oscilloscope over the whole screen, with nothing behind it. It works in all looks and doesn't depend on the settings. */
+void ui_components_visualizer_draw(ui_background_visualizer_style_t style);
 
 /** @brief Darken a part of the visualizer that was just drawn, much faster than blending. False if there is none that can do it. */
 bool ui_components_background_darken(int x0, int y0, int x1, int y1, uint8_t alpha);

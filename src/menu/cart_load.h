@@ -91,6 +91,9 @@ const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type);
  */
 bool cart_load_emulator_find_problem(menu_t *menu, cart_load_emu_type_t emu_type, char *text, size_t size);
 
+/** @brief Whether the neon64 on the card is one that saves without the player asking for it. */
+bool cart_load_neon64_has_autosave (menu_t *menu);
+
 /**
  * @brief Path of the file that is loaded for the chosen ROM. That can be a mod.
  *
@@ -111,8 +114,18 @@ bool cart_load_get_save (menu_t *menu, game_save_t *save);
 /** @brief The same path for the chosen game that runs in an emulator. */
 path_t *cart_load_get_emulator_save_path (menu_t *menu, int player);
 
+/** @brief What the file of a game for an emulator says. */
+typedef struct {
+    char id[40];            /**< Its size and start, as these games have no header that is the same for all systems. Empty after an error. */
+    bool has_nes_battery;   /**< neon64 saves only if the header says so. */
+    const char *missing_chip;   /**< In the cartridge of an SNES game, but not in sodium64. Or NULL. */
+} emulated_game_t;
+
+/** @brief Read the start of the chosen game, with one search of its folder. Returns false if the file can't be opened. */
+bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game);
+
 /** @brief The same as cart_load_get_save() for the chosen game that runs in an emulator. */
-bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save);
+bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, const emulated_game_t *game, game_save_t *save);
 
 /**
  * @brief Load an N64 ROM and its save data.

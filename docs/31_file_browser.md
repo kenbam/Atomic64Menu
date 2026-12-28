@@ -10,8 +10,19 @@
 - **Playtime** shows how long you have played each game. The bar compares it with your longest one.
 - **Discover** suggests what to play.
 
-Discover, the titles in the lists and the search in the whole card need the file `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
-Run the tool again after you add games, or change texts or playlists. Without the file, lists show file names, the search covers the open folder, and Discover has nothing to suggest.
+## The list of your games
+Discover, the titles in the lists and the search in the whole card use a list of your games. The menu makes it by itself. Put games on the card, turn the N64 on, and it looks at them while you use the menu.
+The line at the bottom says how many it has found. The first time, that takes about a minute for 750 games, and longer with thousands of other files on the card. Discover fills up as it goes.
+
+At each start the menu looks through the folders for games that are new, moved or gone. If you start a game before it is done, it goes on the next time.
+
+It takes the facts from `menu/games.idx`, which comes with the menu. A game that is not in there gets the title from the name of its file.
+
+- A file that was replaced by another one with the same name, size and time still counts as the old game. Give it another name.
+- The menu lists up to 8,192 games. Without an Expansion Pak there is memory for about 800.
+- Your playlists make Discover suggest some games more often, and your texts in `menu/my-texts` can change titles, but only if the [setup tool](./10_getting_started_sd.md) makes the list.
+  The menu then keeps what the tool wrote and only adds new games.
+- To start over, delete `menu/library.idx`.
 
 ## Lists
 A game shows its title. The version or region follows in gray, and the folder when two rows would look the same. At the right is when you played it last.
@@ -27,7 +38,7 @@ Press `Z` for a grid of covers, and again for the list. This works in Files, His
 Folders and games without a cover show their name. A folder with few covers stays a list. A playlist can ask for one or the other, until you press `Z` for the first time.
 
 The grid is fast when the card has `menu/covers.pack`. Without the file it still works, but it reads each ROM and picture separately.
-The setup tool makes this file too. Run it again after adding games or box art.
+The setup tool makes this file. Run it again after adding games or box art.
 
 ## Search
 Press `Start` and choose **Search...**. Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
@@ -44,8 +55,9 @@ Up and down change the row, left and right the game, and `A` opens it. `R` adds 
 - **Came out in December**, or whatever month it is: other games each day. This needs the clock to be set.
 - **Forgotten favorites**: favorites, and games with more than half an hour of playtime, that you have not played for two months.
 
-Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one. Games in the playlists of the
-folders `Playlists`, `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two of them.
+Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one. Games in the
+playlists that come with the menu are suggested more often. Japanese games without a translation are only suggested if they are in two of them. When the setup tool makes the list, your playlists in the
+folders `Playlists`, `Custom`, `Fun`, `History` and `Ranked` count too.
 
 On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
 

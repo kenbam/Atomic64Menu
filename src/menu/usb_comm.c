@@ -15,6 +15,7 @@
 
 #include "disk_library.h"
 #include "folder_list.h"
+#include "browser_grid.h"
 #include "game_check.h"
 #include "library_check.h"
 #include "manuals.h"
@@ -145,6 +146,7 @@ static void command_receive_file (menu_t *menu) {
     setbuf(f, NULL);
     library_check_set_there(path_get(path));
     game_check_forget();
+    browser_grid_forget_missing();
     path_free(path);
     folder_list_forget();
     config_names_forget();
@@ -175,7 +177,7 @@ static void command_receive_file (menu_t *menu) {
 #ifdef FEATURE_PERF_TRACE
 /** The rest is a step of a test script. */
 static void command_step (menu_t *menu) {
-    char line[64];
+    char line[256];
     if (usb_comm_read_string(line, sizeof(line), '\n')) {
         return usb_comm_send_error("Step too long\n");
     }

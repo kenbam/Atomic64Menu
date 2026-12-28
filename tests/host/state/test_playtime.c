@@ -47,6 +47,8 @@ static const char OLD_FILE[] =
 static uint64_t ticks_us = 1;
 static uint32_t tick;                // Time that passes each time someone looks at the clock
 uint64_t get_ticks_us (void) { return ticks_us += tick; }
+static bool music_is_low;
+bool sound_music_needs_time (void) { return music_is_low; }
 
 static reset_type_t reset_type = RESET_COLD;
 reset_type_t sys_reset_type (void) { return reset_type; }
@@ -737,6 +739,24 @@ static void test_months_wait (void) {
     for (int i = 0; i < 10; i++) {
         playtime_poll(&months_db, false);
     }
+    CHECK(months_are("2026-12 1 100 ID-a.z64\n"));
+
+    // They wait for the music, but not forever.
+    begin_months();
+    play("sd:/a.z64", DEC_31, 100);
+    menu_starts_in_a_hurry(DEC_31 + 200);
+    music_is_low = true;
+    playtime_poll(&months_db, false);
+    for (int i = 0; i < 9; i++) {
+        ticks_us += 1000000;
+        playtime_poll(&months_db, false);
+        CHECK(months_are(""));
+    }
+    ticks_us += 1200000;
+    for (int i = 0; i < 10; i++) {
+        playtime_poll(&months_db, false);
+    }
+    music_is_low = false;
     CHECK(months_are("2026-12 1 100 ID-a.z64\n"));
 
     // Always a new game before the menu had a second of rest

@@ -1,6 +1,7 @@
 #!/bin/bash
 # build.sh SOURCES OUT: builds the emulators from the folders get.py made. Run it in tools/emulator/jail.sh.
 # N64_INST is the toolchain with the libdragon of the menu. The path of SOURCES does not change the result.
+# OUT also gets built-from.txt. make_zip.py refuses emulators that were built from something else than its sources.
 set -eo pipefail
 here=$(dirname "$(realpath "$0")"); sources=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2")
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
@@ -13,6 +14,28 @@ compilers=("N64_CC=$N64_INST/bin/mips64-elf-gcc $map" "N64_CXX=$N64_INST/bin/mip
 step() { echo "$1"; cp -r "$sources/$1" "$work/$1"; cd "$work/$1"; }
 quiet() { "$@" > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }; }
 
+# The same libdragon as in the sources
+(cd "$sources/libdragon/include" && find . -type f) | while read -r file; do
+    cmp "$sources/libdragon/include/$file" "$N64_INST/mips64-elf/include/$file"
+done
+cmp "$sources/libdragon/n64.ld" "$N64_INST/mips64-elf/lib/n64.ld"
+
+checksum() { sha256sum | cut -d' ' -f1; }
+# Without the files that make_zip.py leaves out, so that the source zip gives the same checksums
+folder_checksum() {
+    (cd "$1" && find . -type f ! -iname '*.exe' ! -iname '*.dll' ! -iname '*.nes' ! -iname '*n64_bootcode.bin' -print0 \
+        | sort -z | xargs -0 sha256sum -b) | checksum
+}
+rm -f "$out"/*.z64 "$out"/*.rom "$out/built-from.txt"
+{
+    for commit in "$sources"/*.commit; do
+        name=$(basename "$commit" .commit)
+        echo "source $name $(tr -d '\r\n' < "$commit") $(folder_checksum "$sources/$name")"
+    done
+    cd "$here"
+    for file in build.sh patches/*.patch; do echo "script $file $(tr -d '\r' < "$file" | checksum)"; done
+} > "$work/built-from.txt"
+
 step neon64v2
 rm -rf tools/bass-src && cp -r "$sources/bass" tools/bass-src
 quiet make -C tools/bass-src/bass
@@ -20,6 +43,9 @@ cp tools/bass-src/bass/bass tools/bass
 # The boot code of upstream is Nintendo's. This one is free, and wants no checksum in the header.
 tail -c +65 "$sources/libdragon/boot/bin/ipl3_compat.z64" > src/lib/N64_BOOTCODE.BIN
 # Without the two demos that upstream shows if there is no game. They have no author and no license.
+# The menu knows by this name that games save by themselves.
+sed -i 's/"Neon64 2.0-WIP"/"Neon64 2.0 autosave"/' src/loader.asm
+grep -q '"Neon64 2.0 autosave"' src/loader.asm
 quiet make loader ERR_EMBED= CHKSUM64=:
 cp neon64bu.rom "$out/"
 
@@ -27,12 +53,9 @@ step sodium64
 quiet make
 cp sodium64.z64 "$out/"
 
-if [ -d "$sources/smsplus64" ]; then      # Not in emulators-source.zip
-    step smsplus64
-    patch -sp1 < "$here/patches/smsplus64.patch"
-    quiet make RELEASE=1 NODFS=1 "${compilers[@]}"
-    cp smsPlus64.z64 "$out/"
-fi
+step smsplus64
+quiet make RELEASE=1 NODFS=1 "${compilers[@]}" COMMIT="$(cut -c1-7 "$sources/smsplus64.commit")"
+cp smsPlus64.z64 "$out/"
 
 step Press-F-Ultra
 rm -rf src/libpressf src/FastLZ
@@ -42,4 +65,7 @@ quiet make "${compilers[@]}" GIT_VERSION="$(cut -c1-8 "$sources/Press-F-Ultra.co
 cp Press-F.z64 "$out/"
 
 rm "$out/build.log"
-cd "$out" && sha256sum -- *
+cd "$out"
+for file in *.rom *.z64; do echo "file $file $(checksum < "$file")"; done >> "$work/built-from.txt"
+cp "$work/built-from.txt" .
+cat built-from.txt

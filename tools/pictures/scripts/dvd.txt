@@ -1,0 +1,8 @@
+#! screensaver_style=0
+#! screensaver_wait_seconds=5
+# A corner takes about two minutes on average. "from" and "to" are around the first one, and have to change when the menu does.
+wait 900
+record dvd 2 # from 133 to 140 fade 10
+wait 8500
+record -
+quit

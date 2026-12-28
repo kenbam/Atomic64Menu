@@ -47,6 +47,22 @@ for crash in ('ASSERTION FAILED: ycur < 2048\n', 'RSP CRASH | rspq | rspq_wait (
             code, text = run(*logs, check)
             assert code == 5 and text.startswith('The menu crashed: ' + crash[:10]), logs
 
+direct = 'CANVAS with {} MB: {} frames, {} direct\n'
+for frames, count, code in ((100, 19, 0), (100, 20, 4), (30000, 3000, 0), (30000, 3001, 4)):
+    # Only the last line counts
+    log = direct.format(8, 50, 40) + direct.format(8, frames, count) + clean
+    assert run(log)[0] == code, (frames, count)
+    assert run(clean, log)[0] == code, (frames, count)
+    assert run(log.replace('8 MB', '4 MB'))[0] == 0
+
+# The check of the commands in the emulator
+commands = 'LOG 9.0 RDPCHECK on: 500 frames, 9 lists, 99 commands, heap true\n'
+assert run('LOG 8.0 RDPCHECK HANG: empty scissor #1 at=8 x\n' + commands + clean)[0] == 4
+os.environ['RIG_RDP'] = '1'
+assert run(commands + clean)[0] == 0
+assert run(clean)[0] == 3
+del os.environ['RIG_RDP']
+
 for check in (rdp, []):
     assert run('', check=check)[0] == 3
     assert run(clean, '', check)[0] == 3

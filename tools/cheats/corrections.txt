@@ -1,5 +1,8 @@
 # What the memory of the running game showed. A game is listed here when its cheats in Project64 were compared with it.
-# "without" and an address: leave out the cheats that start with this address. Other lines are cheats to add.
+# "without" and an address: leave out the cheats that start with this address. Other lines are cheats to add,
+# with "again" before the first if one of the cheats left out is the same.
+# "without any cheat": the game gets no list.
+# "note" and a text: what the menu shows below the cheats of the game. It has room for 51 letters.
 
 [CD7559ACB26CF5AE] Banjo-Kazooie (USA) (Rev 1)
 803851AB 0009 Infinite Lives
@@ -10,12 +13,13 @@
 D02804C9 0020 Hold L to Float Up
 8137B6BC 43E0
 
+# Area 51: Infiltration loads its data over the cheat engine, and nothing brings it back.
 # The player is at another place in missions 1, 3 and 5 to 9, in mission 2, and in mission 4. 8009A024 points to it.
 [41F2B98FB458B466] Perfect Dark (USA) (Rev 1)
+note Area 51: Infiltration ends cheats until a restart.
 without 8120677C
 without 81206790
 without 8020769F
-without 80206EFB
 without 80207F10
 without 80209B80        # Players 2 to 4 have the same problem
 without 8020930F
@@ -73,7 +77,6 @@ without 80129180
 [90A5900331089864] WWF WrestleMania 2000 (USA)
 without 8011A81B        # Machine code
 without 50000502
-without 8112AD94        # Replaces an instruction, effect not seen yet
 
 [492F4B6104E5146A] Wave Race 64 - Kawasaki Jet Ski (USA) (Rev 1)
 without 801C2C03        # The countdown off the course still ends the race
@@ -87,9 +90,245 @@ without 817FCC4C        # Adds melons, but doesn't fill them
 807FCC4B 0010 Infinite Health
 807FCC4C 0004
 
-# These replace an instruction, and nobody has seen the effect yet
-[635A2BFF8B022326] Super Mario 64 (USA)
-without 81250900
+[423E96F4CE88F05B] Doom 64 (USA) (Rev 1)
+without 810633EA        # Stops the game when it starts
 
-[664BA3D4678A80B7] Mario Golf (USA)
-without D20FF51D
+[B34025547340C004] Cruis'n USA (USA) (Rev 2)
+without 8015024A        # Stops the game
+
+[46039FB40337822C] Kirby 64 - The Crystal Shards (USA)
+without 800D714F        # An unused table
+800D6E4F 0064 Infinite Lives
+
+# The European list is the same, 0x30 higher. 8004DCEC holds 0x258 with full health.
+[5326696FFE9A99C3] Body Harvest (USA)
+without 810DDCEC        # Machine code, a typing error for 8004DCEC
+without 81052B18        # "Infinite Greece", nobody knows what it does
+8104DCEC 0258 Infinite Health
+
+# Health is in a table at 800EF510 with 408 bytes for each character. Marina is number 0, Teran number 48.
+[BFA526B40691E430] Mischief Makers (USA) (Rev 1)
+without 81057458        # Machine code that all characters use
+without 810ED0E0        # Marina in the first version
+without 81175B66        # Red gems in the first version
+without 80171B18        # All stages: a new game goes straight to the credits
+810EF5F0 03E8 Infinite Health, Marina
+
+[1E0E96E84E28826B] Charlie Blast's Territory (USA)
+without 8101D4FC        # One instruction too early, the clock went on
+8101D500 2400 Stop Timer From Counting Down
+
+# Numbers written over the machine code of a match. 4170 is no instruction, the game stops with it.
+[C43E23A740B1681A] All-Star Baseball 99 (USA)
+without 800E2C31
+without 810E2BF0
+without 810E2BF4
+without 810E2BFC
+without 810E2C00
+without 810E2C04
+without 810E2C08
+without 810E2C0C
+without 810E2C10
+without 810E2C14
+without 810E2C18
+without 810E2C1C
+without 810E2C20
+without 810E2C24
+without 810E2C28
+
+# Numbers written over the start of a function
+[591A806EA5E6921D] NHL 99 (USA)
+without 800E73D9
+without 800E736C
+without 800E736D
+without 800E736E
+without 800E736F
+without 800E7370
+without 800E7371
+without 800E7374
+without 800E7375
+without 800E7376
+without 800E7377
+
+[4252A5ADAE6FBF4E] Goemon's Great Adventure (USA)
+without 8119ADEE        # Overwrites a call
+
+[BD8E206D98C35E1C] Doubutsu no Mori (Japan)
+without 813BC34C        # Overwrites a branch with a store to an odd address
+
+# The database has the same list for every version of these. Listed here, it is used.
+# Health, gold and jewels are at these addresses in play
+[4BCDFF47AAA3AF8F] Castlevania (USA) (Rev 2)
+
+# Nothing speaks against the addresses, but nobody has seen the effect
+[9C8FB2FA9B84A09B] Pokemon Stadium (USA) (Rev 2)
+without 810AE580        # Infinite PP, the game hangs
+
+[2388984CDA7B3CC5] Turok - Rage Wars (USA) (Rev 1)
+
+[2BCCF9C4403D9F6F] Choro Q 64 (Japan)
+without 802133B6        # "Always Win Race Heats" starts like this too, and the race never begins
+again 802133B6 0001 Always 1st
+
+# Health is at another address in each arena, and in the others there is something else. So write only over a number from 1 to 255.
+[FA5A3DFFB4C9CDB9] Clay Fighter - Sculptor's Cut (USA)
+without 80193D27
+without 80194487
+without 80194ED7
+without 80194237
+without 80194607
+without 80193F47
+without 80196547
+without 80195AB7
+without 80194297
+without 80194527
+without 80194707
+without 80194B37
+without 80193A07
+without 80194347
+without 80193AA7
+without 80194317
+without 80199167
+D1193D24 0000 Infinite Health, Player 1
+D0193D26 0000
+D2193D27 0000
+80193D27 00AA
+D1194484 0000
+D0194486 0000
+D2194487 0000
+80194487 00AA
+D1194ED4 0000
+D0194ED6 0000
+D2194ED7 0000
+80194ED7 00AA
+D1194234 0000
+D0194236 0000
+D2194237 0000
+80194237 00AA
+D1194604 0000
+D0194606 0000
+D2194607 0000
+80194607 00AA
+D1193F44 0000
+D0193F46 0000
+D2193F47 0000
+80193F47 00AA
+D1196544 0000
+D0196546 0000
+D2196547 0000
+80196547 00AA
+D1195AB4 0000
+D0195AB6 0000
+D2195AB7 0000
+80195AB7 00AA
+D1194294 0000
+D0194296 0000
+D2194297 0000
+80194297 00AA
+D1194524 0000
+D0194526 0000
+D2194527 0000
+80194527 00AA
+D1194704 0000
+D0194706 0000
+D2194707 0000
+80194707 00AA
+D1194B34 0000
+D0194B36 0000
+D2194B37 0000
+80194B37 00AA
+D1193A04 0000
+D0193A06 0000
+D2193A07 0000
+80193A07 00AA
+D1194344 0000
+D0194346 0000
+D2194347 0000
+80194347 00AA
+D1193AA4 0000
+D0193AA6 0000
+D2193AA7 0000
+80193AA7 00AA
+D1194314 0000
+D0194316 0000
+D2194317 0000
+80194317 00AA
+D1199164 0000
+D0199166 0000
+D2199167 0000
+80199167 00AA
+
+[036897CEE0D4FA54] Shadowgate 64 - Trials of the Four Towers (USA)
+without 800E7B25        # The picture stays black
+
+[FCBCCB2172903C6B] Mystical Ninja Starring Goemon (USA)
+without 812F70EA        # Scrambles the textures. "Infinite Money" works
+
+[DFE61153D76118E6] Cruis'n World (USA)
+without 803BEE73        # "Dancing Girl Always On" stops the game
+
+[DCCF21349DD63578] Centre Court Tennis (Europe)
+# Each of these alone keeps the game from starting
+without 8017BB17
+without 8117BB14
+without 8117BB0E
+without 8117BB12
+without 8117BB10
+
+[FBB9F1FA6BF88689] Duck Dodgers Starring Daffy Duck (USA)
+without 81159286        # Infinite atoms and quarks each stop the game
+without 81159282
+
+# At these addresses the running game holds something that does not look like the right thing
+[36281F23009756CF] Ken Griffey Jr.'s Slugfest (USA)
+without 8105BB98
+without 8105CE68
+without 8105C5F8        # Max Arm Strength: no picture
+
+[DEE584A20F161187] Destruction Derby 64 (USA)
+without D01FC428
+without D02B5F2D        # On all other tracks the health is 15 bytes after what the condition reads
+D02B56A4 0080 Infinite Health, Terminal Impact, Player 1
+802B56B3 00E1
+
+[8979169CF189F6A0] Dezaemon 3D (Japan)
+without 8024BD89
+
+[441768D07D73F24F] NHL Breakaway 99 (USA)
+without 8112B254        # Machine code of the menus while they are up
+
+# The skills of a player you create. In a match the same bytes are something else, five of these cheats scramble the picture
+[5F2763C462412AE5] International Superstar Soccer 64 (USA)
+without 801AF964
+without 801AF965
+without 801AF966
+without 801AF967
+without 801AF968
+without 801AF969
+without 801AF96A
+without 801AF96B
+without 801AF96C
+without D01AF971        # Creation points: a match hung in 2 of 3 runs, and in 1 of 3 without cheats. Out until it is clear
+
+[2374957880DC58FD] NASCAR 99 (USA)
+without 810C9E90        # Max Gear Ratios: the picture is shifted and the race stands still
+
+[4E69B487FE18E290] NBA Hangtime (USA)
+without 810A665C        # Infinite Time stops the clock at 0:03. Timer Always At 3:00 does it right
+
+[5129B6DA9DEF3C8C] Namco Museum 64 (USA)
+without 800CD3D0        # Infinite Credits, Galaxian: the game stays black
+
+# It keeps what it finds at the exception vector and calls it later. With cheats that is the jump to the engine, which calls the game
+[6DFDCDC34DE701C8] NHL Breakaway 98 (USA)
+without any cheat
+
+[03571182892FD06D] Pokemon Stadium 2 (USA)
+without 8114738C        # Infinite Continues: no picture
+
+# Damage is only at these addresses on the courses of Australia. Elsewhere the game turns black
+[73A88E3D3AC5C571] Rally Challenge 2000 (USA)
+without 80178FA0
+without 80178FA4
+without 80178FA8
+without 80178FAC

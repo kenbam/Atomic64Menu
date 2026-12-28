@@ -81,7 +81,132 @@ static mp3player_err_t check_rate (uint32_t rate) {
     return check(sizeof(file));
 }
 
+/* Songs from older versions of audioconv64. These are made by hand from the history of libdragon: version 4 looks like
+   a real file, but there was none of version 5 and 6. */
+
+/** 640 samples in mono, which are 40 frames of 9 bytes. Returns where the sound starts. */
+static int put_old_song (int version, bool has_tables) {
+    int size = version == 4 ? 88 : 96;
+    memset(file, 0, sizeof(file));
+    if (has_tables) {
+        put_tables();
+        memmove(&file[28 + size - 76], &file[52], 72);
+        memset(&file[28], 0, size - 76);
+    }
+    memcpy(file, "WV64\x00\x01\x01\x10", 8);
+    file[4] = version;
+    put_be32(8, 32000);
+    put_be32(12, 640);
+    put_be32(16, 0);
+    put_be32(20, 28 + size + 128);
+    put_be32(24, 48);
+    file[28] = 4;
+    file[29] = 2;
+    file[version == 4 ? 30 : 31] = has_tables;
+    for (int i = 0; i < 4; i++) {
+        file[28 + size - 4 + i] = 0;
+    }
+    for (int i = 28 + size; i < (int)sizeof(file); i++) {
+        file[i] = i - size;         // The codebook, and then the sound
+    }
+    return 28 + size + 128;
+}
+
+/** The same song as version 10 */
+static void put_new_song (bool has_tables) {
+    memset(file, 0, sizeof(file));
+    if (has_tables) {
+        put_tables();
+    }
+    memcpy(file, "WV64\x0A\x01\x01\x10", 8);
+    put_be32(8, 32000);
+    put_be32(12, 640);
+    put_be32(24, 264);
+    put_be32(28, 48);
+    file[32] = 4;
+    file[33] = 2;
+    file[35] = has_tables;
+    for (int i = 0; i < 128; i++) {
+        file[128 + i] = 28 + i;
+    }
+}
+
+static void test_old_versions (void) {
+    uint8_t header[WAV64_NEW_HEADER_SIZE];
+    for (int version = 4; version <= 6; version++) {
+        for (int has_tables = 0; has_tables < 2; has_tables++) {
+            int start = put_old_song(version, has_tables);
+            CHECK(check(sizeof(file)) == MP3PLAYER_OK && !wav64_file_is_old("song.wav64"));
+            CHECK(wav64_file_convert_header(file, header) == start);
+            put_new_song(has_tables);
+            CHECK(memcmp(header, file, sizeof(header)) == 0);
+        }
+        int start = put_old_song(version, false);
+        CHECK(check(start + 360) == MP3PLAYER_OK);
+        CHECK(check(start + 359) == MP3PLAYER_ERR_INVALID_FILE);        // Cut in the sound
+        CHECK(check(start - 1) == MP3PLAYER_ERR_OLD_FILE);
+        CHECK(check(start - 20) != MP3PLAYER_OK && wav64_file_is_old("song.wav64"));    // In the header
+        CHECK(check(40) == MP3PLAYER_ERR_OLD_FILE && check(30) == MP3PLAYER_ERR_OLD_FILE && check(8) == MP3PLAYER_ERR_OLD_FILE);
+
+        // A loop is not used, the player repeats all of a song
+        put_be32(16, 0x7FFFFFFF);
+        CHECK(check(sizeof(file)) == MP3PLAYER_OK && wav64_file_convert_header(file, header) == start && header[16] == 0 && header[19] == 0);
+        // Longer than the file, and too long for the mixer
+        put_be32(12, 640000);
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+        put_be32(12, 0xFFFFFFFF);
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+        put_be32(12, 0);
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+
+        put_old_song(version, false);
+        file[6] = 2;                    // In stereo the sound is in another order
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_OLD_FILE && wav64_file_is_old("song.wav64"));
+        put_old_song(version, false);
+        put_be32(20, start + 40);       // One place to start from
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_OLD_FILE);
+        put_old_song(version, false);
+        file[5] = 3;                    // Opus
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_OLD_FILE);
+        put_old_song(version, false);
+        file[7] = 8;
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+        put_old_song(version, true);
+        file[28 + (version == 4 ? 88 : 96) - 76] = 0x9F;    // A table that is wrong
+        CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    }
+    for (int version = 0; version < 10; version++) {
+        put_old_song(version, false);
+        CHECK((check(sizeof(file)) == MP3PLAYER_OK) == (version >= 4 && version <= 6));
+    }
+}
+
+/** With any wrong bytes, an old song plays only if the same song as version 10 would. */
+static void test_broken_old_songs (void) {
+    uint8_t header[WAV64_NEW_HEADER_SIZE];
+    int played = 0;
+    srand(1);
+    for (int i = 0; i < 30000; i++) {
+        int start = put_old_song(4 + (i % 3), i & 1);
+        for (int j = rand() % 3; j >= 0; j--) {
+            file[5 + (rand() % (start - 128 - 5))] = rand();
+        }
+        bool plays = check(sizeof(file)) == MP3PLAYER_OK;
+        if (wav64_file_convert_header(file, header) != start) {
+            CHECK(!plays);
+            continue;
+        }
+        memmove(&file[sizeof(header)], &file[start], sizeof(file) - sizeof(header));
+        memcpy(file, header, sizeof(header));
+        CHECK((check(sizeof(file) - sizeof(header) + start) == MP3PLAYER_OK) == plays);
+        played += plays;
+    }
+    CHECK(played > 1000);
+}
+
 int main (void) {
+    test_old_versions();
+    test_broken_old_songs();
     reset();
     CHECK(check(sizeof(file)) == MP3PLAYER_OK);
 

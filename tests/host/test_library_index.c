@@ -13,11 +13,21 @@ static unsigned long long fake_time;
 
 #define get_ticks_us() (fake_time += 100)
 
+static bool has_expansion_pak = true;
+static size_t memory = 1 << 30;
+bool is_memory_expanded (void) { return has_expansion_pak; }
+bool memory_is_free (size_t bytes) { return true; }
+size_t memory_left (void) { return memory; }
+void sector_cache_leave_stream (bool leave) {}
+
 #include "menu/path.c"
 #include "game_name.c"
 #include "library_index.c"
 #include "library_check.c"
+#include "card_walk.c"
+#include "game_type.c"
 #include "utils/fs.c"
+#include "utils/safe_file.c"
 #include "discover_shelves.c"
 
 #define FILE_NAME   "menu/library.idx"
@@ -33,6 +43,16 @@ static const char *PATHS[COUNT] = {
     "Disk 2.ndd", "NUD-EFZE-USA.ndd",
 };
 
+// test_make_list.py tests how the list gets new games.
+void library_maker_start (const char *storage_prefix) {}
+void library_maker_found (const char *path, const directory_t *directory) {}
+library_maker_state_t library_maker_step (void) { return LIBRARY_MAKER_IDLE; }
+void library_maker_finish (void) {}
+void library_maker_leave_out_missing (void) {}
+void library_maker_stop (void) {}
+int library_maker_get_new_count (void) { return 0; }
+bool library_maker_has_left_out (void) { return false; }
+
 // The index is sorted by key, so tests translate between the names above and positions.
 static int position[COUNT];
 static struct {
@@ -42,7 +62,7 @@ static struct {
     char texts[512];
 } file;
 
-static int by_key (const void *a, const void *b) {
+static int compare_keys (const void *a, const void *b) {
     uint64_t x = path_make_key(PATHS[*(const int *)a]), y = path_make_key(PATHS[*(const int *)b]);
     return (x > y) - (x < y);
 }
@@ -70,11 +90,11 @@ static void make_index (void) {
     for (int i = 0; i < COUNT; i++) {
         order[i] = i;
     }
-    qsort(order, COUNT, sizeof(*order), by_key);
+    qsort(order, COUNT, sizeof(*order), compare_keys);
     for (int i = 0; i < COUNT; i++) {
         position[order[i]] = i;
     }
-    file.header = (header_t) { .magic = INDEX_MAGIC, .facts_size = sizeof(library_facts_t), .count = COUNT, .text_size = 1 };
+    file.header = (header_t) { .magic = LIBRARY_MAGIC, .facts_size = sizeof(library_facts_t), .count = COUNT, .text_size = 1 };
     uint32_t nintendo = add_text("Nintendo"), rare = add_text("Rare");
     uint32_t racing = add_text("Racing"), action = add_text("Action");
     set_game(KART_USA, nintendo, racing, 4, 100);
@@ -101,7 +121,7 @@ static void make_index (void) {
 
 static void write_index (size_t size) {
     size_t words = (sizeof(file.games) + sizeof(file.facts) + file.header.text_size) / 4;
-    file.header.checksum = get_checksum((const uint32_t *)file.games, words);
+    file.header.checksum = library_index_add_checksum(FNV1A_32_OFFSET_BASIS, (const uint32_t *)file.games, words);
     FILE *f = fopen(FILE_NAME, "wb");
     size_t full = sizeof(header_t) + words * 4;
     assert(f && fwrite(&file, 1, size && size < full ? size : full, f) > 0 && fclose(f) == 0);
@@ -131,9 +151,9 @@ static void test_folder (void) {
     write_index(0);
     assert(loads());
     for (int i = KART_USA; i <= ZELDA; i++) {
-        games[position[i]].title = games[position[i]].path;
+        library_index_change(position[i])->title = library_index_get(position[i])->path;
     }
-    games[position[SHOOTER]].title = games[position[SHOOTER_2]].title;
+    library_index_change(position[SHOOTER])->title = library_index_change(position[SHOOTER_2])->title;
     uint16_t found[8];
     assert(library_index_find_in_folder("sd:/usa", found, 8) == 5);
     assert(found[4] == position[ZELDA] && found[3] == position[KART_USA] && found[2] == position[SHOOTER_2]
@@ -258,13 +278,13 @@ static void test_read_errors (void) {
     fail_every = 1;
     assert(!loads() && library_index_is_loading());
     for (int i = 0; i < 100; i++) {
-        assert(library_check_poll() && library_index_is_loading());
+        assert(library_check_poll(false) && library_index_is_loading());
     }
     fail_every = 2;
     for (int i = 0; library_index_is_loading(); i++) {
         assert(i < 10);
         fake_time += RETRY_MAX_US;
-        library_check_poll();
+        library_check_poll(false);
     }
     assert(library_index_count() == COUNT);
 
@@ -293,7 +313,7 @@ static void test_check (void) {
     add_file("NUD-EFZE-USA.ndd");
     assert(!library_check_is_missing(position[KART_USA]));
     int calls = 0;
-    while (!library_check_poll()) {
+    while (!library_check_poll(false)) {
         assert(++calls < 100);
     }
     for (int i = 0; i < COUNT; i++) {
@@ -308,15 +328,21 @@ static void test_check (void) {
     library_check_set_missing("sd:/USA/Zelda.z64");
     assert(library_check_is_missing(position[ZELDA]) && library_check_missing_count() == 4);
 
-    played_t played[COUNT] = {0};
-    played[position[KART_USA]] = (played_t) { .last_played = 5, .seconds = 9999, .last_version = position[KART_EU] };
-    played[position[RACER]] = (played_t) { .last_played = 3, .seconds = 9999, .last_version = position[RACER] };
+    played_list_t *played = calloc(1, sizeof(*played) + COUNT * sizeof(played->games[0]));
+    played->count = COUNT;
+    played->games[position[KART_USA]] = (played_t) { .last_played = 5, .seconds = 9999, .last_version = position[KART_EU] };
+    played->games[position[RACER]] = (played_t) { .last_played = 3, .seconds = 9999, .last_version = position[RACER] };
+    for (int players = 1; players <= 5; players++) {
+        assert(discover_has_suggestion(players) == (discover_tonight(players, 1, NULL, 0).count > 0));
+    }
+    assert(discover_has_suggestion(0));
     assert(SHELF_IS(discover_continue(played), RACER));
     assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
     for (uint32_t seed = 0; seed < 200; seed++) {
         assert(!contains(discover_tonight(1, seed, NULL, 0), ZELDA));
         assert(!contains(discover_not_played(played, seed, NULL, 0), ZELDA));
     }
+    free(played);
 
     shelf_t shelf = { .count = 3, .games = { position[ZELDA], position[RACER], position[KART_USA] } };
     shelf_t others = { .count = 2, .games = { position[RACER], position[PUZZLE] } };
@@ -340,11 +366,11 @@ static void test_shelves (void) {
     playtime_db_t playtime = { .entries = entries, .count = sizeof(entries) / sizeof(*entries) };
     bookkeeping_t bookkeeping = {0};
     bookkeeping.favorite_items[5] = (bookkeeping_item_t) { .bookkeeping_type = BOOKKEEPING_TYPE_ROM, .primary_path = path_create("sd:/USA/Puzzle.z64") };
-    played_t *played = discover_get_played(&playtime, &bookkeeping);
+    played_list_t *played = discover_get_played(&playtime, &bookkeeping);
     assert(played);
 
     // The versions of a game count together, and the one played last is shown.
-    assert(played[position[KART_USA]].seconds == 800 && played[position[KART_EU]].seconds == 0);
+    assert(played->games[position[KART_USA]].seconds == 800 && played->games[position[KART_EU]].seconds == 0);
     // Shooter was only tried. So was Racer, but it was the last one.
     shelf_t recent = discover_continue(played);
     assert(SHELF_IS(recent, RACER, ZELDA, KART_EU));
@@ -397,7 +423,7 @@ static void test_shelves (void) {
 static void write_index_with_facts (size_t facts_size) {
     header_t header = file.header;
     header.facts_size = facts_size;
-    size_t size = texts_offset(&header) + header.text_size;
+    size_t size = (sizeof(file.games) + COUNT * facts_size) + header.text_size;
     uint8_t *body = malloc(size);
     memset(body, 0xAB, size);
     memcpy(body, file.games, sizeof(file.games));
@@ -405,8 +431,8 @@ static void write_index_with_facts (size_t facts_size) {
         size_t known = facts_size < sizeof(library_facts_t) ? facts_size : sizeof(library_facts_t);
         memcpy(&body[sizeof(file.games) + i * facts_size], &file.facts[i], known);
     }
-    memcpy(&body[texts_offset(&header)], file.texts, header.text_size);
-    header.checksum = get_checksum((const uint32_t *)body, size / 4);
+    memcpy(&body[(sizeof(file.games) + COUNT * facts_size)], file.texts, header.text_size);
+    header.checksum = library_index_add_checksum(FNV1A_32_OFFSET_BASIS, (const uint32_t *)body, size / 4);
     FILE *f = fopen(FILE_NAME, "wb");
     assert(f && fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(body, size, 1, f) == 1 && fclose(f) == 0);
     free(body);
@@ -492,6 +518,49 @@ static void test_month (void) {
 void sound_poll_if_low (void) {}
 bool sector_cache_make_directory (const char *path) { return false; }
 
+/** With 4 MB, a list from a console with an Expansion Pak can be too large. It stays on the card. */
+static void test_too_large (void) {
+    struct stat before, after;
+    write_index(0);
+    assert(stat(FILE_NAME, &before) == 0);
+    has_expansion_pak = false;
+    memory = TAKEN_LATER + LOADED_FREE_4MB;
+    assert(loads() && !library_index_does_not_fit());
+    memory--;
+    assert(!loads() && library_index_does_not_fit() && !loading.parts[0] && !loading.file);
+    while (!library_check_poll(false));
+    assert(library_check_has_left_out() && library_index_count() == 0);
+    // Only the memory is short. A shorter list would not help.
+    assert(!library_index_is_too_large() && strstr(library_check_why_empty(), "Turn off the music"));
+    loading.header.text_size += LIST_MAX_4MB;
+    assert(library_index_is_too_large() && strstr(library_check_why_empty(), "Delete library.idx"));
+    loading.header.text_size -= LIST_MAX_4MB;
+    assert(stat(FILE_NAME, &after) == 0 && after.st_size == before.st_size && after.st_ino == before.st_ino);
+    // New games stop before a list gets too long to load, and a longer one from the card stays there
+    memory = 1 << 30;
+    assert(loads() && !library_index_is_full());
+    file_text_size += LIST_MAX_4MB;
+    assert(library_index_is_full());
+    file_text_size -= LIST_MAX_4MB;
+    loading.header.text_size = LIST_MAX_4MB - loading.header.count * (sizeof(library_game_t) + sizeof(library_facts_t));
+    assert(has_room_for_file());
+    loading.header.text_size++;
+    assert(!has_room_for_file());
+    // After read errors the header comes when the screen is there
+    fail_every = 1;
+    memory = LOADED_FREE_4MB;
+    assert(!loads() && library_index_is_loading());
+    fail_every = 0;
+    while (library_index_is_loading()) library_index_continue();
+    assert(library_index_count() == COUNT);
+    has_expansion_pak = true;
+    memory = 0;
+    assert(loads());
+    memory = 1 << 30;
+    check = CHECK_WAITING;
+    leaves_out = false;
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -504,6 +573,7 @@ int main (void) {
     test_month();
     test_tell_apart();
     test_read_errors();
+    test_too_large();
     test_check();
     test_facts();
     test_find_code();

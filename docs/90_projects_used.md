@@ -11,7 +11,7 @@ Every project, file and data set from somebody else, with its version, its licen
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |
-| [libdragon](https://github.com/DragonMinded/libdragon) by Shaun Taylor, Giovanni Bajo and others | `39d0d6096130836a65710da6730290701d060272` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
+| [libdragon](https://github.com/DragonMinded/libdragon) by Jennifer Taylor, Giovanni Bajo and others | `39d0d6096130836a65710da6730290701d060272` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
 | [FatFs](https://elm-chan.org/fsw/ff/) by ChaN | R0.16 patch 2, in libdragon | FatFs license, one condition | FAT32 and exFAT |
 | [libcart](https://github.com/devwizard64/libcart) by devwizard | in libdragon | MIT-0 | The SD card slot of the flashcart |
 | [newlib](https://sourceware.org/newlib/) and [GCC](https://gcc.gnu.org) | 4.4.0 of newlib, from the toolchain of libdragon | BSD and similar, GPL-3.0 with the exception for programs built with it | C library and compiler |
@@ -59,7 +59,7 @@ None of this is in the menu.
 | Project | Version | License | For |
 | --- | --- | --- | --- |
 | [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) by Mateusz Faderewski | 2.20.2 | GPL-3.0 | The flashcart itself, and `sc64deployer` to try a build |
-| [Firmware that counts playtime](https://github.com/kenbam/SummerCart64), from this project | `v2.20.3-playtime-timer.1`, commit `8566a2b` | GPL-3.0 | Optional, for exact playtime |
+| [Firmware that counts playtime](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer), from this project | `v2.20.3-playtime-timer.1`, commit `8566a2b` | GPL-3.0 | Optional, for exact playtime |
 | [gopher64](https://github.com/gopher64/gopher64) by loganmc10, with [parallel-rdp](https://github.com/Themaister/parallel-rdp) (MIT) | v1.2.4, `d6c41d5bef0940e305eab866632537957a4ecdec` | GPL-3.0 | Tests in the emulator. `tools/emulator/gopher64.patch` and `testrig.rs` add what the tests need. |
 | [Python](https://www.python.org) | 3.8 or newer | PSF | All tools |
 | [NumPy](https://numpy.org) | any | BSD 3-Clause | Drawing the looks and their sounds |
@@ -74,10 +74,10 @@ The descriptions and trivia were written for this menu with the help of AI. Fact
 
 - [libretro-database](https://github.com/libretro/libretro-database), CC BY-SA 4.0: release dates.
 - [libretro-dats](https://github.com/robloach/libretro-dats) 2026.11.14, no license: names and codes of the releases, as [No-Intro](https://no-intro.org) lists them. They are in `tools/setup/releases.json` and `tests/host/official_releases.txt`.
-- [Internet Archive](https://archive.org/details/Nintendo64Manuals_201812): names, sizes and checksums of 205 scanned manuals in `tools/setup/manuals.json`. The scans are not in any download of this project.
+- [Internet Archive](https://archive.org/details/Nintendo64Manuals_201812): names, sizes and checksums of 205 scanned manuals in `tools/setup/manuals.json`. The manuals made from them are in [n64-menu-extras](https://github.com/kenbam/n64-menu-extras).
 
 ### Box art
-The boxes belong to the publishers of the games. The pictures are in a download of their own, and `SOURCES.csv` in it says for each one where it is from.
+The boxes belong to the publishers of the games. The pictures are in a project of their own, [n64-menu-extras](https://github.com/kenbam/n64-menu-extras), and `picture sources.csv` there says for each one where it is from.
 
 - [n64-flashcart-menu-metadata](https://github.com/n64-tools/n64-flashcart-menu-metadata) v0.1.0, Unlicense.
 - [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64) for the Nintendo 64 and the 64DD, no license.
@@ -85,12 +85,16 @@ The boxes belong to the publishers of the games. The pictures are in a download 
 
 ## In the download with emulators
 
-They are in a download of their own, `emulators.zip`, that the setup tool offers. The menu starts them and has no code of them. `tools/emulators` gets the source at these commits and builds it, and `emulators-source.zip` next to the download has all of it. `credits.txt` in the download has the licenses.
+They are in `menu/emulators` of the download. The menu starts them and has no code of them. `tools/emulators` gets the source at these commits and builds it, and `emulators-source.zip` next to the download has all of it. `credits.txt` in the same folder has the licenses.
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |
-| [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
-| [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | `ed21d60a80291a3e1da4269152fcf931d2f442a9` | GPL-3.0-or-later | SNES |
+| [neon64v2](https://github.com/kenbam/neon64v2), this project's fork of [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `7baaf8f0f90f4d60b5265e06a155f1eef27d23ba`, from `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
+| [emu2413](https://github.com/digital-sound-antiques/emu2413) by Mitsutaka Okazaki | 1.7.1, `cfcf0386c8bc1eba283cd032c5e27e75ee10d94d` | MIT | In neon64v2: its table of instruments for the FM sound of the VRC7 chip, which Nuke.YKT read out of a chip. The sound code itself is new, and follows what emu2413 shows about the chip. The license is in `credits.txt` and with the sources |
+| [sodium64](https://github.com/kenbam/n64-snes), this project's fork of [sodium64](https://github.com/ironangelo/sodium64) by ironangelo, which continues [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon | `4b07ce6e5e6c03b18d6365b6915b68dac631a4fe`, from `89ecbde625223c7d8d1467764fc9f6c3078c1f8e` | GPL-3.0-or-later | SNES |
+| [smsPlus64](https://github.com/kenbam/smsPlus64), this project's fork of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers, which is based on SMS Plus by Charles MacDonald | `20e9096712611fe6ffda405068b3d75ffcecdf20`, from `80d9502bbb595072425d2b0acb4978ddd47ef9d2` | GPL-3.0 | Master System, Game Gear and SG-1000. The parts with a non-commercial license are replaced. Its `ORIGIN.md` lists where every file is from |
+| [N64-Z80](https://github.com/mike-r129/N64-Z80) by mike-r129, made from [z80](https://github.com/superzazu/z80) by Nicolas Allemand | `db55991622bfba22ae04d7fa5e53fe006137f842` | MIT | The processor in smsPlus64 |
+| [ed64-pro-pub](https://github.com/krikzz/ed64-pro-pub) by krikzz | as in smsPlus64 by Frank Hoedemakers | MIT | In smsPlus64, for the EverDrive-64 PRO |
 | [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | `3b9929445be3ac42cafafd81ff60532dee09b559` | MIT | Channel F |
 | [libpressf](https://github.com/celerizer/libpressf) by Keith Bourdon | `bb7b54c0c93931057e315455f08cd077fea3a60d` | MIT | In Press-F-Ultra |
 | [FastLZ](https://github.com/ariya/FastLZ) by Ariya Hidayat | `b1342dabcf5257ab303743c9332fe75e9147a011` | MIT | In Press-F-Ultra |
@@ -98,13 +102,11 @@ They are in a download of their own, `emulators.zip`, that the setup tool offers
 | [libdragon](https://github.com/DragonMinded/libdragon) | the same as for the menu | Unlicense | In all of them |
 | [bass](https://github.com/ARM9/bass) by byuu (Near), with changes by ARM9 | `1d8cb37f40e6c9ffad4a11b2eab68852092226ae` | GPL-3.0 | Only to build neon64v2 |
 
-`tools/emulators` also builds [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers at `80d9502bbb595072425d2b0acb4978ddd47ef9d2`, but it is not in the download. The program is GPL-3.0, and its Z80 by Juergen Buchmueller is only for non-commercial purposes. These two do not go together.
-
 ## What you add yourself
 
 The package has none of these.
 
-- **Emulators for the Game Boy and Sega consoles:** [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT, with parts of Nintendo's development kit in its builds) and [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers. See [where to get them](./18_emulators.md).
+- **An emulator for the Game Boy:** [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT, with parts of Nintendo's development kit in its builds). See [where to get it](./18_emulators.md).
 - **Cheats:** the files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats), GPL-2.0.
 - **The IPL of the 64DD**, which belongs to Nintendo.
 
@@ -112,5 +114,5 @@ The package has none of these.
 
 No code was taken from these.
 
-- [N64brew Wiki](https://n64brew.dev), [micro-64.com](https://micro-64.com) and the N64 developer documents: how the console, the paks and the disks work.
+- [N64brew Wiki](https://n64brew.dev), [micro-64.com](http://micro-64.com) and the N64 developer documents: how the console, the paks and the disks work.
 - The screensavers 3D Pipes and Mystify are after the ones of Windows, and DVD Logo after the ones of DVD players.

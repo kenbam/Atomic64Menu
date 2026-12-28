@@ -4,6 +4,7 @@
 #include <sys/time.h>
 #include "../sound.h"
 #include "views.h"
+#include "utils/date_text.h"
 
 #define YEAR_MIN 1996
 #define YEAR_MAX 2095
@@ -82,7 +83,7 @@ static void process (menu_t *menu) {
 
 static void draw_editor (void) {
     char month[8], day[4], year[8], hour[8], minute[4];
-    strftime(month, sizeof(month), "%b", &rtc_tm);
+    date_text(month, sizeof(month), "%b", &rtc_tm);
     snprintf(day, sizeof(day), "%d", rtc_tm.tm_mday % 100);
     snprintf(year, sizeof(year), "%d", (rtc_tm.tm_year + 1900) % 10000);
     snprintf(hour, sizeof(hour), "%d %s", ((rtc_tm.tm_hour + 11) % 12) + 1, rtc_tm.tm_hour < 12 ? "AM" : "PM");

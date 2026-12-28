@@ -13,7 +13,6 @@
 #include "wav64_file.h"
 
 // These must match wav64_open() and the compression levels enabled in sound.c.
-#define VERSION             (10)
 #define FORMAT_RAW          (0)
 #define FORMAT_VADPCM       (1)
 #define HEADER_SIZE         (32)
@@ -26,6 +25,8 @@
 #define VADPCM_ZERO_BITS    (139)       // libdragon reads twice the unpacked size, and stops the console if this is not enough
 #define VADPCM_POINT_SIZE   (8)         // Places where the sound can start
 #define VADPCM_VECTOR_SIZE  (16)
+#define OLD_HEADER_SIZE     (28)        // Without the end of the loop
+#define CODEBOOK_SIZE       (128)
 #define VADPCM_STATE_SIZE   (48)
 #define VADPCM_HUFFMAN      (1 << 0)
 #define VADPCM_RESIDENT     (1 << 1)    // The whole song goes into memory
@@ -91,7 +92,7 @@ static uint64_t get_sound_size (const uint8_t *header) {
     uint32_t loop_samples = read_be32(&header[16]);
     uint32_t loop_end = read_be32(&header[20]);
 
-    if (memcmp(header, "WV64", 4) != 0 || header[4] != VERSION || channels < 1 || channels > 2 ||
+    if (memcmp(header, "WV64", 4) != 0 || header[4] != WAV64_VERSION || channels < 1 || channels > 2 ||
         frequency == 0 || frequency > MUSIC_FREQUENCY_MAX || samples == 0 || samples > SAMPLES_MAX ||
         loop_end > samples || loop_samples > (loop_end ? loop_end : samples)) {
         return 0;
@@ -114,19 +115,65 @@ static uint64_t get_sound_size (const uint8_t *header) {
 }
 
 static bool is_old (const uint8_t *header) {
-    return memcmp(header, "WV64", 4) == 0 && header[4] < VERSION;
+    return memcmp(header, "WV64", 4) == 0 && header[4] < WAV64_VERSION;
+}
+
+int wav64_file_convert_header (const uint8_t *old, uint8_t *header) {
+    const uint8_t *vadpcm = &old[OLD_HEADER_SIZE];
+    int version = old[4];
+    int size = version == 4 ? VADPCM_HEADER_SIZE - 8 : VADPCM_HEADER_SIZE;
+    int start = OLD_HEADER_SIZE + size + CODEBOOK_SIZE;     // Later if it has places to start at
+    if (!is_old(old) || version < 4 || version > 6 || old[5] != FORMAT_VADPCM || old[6] != 1 ||
+        vadpcm[0] != 4 || vadpcm[1] != 2 || read_be32(&old[20]) != (uint32_t)start) {
+        return 0;
+    }
+    memset(header, 0, WAV64_NEW_HEADER_SIZE);
+    memcpy(header, old, 16);        // Without its loop, the player repeats all of a song
+    header[4] = WAV64_VERSION;
+    header[26] = WAV64_NEW_HEADER_SIZE >> 8;
+    header[27] = WAV64_NEW_HEADER_SIZE & 0xFF;
+    header[31] = VADPCM_STATE_SIZE;
+
+    uint8_t *new_vadpcm = &header[HEADER_SIZE];
+    new_vadpcm[0] = vadpcm[0];
+    new_vadpcm[1] = vadpcm[1];
+    new_vadpcm[3] = vadpcm[version == 4 ? 2 : 3];           // The flags
+    // The tables are always 4 bytes before the end
+    int tables = VADPCM_TABLES * VADPCM_TABLE_SIZE;
+    memcpy(&new_vadpcm[VADPCM_TABLES_START], &vadpcm[size - 4 - tables], tables);
+    memcpy(&new_vadpcm[VADPCM_HEADER_SIZE], &vadpcm[size], CODEBOOK_SIZE);
+    return start;
 }
 
 bool wav64_file_is_old (const char *path) {
-    uint8_t start[8];
+    uint8_t start[WAV64_OLD_HEADER_MAX], header[WAV64_NEW_HEADER_SIZE];
     FILE *f = fopen(path, "rb");
     if (!f) {
         return false;
     }
     setbuf(f, NULL);
-    bool result = fread(start, sizeof(start), 1, f) == 1 && is_old(start);
+    size_t size = fread(start, 1, sizeof(start), f);
+    bool result = size >= 8 && is_old(start) && (size < sizeof(start) || wav64_file_convert_header(start, header) == 0);
     fclose(f);
     return result;
+}
+
+/** Checks the header that libdragon gets to see. */
+static mp3player_err_t check_old (FILE *f, uint64_t file_size) {
+    uint8_t old[WAV64_OLD_HEADER_MAX], header[WAV64_NEW_HEADER_SIZE];
+    if (file_size < sizeof(old)) {
+        return MP3PLAYER_ERR_OLD_FILE;
+    }
+    if (fseek(f, 0, SEEK_SET) != 0 || fread(old, sizeof(old), 1, f) != 1) {
+        return MP3PLAYER_ERR_IO;
+    }
+    int start = wav64_file_convert_header(old, header);
+    if (start == 0) {
+        return MP3PLAYER_ERR_OLD_FILE;
+    }
+    uint64_t size = get_sound_size(header);
+    bool is_valid = size > 0 && start + size <= file_size && vadpcm_is_valid(&header[HEADER_SIZE], sizeof(header) - HEADER_SIZE, 1);
+    return is_valid ? MP3PLAYER_OK : MP3PLAYER_ERR_INVALID_FILE;
 }
 
 mp3player_err_t wav64_file_check (const char *path) {
@@ -140,6 +187,12 @@ mp3player_err_t wav64_file_check (const char *path) {
     if (ferror(f) || fstat(fileno(f), &st) != 0) {
         fclose(f);
         return MP3PLAYER_ERR_IO;
+    }
+
+    if (header_size == sizeof(header) && is_old(header)) {
+        mp3player_err_t err = check_old(f, st.st_size);
+        fclose(f);
+        return err;
     }
 
     uint32_t start = read_be32(&header[24]);

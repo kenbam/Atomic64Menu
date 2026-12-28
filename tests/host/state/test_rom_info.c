@@ -12,6 +12,9 @@
 #include "utils/fs.h"
 
 bool library_check_is_missing (int game) { return false; }
+bool is_memory_expanded (void) { return true; }
+bool memory_is_free (size_t bytes) { return true; }
+size_t memory_left (void) { return 1 << 30; }
 
 bool directory_exists (char *path) {
     struct stat st;
@@ -19,7 +22,7 @@ bool directory_exists (char *path) {
 }
 
 static void write_rom (const char *path, const char *game_code, uint8_t version) {
-    uint8_t header[4096] = { 0x40, 0x12, 0x37, 0x80 };
+    uint8_t header[4096] = { 0x80, 0x37, 0x12, 0x40 };
     memcpy(&header[0x20], "A TITLE FULL OF TEXT", 20);
     memcpy(&header[0x3B], game_code, 4);
     header[0x3F] = version;

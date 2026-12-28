@@ -50,7 +50,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "Menu in the game: after the save states by John\n"
         "Steinmeyer and drumstix576, and work by Jay Oster.\n"
         "\n"
-        "A separate project with its own direction. License: AGPL-3.0",
+        "github.com/kenbam/Atomic64Menu, license: AGPL-3.0",
         MENU_VERSION,
         BUILD_TIMESTAMP
     );

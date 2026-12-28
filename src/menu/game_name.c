@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,6 +16,21 @@
 static size_t stem_length (const char *file_name) {
     const char *dot = strrchr(file_name, '.');
     return dot && dot != file_name ? (size_t)(dot - file_name) : strlen(file_name);
+}
+
+/** UTF-8 that was cut somewhere */
+static void drop_half_character (char *text) {
+    size_t length = strlen(text), start = length;
+    while (start > 0 && ((uint8_t)text[start - 1] & 0xC0) == 0x80) {
+        start--;
+    }
+    if (start > 0 && (uint8_t)text[start - 1] >= 0xC0) {
+        uint8_t first = text[start - 1];
+        size_t needed = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : 2;
+        if (length - (start - 1) < needed) {
+            text[start - 1] = '\0';
+        }
+    }
 }
 
 /** "Name, The - More" to "The Name - More". */
@@ -30,6 +46,7 @@ static void move_article (char *name, size_t size) {
         char moved[GAME_NAME_LENGTH];
         snprintf(moved, sizeof(moved), "%s %.*s%s", articles[i], (int)(comma - name), name, after);
         snprintf(name, size, "%s", moved);
+        drop_half_character(name);
         return;
     }
 }
@@ -48,12 +65,16 @@ void game_name_from_file (const char *file_name, char *out, size_t size) {
             out[used++] = c;
         }
     }
+    out[used] = '\0';
+    drop_half_character(out);
+    used = strlen(out);
     while (used > 0 && out[used - 1] == ' ') {
         used--;
     }
     out[used] = '\0';
     if (used == 0) {
         snprintf(out, size, "%.*s", (int)length, file_name);
+        drop_half_character(out);
         return;
     }
     move_article(out, size);

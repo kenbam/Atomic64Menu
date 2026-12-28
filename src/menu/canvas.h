@@ -19,6 +19,9 @@
 #include "damage.h"
 #include "fonts.h"
 
+/** @brief Call it once, before the first frame. With an Expansion Pak it takes the memory for a third framebuffer and the background. */
+void canvas_init (void);
+
 /** @brief Use instead of rdpq_attach. */
 void canvas_begin (surface_t *display);
 
@@ -42,6 +45,11 @@ void canvas_forget (void);
 void canvas_keep_background (bool keep);
 
 bool canvas_has_background (void);
+
+#ifdef FEATURE_PERF_TRACE
+/** @brief Log how many frames were drawn, and how many of them directly, without blocks. */
+void canvas_log_frames (void);
+#endif
 
 /**
  * @brief Between two frames: take the buffer of the background, which is as large as the screen, for something that covers the screen.

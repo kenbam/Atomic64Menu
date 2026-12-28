@@ -12,7 +12,8 @@ import json
 import os
 
 import project64
-from cheat_codes import Cheat, problem, read_list, write_list
+from cheat_codes import Cheat, problem, read_list, read_note, write_list
+from cheat_names import correct_name
 from old_lists import new_ones, same_version
 
 ROMS = ('.z64', '.n64', '.v64')
@@ -61,19 +62,34 @@ def clean(cheats, game_code, why):
     return out
 
 
+def check_correction(wrong, right, left_out, cheats):
+    """What corrections.txt says about a game and does nothing, or nothing new. LEFT_OUT and CHEATS: what it took out, what stayed."""
+    taken, kept = {cheat.key() for cheat in left_out}, {cheat.key() for cheat in cheats}
+    for address in sorted(wrong - {project64.ANY} - {cheat.codes[0][0] for cheat in left_out}):
+        yield f'no cheat starts with {address:08X}'
+    for entry in right:
+        for cheat in entry.cheats():
+            if cheat.key() not in kept:
+                yield f'can\'t use the correction "{entry.path}"'
+            elif (cheat.key() in taken) != entry.again:
+                yield f'"{entry.path}" ' + ('is new, take away "again"' if entry.again else 'is the same as a cheat left out above. If it has to stay, write "again" before it')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('card')
     parser.add_argument('database')
     parser.add_argument('out')
     parser.add_argument('--checked')
+    parser.add_argument('--corrections', default=project64.CORRECTIONS)
     parser.add_argument('--report')
     options = parser.parse_args()
 
     if os.path.realpath(options.out) == os.path.realpath(options.card):
         parser.error('OUT must be another folder than CARD, the old cheat files are still needed')
-    known = project64.read(options.database)
-    corrections = project64.read_corrections()
+    left_out = {}
+    known = project64.read(options.database, left_out, options.corrections)
+    corrections, notes = project64.read_corrections(options.corrections), project64.read_notes(options.corrections)
     checked = {}
     if options.checked:
         with open(options.checked, encoding='utf-8') as f:
@@ -81,10 +97,11 @@ def main():
     report, why, kinds = [], collections.Counter(), collections.Counter()
     for rom, check_code, game_code in roms(options.card):
         name = os.path.splitext(rom)[0] + '.datel.txt'
-        old = []
+        old, note = [], ''
         if os.path.exists(os.path.join(options.card, name)):
             with open(os.path.join(options.card, name), encoding='utf-8', errors='replace') as f:
-                old = read_list(f.read())
+                text = f.read()
+            old, note = read_list(text), read_note(text)
         found = checked.get(check_code, {})
         source, cheats = '', []
         if check_code in known:
@@ -94,8 +111,15 @@ def main():
         cheats += new_ones(cheats, [Cheat(c['name'], [tuple(code) for code in c['codes']]) for c in found.get('add', [])])
         bad = {tuple(map(tuple, codes)) for codes in found.get('leave_out', [])}
         why['does not run in the game'] += sum(c.key() in bad for c in cheats)
-        wrong = corrections.get(check_code, ((), ()))[0]
-        cheats = clean([c for c in cheats if c.key() not in bad and c.codes and c.codes[0][0] not in wrong], game_code, why)
+        wrong, right = corrections.get(check_code, (set(), []))
+        stays = {c.key() for entry in right for c in entry.cheats()}
+        out = [c for c in cheats if c.codes and (c.codes[0][0] in wrong or project64.ANY in wrong) and c.key() not in stays]
+        for cheat in cheats:
+            cheat.name = correct_name(cheat.name, os.path.basename(rom))
+        cheats = clean([c for c in cheats if c.key() not in bad and c not in out], game_code, why)
+        out += [c for entry in left_out.get(check_code, []) for c in entry.cheats() or []]
+        for message in check_correction(wrong, right, out, cheats):
+            print(f'corrections.txt, {rom}: {message}')
         report.append((os.path.splitext(rom)[0].replace(os.sep, '/'), check_code, len(old), len(cheats), source or ('tested in the emulator' if cheats else '')))
         if not cheats:
             continue
@@ -104,7 +128,7 @@ def main():
         path = os.path.join(options.out, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(write_list(cheats))
+            f.write(write_list(cheats, notes.get(check_code, note)))
 
     if options.report:
         with open(options.report, 'w', encoding='utf-8', newline='\n') as f:

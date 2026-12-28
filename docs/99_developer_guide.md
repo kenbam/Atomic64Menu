@@ -6,7 +6,7 @@ The menu is written in C with [libdragon](https://github.com/DragonMinded/libdra
 
 The dev container in `.devcontainer` has everything, for Docker or Podman and an editor that supports it. Without it, use Linux or WSL:
 
-1. Get the source with `git clone https://github.com/kenbam/N64FlashcartMenu`, and stay in that folder. You need `git`, `make`, a C compiler and Python.
+1. Get the source with `git clone https://github.com/kenbam/Atomic64Menu`, and stay in that folder. You need `git`, `make`, a C compiler and Python.
 2. Install the [toolchain of libdragon](https://github.com/DragonMinded/libdragon/wiki/Installing-libdragon) and set `N64_INST` to its folder.
 3. Get the submodules and build the SDK from them:
 
@@ -28,7 +28,7 @@ set `LIBDRAGON_DIR`. Without git, set `LIBDRAGON_COMMIT` too.
 | Flag | What it does |
 | --- | --- |
 | `-DFEATURE_PERF_TRACE` | Logs memory and timing, and lets a script press the buttons over USB. The tests need it. |
-| `-DFEATURE_AUTOLOAD_ROM_ENABLED` | Adds an option to a game that starts it with the console, in place of the menu. Holding `Start` while turning the console on brings the menu. |
+| `-DFEATURE_AUTOLOAD_ROM_ENABLED` | Adds an option to a game that starts it with the console, in place of the menu. Holding `Start` on the first controller while turning the console on brings the menu. |
 | `-DBETA_SETTINGS` | Shows settings that are not finished. |
 
 ## Try it over USB
@@ -47,7 +47,8 @@ A frame has 16.7 ms for the CPU and as much for the RDP. Everything on the scree
 
 | Work | Cost |
 | --- | --- |
-| Decoding MP3 | about 40% of the CPU |
+| Decoding and mixing an MP3 | 1.5 to 5 ms per frame, more in stereo |
+| Decoding and mixing a WAV64 | 0.5 to 2 ms per frame |
 | One command to the card, however small | 0.7 ms, and now and then 20 to 30 ms |
 | Filling the screen | 1.1 ms of the RDP |
 | Copying a picture over the whole screen | 8 ms of the RDP |
@@ -63,7 +64,7 @@ music. The emulator does not know what drawing costs, so numbers about speed onl
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` draws every frame a second time in full and reports each difference. `tests/host/fat` cuts the power, or fails, at each write of the older saves. `tests/host/state` cuts it between deleting the old file and renaming the new one, for settings, playtime and the saves of emulators.
 
 ## The pictures in the README
-They are made in the emulator. `tools/pictures/make_card.py` makes a card image from a folder with games and box art, with a made-up history. Then
+They are made in the emulator. `tools/pictures/make_card.py` makes a card image from a folder with games and box art, with a made-up history. For `label.webp` the folder also needs `menu/labels-large.pack`. Then
 
     make -j sc64 FLAGS=-DFEATURE_PERF_TRACE
     tools/pictures/make_pictures.py output/sc64menu.n64 card.img
@@ -75,14 +76,18 @@ makes everything in `docs/images` again, or only the scripts you name.
 
 `tools/setup/project.py` has the name and the address of the project. The Makefile, the menu and the tools take them from there.
 
-The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip` and `boxes.pack` have a release of their own, with a tag such as `box-art-1`. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get a new release with the next tag, so that an older setup tool still finds the files it knows. Create it with `gh release create --latest=false`, because the guide links to the latest release for the menu.
-
-The emulators are a release of their own too, with a tag such as `emulators-1`:
+## A release
+The menu has its release here. Everything with scans is in [n64-menu-extras](https://github.com/kenbam/n64-menu-extras), so neither Git nor the build nor the tests need it. First the emulators, then all downloads:
 
     python tools/emulators/get.py SOURCES
     N64_INST=TOOLCHAIN tools/emulator/jail.sh bash tools/emulators/build.sh SOURCES BUILT
-    python tools/emulators/make_zip.py SOURCES BUILT OUT
+    python tools/emulators/make_zip.py SOURCES BUILT ZIPS
+    python tools/setup/make_zip.py OUT --menu output/sc64menu.n64 --emulators ZIPS --art ART --manuals MANUALS
 
-`tools/emulators/sources.json` has the commits. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of our older versions there, so that the setup tool replaces those and never one from the user. Put both zips in the release, because the GPL wants the source next to the program.
+- `OUT/menu` goes into the release here, with the tag that is `RELEASE` in `tools/emulators/make_zip.py`. `OUT/extras` goes into the release in the other project.
+- `OUT/box-art` is for the setup tool, a second release in the other project with a tag such as `box-art-1`. Create it with `gh release create --latest=false`, because the links go to the latest release. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get the next tag, so that an older setup tool still finds the files it knows.
+- Commit `box-art.json` and `emulators.json` before you set the tag.
+
+`tools/emulators/sources.json` has the commits. Those of the project's own forks have to be on GitHub, and `python tools/emulators/check_forks.py` says if a fork has something newer. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The second step writes down in `built-from.txt` what it built from, and the last one refuses an emulator that does not fit the commits or the sources. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of their older versions there, so that the setup tool replaces those and never one from the user. `emulators-source.zip` belongs in each release, because the GPL wants the source next to the program.
 
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).

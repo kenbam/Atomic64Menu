@@ -16,6 +16,7 @@
 #include "../look.h"
 #include "../ui_components.h"
 #include "../native_image.h"
+#include "../png_decoder.h"
 #include "../own_background.h"
 
 /** Fast sine approximation via 256-entry LUT. Input in radians, output in [-1, 1]. */
@@ -67,7 +68,10 @@ static inline float fast_sinf(float x) {
 #include "utils/memory.h"
 
 #define FREE_MEMORY_MIN         (512 * 1024)
-#define FILLS_MAX               (48)
+#ifndef RELEASE_TICKS                  // Tests make it shorter
+#define RELEASE_TICKS           (3 * UI_CLOCK_RATE)     // After a change of the look, for someone who tries several
+#endif
+#define FILLS_MAX               (128)
 #define VISUALIZER_ENERGY_STEP (0.06f)  /**< Per tick of the UI clock */
 #define CACHE_METADATA_MAGIC    (0x424B4731) /* BKG1, the dark overlay is not in the pixels yet */
 #define DARK_CACHE_MAGIC        (0x424B4732) /* BKG2 */
@@ -108,6 +112,7 @@ typedef struct {
     surface_t *image;          /**< Pointer to the loaded image surface. */
     bool image_is_main;        /**< It is the user's own background, not one of a playlist. */
     surface_t *main_image;     /**< The user's own background while a playlist shows another. */
+    char *temporary_path;      /**< The background of the playlist, to load it again after a look. */
     bool visualizer_enabled;   /**< Draw animated visualizer instead of image. */
     int visualizer_style;      /**< Visualizer style enum. */
     int visualizer_intensity;  /**< 0=subtle,1=normal,2=full */
@@ -123,6 +128,7 @@ typedef struct {
     bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
     bool save_failed;          /**< The user's own background is not on the card. */
     bool load_failed;          /**< The last temporary background can't be read. */
+    uint32_t look_changed_at;  /**< See ui_components_background_keep_a_moment. */
 } component_background_t;
 
 /**
@@ -208,6 +214,57 @@ static size_t next_chunk_size(size_t done, size_t total, size_t chunk_size) {
     return (chunk < total - done) ? chunk : total - done;
 }
 
+/** @return the file behind its header, or NULL if it is missing or damaged */
+static FILE *open_checked(const char *cache_path, uint32_t magic, uint32_t source_size, cache_metadata_t *meta) {
+    FILE *f = fopen(cache_path, "rb");
+    if (!f) {
+        return NULL;
+    }
+    setbuf(f, NULL);
+
+    struct stat st;
+    if (fread(meta, sizeof(*meta), 1, f) != 1 || fstat(fileno(f), &st) != 0 || meta->magic != magic ||
+        meta->width == 0 || meta->width > DISPLAY_WIDTH || meta->height == 0 || meta->height > DISPLAY_HEIGHT) {
+        fclose(f);
+        return NULL;
+    }
+
+    uint32_t pixels_size = meta->width * meta->height * sizeof(uint16_t);
+    uint32_t expected = (magic == VARIANT_CACHE_MAGIC) ? source_size : pixels_size;
+    if (meta->size != expected || st.st_size < (off_t)(sizeof(*meta) + pixels_size)) {
+        fclose(f);
+        return NULL;
+    }
+    return f;
+}
+
+static bool is_good_copy(const char *cache_path, uint32_t magic, uint32_t source_size) {
+    cache_metadata_t meta;
+    FILE *f = cache_path ? open_checked(cache_path, magic, source_size, &meta) : NULL;
+    return f && fclose(f) == 0;
+}
+
+static bool is_good_own(const char *path) {
+    return is_good_copy(path, DARK_CACHE_MAGIC, 0) || is_good_copy(path, CACHE_METADATA_MAGIC, 0);
+}
+
+static bool is_good_native(const char *path) {
+    int width, height;
+    struct stat st;
+    FILE *f = path ? native_image_open_header(path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &width, &height, NULL) : NULL;
+    bool is_good = f && fstat(fileno(f), &st) == 0 && st.st_size >= (off_t)(NATIVE_IMAGE_HEADER_SIZE + (width * height * sizeof(uint16_t)));
+    if (f) {
+        fclose(f);
+    }
+    return is_good;
+}
+
+/** @return the native image itself, or the one next to a PNG. The caller frees it. */
+static char *make_native_path(const char *source_path) {
+    return string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR) ? strdup(source_path)
+        : native_image_make_sidecar_path(source_path, BACKGROUND_NATIVE_SIDECAR);
+}
+
 /**
  * @brief Open a cache file, check it and allocate the image.
  *
@@ -215,24 +272,9 @@ static size_t next_chunk_size(size_t done, size_t total, size_t chunk_size) {
  * @return File positioned at the first pixel, or NULL.
  */
 static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t source_size, surface_t **out_image, async_file_t *async) {
-    FILE *f = fopen(cache_path, "rb");
-    if (!f) {
-        return NULL;
-    }
-    setbuf(f, NULL);
-
     cache_metadata_t meta;
-    struct stat st;
-    if (fread(&meta, sizeof(meta), 1, f) != 1 || fstat(fileno(f), &st) != 0 || meta.magic != magic ||
-        meta.width == 0 || meta.width > DISPLAY_WIDTH || meta.height == 0 || meta.height > DISPLAY_HEIGHT) {
-        fclose(f);
-        return NULL;
-    }
-
-    uint32_t pixels_size = meta.width * meta.height * sizeof(uint16_t);
-    uint32_t expected = (magic == VARIANT_CACHE_MAGIC) ? source_size : pixels_size;
-    if (meta.size != expected || st.st_size < (off_t)(sizeof(meta) + pixels_size)) {
-        fclose(f);
+    FILE *f = open_checked(cache_path, magic, source_size, &meta);
+    if (!f) {
         return NULL;
     }
 
@@ -381,25 +423,29 @@ static void draw_image(const surface_t *image) {
     canvas_image(image, x0, y0, NULL);
 }
 
-static void draw_visualizer_bars_overlay(component_background_t *c) {
+/** At the bottom, or as large as the screen. */
+static void draw_visualizer_bars(component_background_t *c, bool is_large) {
     float base = 0.0f;
     float peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
     const int bars = (int)(sizeof(c->vis_bars) / sizeof(c->vis_bars[0]));
-    const int bar_w = 14;
-    const int gap = 6;
+    const int bar_w = is_large ? 34 : 14;
+    const int gap = is_large ? 8 : 6;
     const int total_w = bars * (bar_w + gap) - gap;
     const int x0 = (DISPLAY_WIDTH - total_w) / 2;
-    const int bottom = DISPLAY_HEIGHT - 34;
-    const int panel_top = bottom - 84;
+    const int bottom = DISPLAY_HEIGHT - (is_large ? 60 : 34);
+    const int panel_top = is_large ? 60 : bottom - 84;
+    const int line = is_large ? 2 : 1;
+    // Large areas that jump with a hard, fast beat can cause seizures.
+    const float rise = is_large ? VISUALIZER_ENERGY_STEP * ui_clock_elapsed() : 1.0f;
     const int max_h = bottom - panel_top - 8;
 
     // Keep playlist/background image visible; darken only the visualizer strip.
-        canvas_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, vis_color(c, RGBA32(0x05, 0x08, 0x0C, 0xFF)));
-    canvas_fill(0, panel_top - 4, DISPLAY_WIDTH, panel_top - 3, vis_color(c, RGBA32(0xC8, 0xD8, 0xFF, 0xFF)));
-    for (int y = panel_top; y < bottom; y += 10) {
-        canvas_fill(0, y, DISPLAY_WIDTH, y + 1, vis_color(c, RGBA32(0x0D, 0x13, 0x18, 0xFF)));
+    add_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, vis_color(c, RGBA32(0x05, 0x08, 0x0C, 0xFF)));
+    add_fill(0, panel_top - 3 - line, DISPLAY_WIDTH, panel_top - 3, vis_color(c, RGBA32(0xC8, 0xD8, 0xFF, 0xFF)));
+    for (int y = panel_top; y < bottom; y += is_large ? 40 : 10) {
+        add_fill(0, y, DISPLAY_WIDTH, y + line, vis_color(c, RGBA32(0x0D, 0x13, 0x18, 0xFF)));
     }
 
     for (int i = 0; i < bars; i++) {
@@ -427,9 +473,9 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         if (ui_clock_elapsed() > 0) {
             // Immediate rise and quick release for minimal visual lag.
             if (target > c->vis_bars[i]) {
-                c->vis_bars[i] = target;
+                c->vis_bars[i] = MIN(target, c->vis_bars[i] + rise);
             } else {
-                c->vis_bars[i] = (c->vis_bars[i] * 0.58f) + (target * 0.42f);
+                c->vis_bars[i] = MAX((c->vis_bars[i] * 0.58f) + (target * 0.42f), c->vis_bars[i] - rise);
             }
 
             // Trail buffers for a cheap WMP/Winamp-style persistence effect.
@@ -466,29 +512,31 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         color_t cap_col = vis_color(c, hsv_to_rgb(hue + 0.15f, 0.55f, 1.00f));
 
         // Trail for persistence.
-        canvas_fill(x, y_t1, x + bar_w, bottom, trail1_col);
+        add_fill(x, y_t1, x + bar_w, bottom, trail1_col);
 
         // Outer bar body
-        canvas_fill(x, y, x + bar_w, bottom, vis_color(c, RGBA32(0x14, 0x1D, 0x28, 0xFF)));
+        add_fill(x, y, x + bar_w, bottom, vis_color(c, RGBA32(0x14, 0x1D, 0x28, 0xFF)));
 
         // Segmented rainbow fill.
         int fill_h = h - 2;
         int fill_top = bottom - 1 - fill_h;
         int split1 = fill_top + (fill_h / 2);
         int split2 = fill_top + ((fill_h * 4) / 5);
-        canvas_fill(x + 1, split1, x + bar_w - 1, bottom - 1, fill_hi);
-        canvas_fill(x + 1, split2, x + bar_w - 1, split1, fill_mid);
-        canvas_fill(x + 1, fill_top, x + bar_w - 1, split2, fill_lo);
+        add_fill(x + 1, split1, x + bar_w - 1, bottom - 1, fill_hi);
+        add_fill(x + 1, split2, x + bar_w - 1, split1, fill_mid);
+        add_fill(x + 1, fill_top, x + bar_w - 1, split2, fill_lo);
 
         // Peak cap (per-bar hold, not global peak).
         int cap_y = bottom - 2 - (int)(c->vis_caps[i] * max_h);
         if (cap_y < y) {
             cap_y = y;
         }
-        canvas_fill(x, cap_y - 1, x + bar_w, cap_y + 2, vis_color(c, RGBA32(0x00, 0x00, 0x00, 0xFF)));
-        canvas_fill(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
+        add_fill(x, cap_y - 1, x + bar_w, cap_y + 2, vis_color(c, RGBA32(0x00, 0x00, 0x00, 0xFF)));
+        add_fill(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
     }
-    }
+    show_fills((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 255);
+    fills.count = 0;
+}
 
 static void draw_visualizer_pulse_wash(component_background_t *c) {
     float base = 0.0f, peak = 0.0f;
@@ -622,18 +670,23 @@ static void draw_scope(const void *arg, const area_t *part) {
     }
 }
 
-static void draw_visualizer_oscilloscope(component_background_t *c) {
+static void draw_visualizer_oscilloscope(component_background_t *c, bool is_large) {
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
     const int left = 26;
     const int right = DISPLAY_WIDTH - 26;
-    const int center_y = DISPLAY_HEIGHT - 72;
-    const int amp = 14 + (int)(peak * 42.0f);
+    const int center_y = is_large ? DISPLAY_CENTER_Y : DISPLAY_HEIGHT - 72;
+    if (is_large) {
+        base = peak = follow_energy(c, peak);
+    }
+    const int amp = is_large ? 30 + (int)(peak * 80.0f) : 14 + (int)(peak * 42.0f);
     const int width = right - left;
 
+    if (!is_large) {
         canvas_fill(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, vis_color(c, RGBA32(0x03, 0x06, 0x0A, 0xFF)));
-    canvas_fill(left, center_y, right, center_y + 1, vis_color(c, RGBA32(0xB0, 0xD8, 0xFF, 0xFF)));
+    }
+    canvas_fill(left, center_y, right, center_y + (is_large ? 2 : 1), vis_color(c, RGBA32(0xB0, 0xD8, 0xFF, 0xFF)));
 
     float energy = peak * 0.75f + base * 0.25f;
     if (!have_meter) energy = 0.10f;
@@ -803,10 +856,96 @@ static void finish_main_save(void) {
     }
 }
 
+static void set_temporary_path(const char *path) {
+    char *copy = path ? strdup(path) : NULL;       // It can be the same one
+    free(background->temporary_path);
+    background->temporary_path = copy;
+}
+
+/** Looks don't show it, so the memory is theirs. */
+static void release_all(void) {
+    if (background->io.file && background->io.saving) {
+        return;     // It is saved from this memory, and goes afterwards
+    }
+    if (background->io.file) {
+        io_cancel();
+    }
+    if (background->image || background->main_image) {
+        release_image();
+        release_main_image();
+        canvas_forget();
+    }
+}
+
 void ui_components_background_poll(void) {
     if (background && background->io.file) {
         io_poll(false);
     }
+    // Also a new one, once it is saved
+    if (background && look_is_active() && ui_clock_ticks() - background->look_changed_at >= RELEASE_TICKS) {
+        release_all();
+    }
+}
+
+void ui_components_background_keep_a_moment(void) {
+    if (background) {
+        background->look_changed_at = ui_clock_ticks();
+    }
+}
+
+/** Read all of it now. */
+static void finish_load(void) {
+    while (background->io.file && !background->io.saving) {
+        io_poll(true);
+        sound_poll_if_low();
+    }
+}
+
+/** @return whether a playlist's picture is on the card without the need to decode a PNG */
+static bool has_copy(const char *source_path) {
+    if (string_ends_with(source_path, OWN_BACKGROUND_EXTENSION)) {
+        return is_good_own(source_path);
+    }
+    char *path = make_native_path(source_path);
+    bool found = is_good_native(path);
+    free(path);
+    if (!found) {
+        path = make_variant_cache_path(background->cache_location, source_path);
+        found = is_good_copy(path, VARIANT_CACHE_MAGIC, (uint32_t)file_get_size((char *)source_path));
+        free(path);
+    }
+    return found;
+}
+
+static bool start_again(void) {
+    if (background->temporary_path) {
+        return ui_components_background_load_temporary_cached(background->temporary_path);
+    }
+    ui_components_background_reload_cache();
+    return background->io.file;
+}
+
+void ui_components_background_restore(void) {
+    if (!background || background->image || background->io.file) {
+        return;
+    }
+    if (background->temporary_path && !has_copy(background->temporary_path)) {
+        set_temporary_path(NULL);       // The browser decodes it
+    }
+    if (!background->temporary_path && !(background->use_own && background->main_exists)) {
+        return;
+    }
+    bool started = start_again();
+    bool needs_room = !started && (background->temporary_path || is_good_own(background->cache_location));
+    if (needs_room && !look_has_made_room() && look_make_room()) {
+        started = start_again();
+        finish_load();
+        look_made_room();
+    }
+    if (!started && background->temporary_path) {
+        ui_components_background_reload_cache();
+    }
+    finish_load();
 }
 
 /**
@@ -837,9 +976,7 @@ void ui_components_background_init(const char *cache_location, const char *pictu
         }
         background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
-        while (background->io.file) {
-            io_poll(true);
-        }
+        finish_load();
     }
 }
 
@@ -852,6 +989,7 @@ void ui_components_background_free(void) {
         io_cancel();
         release_image();
         release_main_image();
+        free(background->temporary_path);
         free(background->cache_location);
         free(background->pictures);
         free(background);
@@ -902,6 +1040,7 @@ void ui_components_background_keep(bool keep_old, bool (*save_name)(void *arg, b
     finish_main_save();
     io_cancel();
     release_main_image();
+    set_temporary_path(NULL);
     background->image_is_main = true;
     background->use_own = true;
     if (!own_background_recover(background->cache_location, background->pictures)) {
@@ -940,6 +1079,7 @@ void ui_components_background_hide(void) {
         finish_main_save();
         io_cancel();
         set_image(NULL, false, false);
+        set_temporary_path(NULL);
         background->load_failed = false;
     }
 }
@@ -984,6 +1124,12 @@ bool ui_components_background_exists(void) {
     return background && background->main_exists;
 }
 
+bool ui_components_background_is_temporary(void) {
+    return background && ((look_is_active() && background->temporary_path)
+        || (background->image && !background->image_is_main)
+        || (background->io.file && !background->io.saving && !background->io.is_main));
+}
+
 bool ui_components_background_is_main(void) {
     return ui_components_background_has_image() && background->image_is_main;
 }
@@ -1003,6 +1149,18 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     finish_main_save();
     io_cancel();
     background->load_failed = false;
+    set_temporary_path(source_path);
+    source_path = background->temporary_path;
+    if (!source_path) {
+        return false;
+    }
+    if (look_is_active()) {
+        if (!has_copy(source_path)) {
+            set_temporary_path(NULL);
+            return false;
+        }
+        return true;        // Classic will show it
+    }
 
     async_file_t async;
     surface_t *image = NULL;
@@ -1019,11 +1177,9 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
         }
         return f != NULL;
     }
-    if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
-        f = native_image_open(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
-    } else {
-        f = native_image_open_sidecar(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
-    }
+    char *native_path = make_native_path(source_path);
+    f = is_good_native(native_path) ? native_image_open(native_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async) : NULL;
+    free(native_path);
     if (f) {
         io_start_load(f, &async, image, false, false);
         return true;
@@ -1042,6 +1198,15 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     return true;
 }
 
+png_err_t ui_components_background_decode(char *source_path, png_callback_t *callback) {
+    png_err_t err = png_decoder_start(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, callback, NULL);
+    if (err == PNG_OK && look_is_active() && memory_left() < FREE_MEMORY_MIN) {
+        png_decoder_abort();
+        return PNG_ERR_OUT_OF_MEM;
+    }
+    return err;
+}
+
 /**
  * @brief Start saving the current image as the cached copy of a playlist background PNG.
  */
@@ -1051,12 +1216,29 @@ void ui_components_background_save_temporary_cache(const char *source_path) {
     }
     finish_main_save();
     io_cancel();
+    set_temporary_path(source_path);
     io_start_save(make_variant_cache_path(background->cache_location, source_path), false, (uint32_t)file_get_size((char *)source_path));
 }
 
 /**
  * @brief Go back to the user's own background.
  */
+/** @return false if there is none or too little memory for it */
+static bool start_own(void) {
+    async_file_t async;
+    surface_t *image = NULL;
+    bool darkened = true;
+    FILE *f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
+    if (!f) {
+        darkened = false;
+        f = open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image, &async);
+    }
+    if (f) {
+        io_start_load(f, &async, image, darkened, true);
+    }
+    return f != NULL;
+}
+
 void ui_components_background_reload_cache(void) {
     if (!background) {
         return;
@@ -1064,6 +1246,11 @@ void ui_components_background_reload_cache(void) {
 
     finish_main_save();
     io_cancel();
+    set_temporary_path(NULL);
+    if (look_is_active()) {
+        release_all();
+        return;
+    }
     if (background->main_image) {
         release_image();
         background->image = background->main_image;
@@ -1077,21 +1264,15 @@ void ui_components_background_reload_cache(void) {
     if (!is_memory_expanded()) {
         release_image();    // There is no room for two
     }
-    async_file_t async;
-    surface_t *image = NULL;
-    bool darkened = true;
-    FILE *f = NULL;
-    if (background->cache_location && background->use_own) {
-        f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
-        if (!f) {
-            darkened = false;
-            f = open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image, &async);
-        }
+    bool has_own = background->cache_location && background->use_own;
+    if (has_own && start_own()) {
+        return;
     }
-    if (f) {
-        io_start_load(f, &async, image, darkened, true);
-    } else {
+    if (background->image) {
         release_image();
+        if (has_own) {
+            start_own();    // Now there may be room
+        }
     }
 }
 
@@ -1166,8 +1347,39 @@ void ui_components_background_draw(void) {
         clear();
     }
     if (animated && background->visualizer_style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) {
-        draw_visualizer_oscilloscope(background);
+        draw_visualizer_oscilloscope(background, false);
     } else if (animated) {
-        draw_visualizer_bars_overlay(background);
+        draw_visualizer_bars(background, false);
+    }
+}
+
+void ui_components_visualizer_draw(ui_background_visualizer_style_t style) {
+    static ui_background_visualizer_style_t last_style;
+    fills.count = 0;
+    if (!background) {
+        clear();
+        return;
+    }
+    if (style != last_style) {
+        visualizer_reset_state(background);
+        last_style = style;
+    }
+    int intensity = background->visualizer_intensity;
+    background->visualizer_intensity = 2;
+    background->vis_tick = ui_clock_ticks() & 0x7FFFu;
+    if (style == UI_BACKGROUND_VISUALIZER_SUNBURST) {
+        draw_visualizer_sunburst(background);
+    } else {
+        clear();
+        if (style == UI_BACKGROUND_VISUALIZER_BARS) {
+            draw_visualizer_bars(background, true);
+        } else {
+            draw_visualizer_oscilloscope(background, true);
+        }
+    }
+    background->visualizer_intensity = intensity;
+    if (fills.count > 0) {
+        show_fills((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 255);
+        fills.count = 0;
     }
 }

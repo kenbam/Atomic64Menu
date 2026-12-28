@@ -10,7 +10,7 @@ import tempfile
 sys.dont_write_bytecode = True
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'cheats')
 sys.path.insert(0, TOOLS)
-from cheat_codes import Cheat, problem, read_list   # noqa: E402
+from cheat_codes import Cheat, problem, read_list, read_note, write_list   # noqa: E402
 from cheat_names import plain_name                  # noqa: E402
 from old_lists import same_version                  # noqa: E402
 import check_addresses                              # noqa: E402
@@ -101,7 +101,27 @@ def names_and_codes(path):
     return {cheat.name: cheat.codes for cheat in read_list(text)}
 
 
+def check_notes():
+    cheats = [Cheat('Lives', [(0x80100000, 9)])]
+    text = write_list(cheats, 'Stops in level 3.')
+    assert text.startswith('# note: Stops in level 3.\n\n: 80100000') and read_note(text) == 'Stops in level 3.'
+    assert [cheat.name for cheat in read_list(text)] == ['Lives']
+    assert read_note(write_list(cheats)) == read_note(write_list(cheats) + '# note: Too late\n') == read_note('# notes: x\n#\nnote: x\n') == ''
+    notes = project64.read_notes()
+    assert notes and set(notes) <= set(project64.read_corrections())
+    with tempfile.TemporaryDirectory() as folder:
+        for note, is_right in (('a' * 51, True), ('a' * 52, False), ('Caf\u00e9', False)):
+            path = os.path.join(folder, 'notes.txt')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(f'[0123456789ABCDEF] Game\nnote {note}\n')
+            try:
+                assert project64.read_notes(path) == {'0123456789ABCDEF': note} and is_right
+            except ValueError:
+                assert not is_right
+
+
 def main():
+    check_notes()
     names = {
         r'Pac-Man\Infinite\Lives\Player 1': 'Infinite Lives, Pac-Man, Player 1', r'Infinite\Ammo (All Levels)': 'Infinite Ammo',
         r'Bottles\Bottle 1 Modifier': 'Bottle 1', r'Donkey Kong\All Golden Bananas\DK Isle': 'All Golden Bananas, DK Isle, Donkey Kong',
@@ -160,12 +180,29 @@ def main():
         assert names_and_codes(os.path.join(out, 'USA', 'Three.datel.txt')) == {'A': [(0x80100000, 2)]}
         assert not os.path.exists(os.path.join(out, 'USA', 'Four.datel.txt'))
 
+        corrections = os.path.join(folder, 'corrections.txt')
+        with open(corrections, 'w') as f:
+            f.write('[0000000000000001] One\nwithout 8033B21D\nwithout 80123456\nwithout 80100020\nagain 8033B21D 0064 Infinite Lives\n'
+                    '80100020 0001 Debug\n80800000 0001 Too Far\nagain 80100060 0001 New\n[0000000000000002] Two\nwithout any cheat\n[0000000000000003] Three\nwithout 80100000\n')
+        printed = subprocess.run([*tool, os.path.join(folder, 'corrected'), '--checked', checked, '--corrections', corrections],
+                                 check=True, stdout=subprocess.PIPE, text=True).stdout
+        assert [line.split(': ')[1] for line in printed.splitlines() if line.startswith('corrections.txt, ')] == [
+            'no cheat starts with 80123456',
+            '"Debug" is the same as a cheat left out above. If it has to stay, write "again" before it',
+            'can\'t use the correction "Too Far"', '"New" is new, take away "again"'], printed
+        one = names_and_codes(os.path.join(folder, 'corrected', 'USA', 'One.datel.txt'))
+        assert [name for name in one if name in ('Infinite Lives', 'Debug', 'New', 'Too Far', 'Debug Mode')] == ['Infinite Lives', 'Debug', 'New'], one
+        assert one['Infinite Lives'] == [(0x8033B21D, 0x64)]
+        assert not os.path.exists(os.path.join(folder, 'corrected', 'USA', 'Two.datel.txt'))
+        # The cheat of the old list is out as well
+        assert not os.path.exists(os.path.join(folder, 'corrected', 'USA', 'Three.datel.txt'))
+
         # Without a result no game gets a file, and the old list of Three stays on the card
         results = os.path.join(folder, 'results.jsonl')
         open(results, 'w').close()
         choose = [sys.executable, '-B', os.path.join(TOOLS, 'choose_cheats.py'), out, report, os.path.join(folder, 'chosen'), '--results', results]
         printed = subprocess.run(choose, check=True, stdout=subprocess.PIPE, text=True).stdout
-        assert printed.splitlines()[1:] == ['  USA/Three (not tested)'], printed
+        assert printed.splitlines()[1:] == ['  USA/Three (nothing to choose)'], printed
         assert not os.path.exists(os.path.join(folder, 'chosen'))
 
 

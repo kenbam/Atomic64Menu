@@ -22,9 +22,12 @@ def get(folder, source):
     clone = folder + '.git'
     if not os.path.exists(clone):
         subprocess.run(['git', 'init', '-q', '--bare', clone], check=True)
+    os.makedirs(os.path.join(clone, 'info'), exist_ok=True)
     git(clone, 'fetch', '-q', '--depth', '1', source['url'], source['commit'])
     if git(clone, 'rev-parse', source['commit'] + '^{commit}') != source['commit']:
         sys.exit(f'{source["url"]} did not send {source["commit"]}')
+    with open(os.path.join(clone, 'info', 'attributes'), 'w', encoding='ascii') as f:
+        f.write('* -text -filter -ident\n')     # The files exactly as in the commit, on Windows too
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     git(clone, '-c', 'core.autocrlf=false', '--work-tree', os.path.abspath(folder), 'checkout', '-q', '-f', source['commit'], '--', '.')

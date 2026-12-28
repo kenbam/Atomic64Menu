@@ -12,3 +12,6 @@ src/menu/remote.c
 # The suspended game itself, and what the panel gets when a game starts
 src/suspend/state_file.c
 src/suspend/suspend.c
+# These only read the SD card into RAM
+src/menu/card_space.c
+src/utils/fs.c

@@ -143,6 +143,9 @@ void sc64_ll_lock(void);
  */
 sc64_error_t sc64_ll_get_version(uint16_t *major, uint16_t *minor, uint32_t *revision);
 
+/** @brief Get the supply voltage in millivolts. Old firmware answers with an error. */
+sc64_error_t sc64_ll_get_voltage(uint32_t *millivolts);
+
 /**
  * @brief Get the SC64 configuration.
  * 

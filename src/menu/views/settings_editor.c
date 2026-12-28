@@ -5,6 +5,7 @@
 #include "../menu_paths.h"
 #include "../library_index.h"
 #include "../menu.h"
+#include "../menu_bgm.h"
 #include "../players.h"
 #include "../screensaver.h"
 #include "../sound.h"
@@ -79,7 +80,7 @@ static void set_menu_music_file_auto (menu_t *menu, void *arg) {
 }
 
 static void open_menu_music_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/" MENU_DIR "/music", menu->settings.bgm_file);
+    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/" MENU_DIR "/music", menu->settings.bgm_file, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
@@ -106,7 +107,7 @@ static void set_screensaver_crt_border_type (menu_t *menu, void *arg) {
 }
 
 static void open_screensaver_logo_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/" MENU_DIR "/screensavers", menu->settings.screensaver_logo_file);
+    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/" MENU_DIR "/screensavers", menu->settings.screensaver_logo_file, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static void set_text_panel_enabled_type (menu_t *menu, void *arg) {
@@ -659,7 +660,7 @@ static void set_default_directory_top (menu_t *menu, void *arg) {
 }
 
 static void open_start_folder_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_START_FOLDER, "/", menu->settings.default_directory);
+    view_browser_pick(menu, BROWSER_PICKER_START_FOLDER, "/", menu->settings.default_directory, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static int get_default_directory_selection (menu_t *menu) {
@@ -730,6 +731,10 @@ static const char *get_background (menu_t *menu) {
 }
 
 static const char *get_music_file (menu_t *menu) {
+    const char *old_song = menu_bgm_get_old_song();
+    if (old_song) {
+        return old_song;
+    }
     const char *file = menu->settings.bgm_file;
     return file && file[0] ? file_basename((char *)file) : "Automatic";
 }
@@ -1037,9 +1042,9 @@ void view_settings_init (menu_t *menu) {
         set_look_context_menu.list[i].arg = (void *)(uintptr_t)i;
     }
     mark_unavailable_screensavers();
-    if (library_index_count() == 0) {
-        set_start_on_context_menu.list[2].text = NULL;     // There is no Discover
-    }
+    static const char *discover = NULL;
+    discover = discover ? discover : set_start_on_context_menu.list[2].text;
+    set_start_on_context_menu.list[2].text = library_index_count() > 0 ? discover : NULL;
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settings[i].options) {
             ui_components_context_menu_init(settings[i].options);

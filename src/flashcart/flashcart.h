@@ -94,6 +94,8 @@ typedef struct {
     bool (*has_feature) (flashcart_features_t feature);
     /** @brief The flashcart firmware version function */
     flashcart_firmware_version_t (*get_firmware_version) (void);
+    /** @brief The supply voltage in millivolts, 0 if it is unknown */
+    uint32_t (*get_voltage) (void);
     /** @brief The flashcart ROM load function */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
     /** @brief The flashcart file load function */
@@ -160,6 +162,12 @@ bool flashcart_has_firmware_version (void);
  * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void);
+
+/** @brief An N64 gives 3300 mV. Below this, writing to the SD card isn't safe. */
+#define FLASHCART_LOW_VOLTAGE   (3000)
+
+/** @brief Get the voltage that the flashcart runs on, in millivolts. 0 if the flashcart can't tell. */
+uint32_t flashcart_get_voltage (void);
 
 /** If the cartridge memory belongs to a game now, so that nothing else may be written there. */
 bool flashcart_is_memory_reserved (void);

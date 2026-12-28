@@ -37,7 +37,7 @@ static void test_add_and_delete (int banks) {
     CHECK(strcmp(contents.notes[1].name, "DARIO") == 0 && strcmp(contents.notes[1].game_code, "NFZE") == 0);
     for (int i = 0; i < 3; i++) {
         size_t size;
-        uint8_t *note = pak_image_extract_note(pak, contents.notes[i].index, &size);
+        uint8_t *note = extract_note(pak, contents.notes[i].index, &size);
         CHECK(note && size == sizes[i] && memcmp(note, notes[i], size) == 0);
         free(note);
     }
@@ -103,7 +103,7 @@ static void test_damage (void) {
         size_t size;
         pak_image_list(pak, &contents);
         for (int n = 0; n < contents.count; n++) {
-            free(pak_image_extract_note(pak, contents.notes[n].index, &size));
+            free(extract_note(pak, contents.notes[n].index, &size));
         }
         put_note(pak, note, make_note(note, 'C', 3));
         pak_image_delete_note(pak, rand() % 16);

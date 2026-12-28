@@ -5,12 +5,15 @@ FOLDER is laid out like an SD card, with games and box art. It gets a made-up hi
 really played, and one game gets a manual that is made here. The dates count from today, so make a new image before new
 pictures. Needs mkfs.fat, mtools, ffmpeg and ImageMagick, in WSL or Linux.
 """
+import calendar
 import math
 import os
+import random
 import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +38,13 @@ PLAYLISTS = {
     'Made by Nintendo in 1996': ('The first year of the console.', [
         '#SC64_SMART_ROOT=/Nintendo 64', '#SC64_FILTER_YEAR=1996', '#SC64_FILTER_DEVELOPER=Nintendo', '#SC64_SMART_SORT=YEAR'], []),
 }
-MANUAL = ('Pilotwings 64', 'The menu in four pages', [
-    ('The menu in four pages', 'A manual made for this picture.\n\nYours can be a scan or a PDF.\nThe tools turn it into pages.'),
-    ('Moving around', 'Up and down: choose a game\nLeft and right: change the tab\nA: open\nB: go back\nStart: search and settings\nR: more about the selected file\nL: a random game'),
-    ('The page of a game', 'A: play\nStart: cheats and mods\nZ: the box in 3D\nR: options, saves and paks\nLeft and right: more pictures'),
-    ('Reading', 'Left and right: turn the page\nA: zoom in\nStick: move the page\nB: close\n\nIt opens again where you stopped.'),
+MANUAL = ('Pilotwings 64', [       # Heading, picture in docs/images, text
+    ('The menu\nin six pages', 'first', 'A manual made for this picture.'),
+    ('Moving around', 'files', 'Up and down: choose a game\nC left and C right: change the tab\nA: open    B: go back\nStart: search and settings\nZ: covers    L: a random game'),
+    ('What to play', 'discover', 'Discover shows what you played last,\ngames for tonight, games you never\nstarted, and favorites you forgot.'),
+    ('The box', 'box', 'Z picks up the box. The stick turns it,\nZ changes to the cartridge,\nand A starts the game.'),
+    ('Cheats', 'cheats', 'Press Start on the page of a game,\nturn on what you want with A,\nand press Start again to play.'),
+    ('Older saves', 'saves', 'The last 8 versions of each save\nstay on the card. Press R on the page\nof a game to put one back.'),
 ])
 
 
@@ -107,61 +112,63 @@ def write_older_saves(root, path, now):
         while len(checksum) < 6:
             number, digit = divmod(number, 36)
             checksum = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[digit] + checksum
-        date = time.strftime('%Y-%m-%d %H%M', time.localtime(now - hours * 3600))
+        date = time.strftime('%Y-%m-%d %H%M', time.gmtime(now - hours * 3600))
         for file in (f'{copies}/{i + 1:03} {date} {checksum}.sav', f'{root}{folder}/saves/{stem}.sav'):
             with open(file, 'wb') as f:
                 f.write(data)
 
 
 def write_music(path):
-    """A few chords, so that there is something to see in the music player and the visualizers."""
+    """A few chords with drums, so that there is something to see in the music player and the visualizers."""
     rate, seconds = 44100, 16
-    samples = bytearray()
+    samples, noise = bytearray(), random.Random(1)
     chords = [(220, 262, 330, 392), (175, 220, 262, 330), (131, 262, 330, 392), (196, 247, 294, 392)]
     for i in range(rate * seconds):
         t = i / rate
         chord = chords[int(t / 2) % 4]
         beat, step = t % 0.5, t % 0.25
-        value = 0.35 * math.sin(2 * math.pi * chord[0] / 2 * t) * math.exp(-beat * 5)
-        value += 0.3 * math.sin(2 * math.pi * chord[int(t * 4) % 4] * 2 * t) * math.exp(-step * 9)
-        value += sum(0.06 * math.sin(2 * math.pi * f * t) for f in chord)
-        samples += struct.pack('<h', int(value * 26000))
+        value = 1.1 * math.sin(2 * math.pi * (50 * beat + 6 * (1 - math.exp(-beat * 30)))) * math.exp(-beat * 9)     # Drum
+        value += 0.4 * noise.uniform(-1, 1) * math.exp(-((t - 0.5) % 1) * 22)                                        # Snare
+        value += 0.35 * math.sin(2 * math.pi * chord[0] / 2 * t) * min(1, beat * 4)
+        value += 0.4 * math.sin(2 * math.pi * chord[int(t * 4) % 4] * 2 * t) * math.exp(-step * 9)
+        value += sum(0.08 * math.sin(2 * math.pi * f * t) for f in chord) * min(1, beat * 3)
+        samples += struct.pack('<h', int(math.tanh(value) * 30000))
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(rate), '-ac', '1', '-i', '-', '-ac', '2', '-b:a', '128k', path],
                    input=bytes(samples), check=True)
 
 
-def write_manual(root, path):
-    with open(root + path, 'rb') as f:
-        code = f.read(64)[59:63].decode()
-    folder = f'{root}/menu/metadata/{"/".join(code)}/manual'
-    os.makedirs(f'{folder}/pages', exist_ok=True)
-    _, title, pages = MANUAL
-    for i, (heading, text) in enumerate(pages):
-        first = i == 0
-        subprocess.run([
-            'convert', '-size', '620x880', 'xc:#2b4c9b' if first else 'xc:#f6f1e4', '-font', 'DejaVu-Sans-Bold', '-pointsize', '40',
-            '-fill', '#ffd23f' if first else '#c4161c', '-annotate', '+46+110', heading,
-            '-font', 'DejaVu-Sans', '-pointsize', '28', '-interline-spacing', '22', '-fill', 'white' if first else '#26231f', '-annotate', '+46+200', text,
-            '-pointsize', '22', '-gravity', 'south', '-annotate', '+0+36', str(i + 1), '-depth', '8', f'PNG24:{folder}/pages/{i + 1:04}.png'], check=True)
-    with open(f'{folder}/manifest.ini', 'w', newline='\n') as f:
-        f.write(f'[manual]\ntitle={title}\npage_count={len(pages)}\npages_dir=pages\nzoom_dir=pages\nmax_zoom=3\nstart_page=1\n')
+def write_manual(root):
+    game, pages = MANUAL
+    with tempfile.TemporaryDirectory() as folder:
+        for i, (heading, picture, text) in enumerate(pages):
+            first = i == 0
+            subprocess.run([
+                'convert', '-size', '1240x1760', 'xc:#2b4c9b' if first else 'xc:#f6f1e4', '-fill', '#ffd23f' if first else '#c4161c',
+                '-draw', 'rectangle 0,1500 1240,1760' if first else 'rectangle 0,0 1240,250',
+                '-font', 'DejaVu-Sans-Bold', '-pointsize', '120' if first else '88', '-fill', '#ffd23f' if first else 'white', '-annotate', '+90+210' if first else '+90+160', heading,
+                '(', f'{HERE}/../../docs/images/{picture}.webp[0]', '-filter', 'point', '-resize', '1060x', ')', '-geometry', '+90+480' if first else '+90+330', '-composite',
+                '-font', 'DejaVu-Sans', '-pointsize', '52', '-interline-spacing', '30', '-fill', '#2b4c9b' if first else '#26231f', '-annotate', '+90+1650' if first else '+90+1230', text,
+                '-pointsize', '40', '-gravity', 'south', '-annotate', '+0+40', '' if first else str(i + 1), '-depth', '8', f'PNG24:{folder}/{i + 1:04}.png'], check=True)
+        subprocess.run([sys.executable, f'{HERE}/../manuals/make_manuals.py', root, folder, '--game', game, '--again'], check=True, stdout=subprocess.DEVNULL)
 
 
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     root, image = sys.argv[1:]
-    now = int(time.time())
+    now = calendar.timegm(time.localtime())     # The clock of the console has the local time
     os.makedirs(f'{root}/menu', exist_ok=True)
     games = find_games(root)
     write_history(root, games, now)
-    write_manual(root, games[MANUAL[0]])
+    write_manual(root)
     write_playlists(root, games)
     shutil.rmtree(f'{root}/menu/save_history', ignore_errors=True)
     write_older_saves(root, games[PLAYED[0][0]], now)
     os.makedirs(f'{root}/Music', exist_ok=True)
     if not os.path.exists(f'{root}/Music/Four chords.mp3'):
         write_music(f'{root}/Music/Four chords.mp3')
+    os.makedirs(f'{root}/menu/music', exist_ok=True)
+    shutil.copy(f'{root}/Music/Four chords.mp3', f'{root}/menu/music/menu.mp3')
     for tool in ('covers/make_cover_pack.py', 'library/make_library_index.py'):
         subprocess.run([sys.executable, f'{HERE}/../{tool}', root], check=True, stdout=subprocess.DEVNULL)
 
@@ -170,7 +177,11 @@ def main():
         os.remove(image)
     with open(image, 'wb') as f:
         f.truncate((size * 5 // 4 + 256) << 20)
-    subprocess.run(['mkfs.fat', '-F', '32', '-s', '64', '-n', 'N64', image], check=True, stdout=subprocess.DEVNULL)
+    # With fewer than 65525 clusters it would be FAT16, and the menu can't read the card.
+    sectors = 64
+    while (os.path.getsize(image) // 512 - 2048) // sectors < 66000:
+        sectors //= 2
+    subprocess.run(['mkfs.fat', '-F', '32', '-s', str(sectors), '-n', 'N64', image], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(['mcopy', '-s', '-Q', '-i', image] + sorted(os.path.join(root, n) for n in os.listdir(root)) + ['::/'], check=True)
     print(f'{image}: {size} MB')
 

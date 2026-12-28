@@ -15,6 +15,9 @@ extern const look_t *look_active;
 /** @brief Seconds since the last frame. */
 extern float look_dt;
 
+/** @brief Seconds since another tab opened, 0 in its first frame. */
+extern float look_tab_for;
+
 typedef struct { float value, speed; bool started; } spring_t;
 
 /** @brief Move towards the target. The first time it is there at once. Stops when it is close. */
@@ -70,6 +73,12 @@ int look_text_whole (const type_t *type, int color, float x, float y, int width,
 /** @brief Width of one line, and whether it would be cut. */
 int look_text_width (const type_t *type, const char *text);
 
+/** @brief Get the memory for the text of a look. Returns false if there is none. */
+bool look_text_open (void);
+
+/** @brief Free it again, with all text. */
+void look_text_close (void);
+
 /** @brief Free the text that wasn't used for a while, or all of it. */
 void look_text_free (bool all);
 
@@ -77,6 +86,9 @@ void look_text_free (bool all);
 area_t look_area (float x, float y, float w, float h);
 void look_rect (area_t area, color_t color);
 void look_glass (area_t area, color_t color);
+
+/** @brief A shadow of `alpha` in the area `a`, which goes further right and down than what is drawn over it. Only what shows is drawn. */
+void look_shadow (area_t a, area_t over, int alpha);
 
 /** @brief Four corners as x and y, clockwise, each with its color. */
 void look_quad (const float corners[8], const color_t colors[4]);
@@ -87,8 +99,27 @@ void look_gradient (area_t area, color_t top, color_t bottom);
 /** @brief An intensity picture (I4, IA4, I8, IA8) in two colors, repeated or stretched over the area. */
 void look_tint (const surface_t *image, area_t area, bool repeat, color_t dark, color_t light);
 
+/** @brief The same, but it can leave out what is covered by something that is drawn next. Blending what nobody sees takes the RDP a long time. */
+void look_tint_around (const surface_t *image, area_t area, area_t covered, color_t dark, color_t light);
+
 /** @brief A soft light: the picture says how much of the color. */
 void look_light (const surface_t *image, area_t area, color_t color);
+
+/** @brief A part of a cartridge, in hundredths of its size. `repeat` parts are `step` apart, from the top down. */
+typedef struct {
+    enum { PLATE_BODY, PLATE_RIB, PLATE_ARROW, PLATE_LABEL } kind;
+    uint8_t x0, y0, x1, y1, repeat, step;
+} look_plate_t;
+
+/** @brief The body comes first and the label last. */
+typedef struct {
+    const look_plate_t *plates;
+    int count;
+    float height;           /**< For a width of 1 */
+    color_t body, strip;    /**< The strip is along the top of the label. */
+} look_shape_t;
+
+const look_shape_t *look_cartridge_shape (look_cartridge_t cartridge);
 
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);
@@ -120,6 +151,8 @@ bool look_is_favorite (int game);
 int look_slip_height (void);
 /** @brief Put the note away, somebody goes on */
 void look_take_slip (void);
+/** @brief Whether look_cover() will have a cover soon. Without one, or when that takes long, the name can be drawn. */
+bool look_cover_is_coming (int game);
 /** @brief How often a game was started */
 int look_play_count (void);
 

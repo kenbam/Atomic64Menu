@@ -30,7 +30,7 @@ static struct {
     screensaver_style_t style;
     float style_seconds;
     uint64_t clock_us;                  // Up to where the animation is
-    bool made_room;                     // In the memory of the look
+    bool room_is_ours;                  // Nobody else had made room in the memory
 } screensaver;
 
 bool screensaver_is_available(screensaver_style_t style) {
@@ -75,6 +75,8 @@ static void screensaver_stop(void) {
         screensaver_pipes_stop();
     } else if (screensaver.style == SCREENSAVER_STYLE_GRADIENT) {
         screensaver_gradient_stop();
+    } else if (screensaver.style == SCREENSAVER_STYLE_DVD && !is_memory_expanded()) {
+        screensaver_dvd_deinit();
     }
 }
 
@@ -83,8 +85,7 @@ static void screensaver_reset(void) {
     if (screensaver.active) {
         screensaver.active = false;
         screensaver_stop();
-        if (screensaver.made_room) {
-            screensaver.made_room = false;
+        if (screensaver.room_is_ours) {
             look_made_room();
         }
     }
@@ -110,7 +111,12 @@ static bool try_to_start(menu_t *menu, screensaver_style_t style) {
         case SCREENSAVER_STYLE_GRADIENT: return screensaver_gradient_start();
         case SCREENSAVER_STYLE_ATTRACT: return screensaver_attract_start(menu);
         case SCREENSAVER_STYLE_MYSTIFY: screensaver_mystify_start(); return true;
-        default: screensaver_dvd_start(menu); return true;
+        default:
+            screensaver_dvd_start(menu);
+            if (!is_memory_expanded()) {
+                screensaver_dvd_logo_reload(menu);      // It takes at least 34 KB, so it is not there before
+            }
+            return true;
     }
 }
 
@@ -123,13 +129,13 @@ static void screensaver_start(menu_t *menu) {
     if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
         screensaver.style = pick_random_style();
     }
-    bool room_is_ours = screensaver.made_room || !look_has_made_room();
+    if (!screensaver.active) {
+        screensaver.room_is_ours = !look_has_made_room();
+    }
     while (!try_to_start(menu, screensaver.style)) {
         // Attract Mode also fails without games, and the pictures of a look only come back from the files of the menu.
         bool needs_memory = !has_memory_for(screensaver.style) || screensaver.style != SCREENSAVER_STYLE_ATTRACT;
-        if (needs_memory && screensaver_is_available(screensaver.style) && menu_files_are_there() && look_make_room()) {
-            screensaver.made_room = room_is_ours;
-        } else {
+        if (!needs_memory || !screensaver_is_available(screensaver.style) || !menu_files_are_there() || !look_make_room()) {
             screensaver.style = SCREENSAVER_STYLE_DVD;
         }
     }
@@ -138,12 +144,20 @@ static void screensaver_start(menu_t *menu) {
     screensaver.active = true;
 }
 
+static bool is_logo_wanted(void) {
+    return is_memory_expanded() || (screensaver.active && screensaver.style == SCREENSAVER_STYLE_DVD);
+}
+
 void screensaver_logo_try_load(menu_t *menu) {
-    screensaver_dvd_logo_try_load(menu);
+    if (is_logo_wanted()) {
+        screensaver_dvd_logo_try_load(menu);
+    }
 }
 
 void screensaver_logo_reload(menu_t *menu) {
-    screensaver_dvd_logo_reload(menu);
+    if (is_logo_wanted()) {
+        screensaver_dvd_logo_reload(menu);
+    }
 }
 
 void screensaver_update_state(menu_t *menu) {

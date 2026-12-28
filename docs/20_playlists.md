@@ -6,7 +6,7 @@ A playlist is a small text file that lists games. It opens like a folder. The ga
 ![The folder with the example playlists](images/setup-playlists.webp)
 
 ## The ones you get
-The [setup tool](./10_getting_started_sd.md) puts these in the folder `Playlists`. They only show the games you have. One without any of your games is left out until you add some.
+Playlists of game codes or rules use the [list of your games](./31_file_browser.md#the-list-of-your-games), which the menu makes. These are in the folder `Playlists` of the download. They only show the games you have. One without any of your games is left out until you add some.
 
 | Playlist | What it shows |
 | --- | --- |
@@ -43,7 +43,7 @@ You can also name a game by its game code. Then it does not matter what the file
 #SC64_GAME=CLBE,NLBP Mario Party
 ```
 
-The menu takes the version you have, from any region. What follows the code is only for you to read. If a game has different codes in different regions, write them with commas. This needs the list that the setup tool makes. You find the codes in `games.json`, in the folder `setup` of the tool.
+The menu takes the version you have, from any region. What follows the code is only for you to read. If a game has different codes in different regions, write them with commas. While the menu still [looks at your games](./31_file_browser.md#the-list-of-your-games), some can be missing. You find the codes in `games.json`, in the folder `tools/setup` of the source.
 
 The menu itself can't make a playlist. For a quick list on the console, use the favorites: press `R` on a game in any list.
 
@@ -74,7 +74,7 @@ Write rules in place of games. The menu looks through the card and shows every g
 
 A text fits when it is anywhere in the entry, so `Racing` also finds `Action,Racing`. The facts come from the descriptions on the card. A game without a year does not fit a rule about years.
 
-The list opens at once if the [setup tool](./10_getting_started_sd.md) ran after you added your games. It knows what the texts said when the tool ran, so run it again after changing one. The rules `DESCRIPTION`, `MODES` and `AGE` have to read every game, which takes about 10 seconds for 360 games.
+The list opens at once when the menu has looked at all your games. It uses the texts of the download. If you changed some, run the [setup tool](./10_getting_started_sd.md#the-setup-tool). The rules `DESCRIPTION`, `MODES` and `AGE` have to read every game, which takes about 10 seconds for 360 games.
 
 Games that you list in the same file come first.
 
@@ -85,7 +85,7 @@ These lines change the menu while the playlist is open. Everything goes back whe
 | --- | --- |
 | `#SC64_VIEW=GRID` | Opens as a grid of covers. `LIST` opens as a list. |
 | `#SC64_THEME=Nord` | Uses a theme from the settings |
-| `#SC64_BG=/menu/backgrounds/snow.png` | Shows a background picture |
+| `#SC64_BG=/menu/backgrounds/snow.png` | Shows a background picture, only in the look Classic |
 | `#SC64_BGM=/menu/music/calm.mp3` | Plays music, `.mp3` or `.wav64` |
 | `#SC64_VIZ_STYLE=Bars` | `Bars`, `Pulse`, `Sunburst` or `Oscilloscope` behind the list |
 | `#SC64_VIZ_INTENSITY=Subtle` | `Subtle`, `Normal` or `Full` |

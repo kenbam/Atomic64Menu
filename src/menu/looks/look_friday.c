@@ -64,7 +64,7 @@ static void background (look_screen_t screen) {
 }
 
 static void draw_board (area_t a, color_t color) {
-    look_glass((area_t) { a.x0 + 3, a.y0 + 3, a.x1 + 3, a.y1 + 3 }, RGBA32(0, 0, 0, 120));
+    look_shadow((area_t) { a.x0 + 3, a.y0 + 3, a.x1 + 3, a.y1 + 3 }, a, 120);
     look_rect(a, color);
     look_rect((area_t) { a.x0, a.y0, a.x1, a.y0 + 2 }, look_mix(color, white, 0.5f));
     look_rect((area_t) { a.x0, a.y1 - 2, a.x1, a.y1 }, look_mix(color, black, 0.35f));
@@ -225,7 +225,7 @@ static void panel (area_t a, look_panel_t kind) {
     switch (kind) {
         case PANEL_ABOUT: {
             area_t card = { a.x0 - 10, a.y0 - 8, a.x1 + 10, a.y1 + 6 };
-            look_glass((area_t) { card.x0 + 4, card.y0 + 5, card.x1 + 4, card.y1 + 5 }, RGBA32(0, 0, 0, 120));
+            look_shadow((area_t) { card.x0 + 4, card.y0 + 5, card.x1 + 4, card.y1 + 5 }, card, 120);
             look_rect(card, paper);
             if (a.y1 - a.y0 > 60) {
                 // Tape
@@ -240,7 +240,7 @@ static void panel (area_t a, look_panel_t kind) {
             break;
         case PANEL_PAGE:
             // The membership card
-            look_glass((area_t) { a.x0 + 2, a.y0 + 4, a.x1 + 5, a.y1 + 5 }, RGBA32(0, 0, 0, 130));
+            look_shadow((area_t) { a.x0 + 2, a.y0 + 4, a.x1 + 5, a.y1 + 5 }, a, 130);
             look_rect(a, paper);
             break;
         case PANEL_ERROR: {
@@ -313,6 +313,13 @@ static void draw_case (const look_art_t *a) {
     look_text_block(&type, STL_DARK, label.x0 + 1, label.y0 + 2, label.x1 - label.x0 - 2, label.y1 - label.y0 - 2, a->name);
 }
 
+static void draw_other_cartridge (const look_art_t *a) {
+    static const type_t type = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER, .spacing = -3);
+    area_t label = look_draw_cartridge(a->cartridge, a->x, a->y, fminf(a->w * 0.98f, 220 / look_cartridge_height(a->cartridge)), RGBA32(0, 0, 0, 0), paper);
+    int width = label.x1 - label.x0 - 8, height = look_text_block(&type, STL_DARK, -1, 0, width, label.y1 - label.y0 - 8, a->name);
+    look_text_block(&type, STL_DARK, label.x0 + 4, (label.y0 + label.y1 - height) / 2, width, height + 8, a->name);
+}
+
 /** Up to three of its games, the best one in front */
 static void draw_pile (const look_art_t *a) {
     static const float x[] = { 0.06f, -0.16f, 0.18f }, y[] = { 0.0f, 0.16f, 0.24f }, roll[] = { -0.04f, 0.10f, -0.16f };
@@ -350,7 +357,7 @@ static void art (const look_art_t *a, look_screen_t screen) {
         return;
     }
     if (!a->cover) {
-        draw_case(a);
+        (a->cartridge ? draw_other_cartridge : draw_case)(a);
         return;
     }
     float h = a->w * a->cover->height / a->cover->width;
@@ -476,7 +483,7 @@ static void draw_reel (const void *data, const area_t *clip) {
 static void music (const char *name, float progress, float turn) {
     static const type_t type = LOOK_TYPE(HAND, INK, .align = ALIGN_CENTER), side = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER);
     const area_t body = { 154, 62, 486, 278 }, label = { 174, 78, 466, 206 }, window = { 214, 128, 426, 196 };
-    look_glass((area_t) { body.x0 + 6, body.y0 + 6, body.x1 + 6, body.y1 + 6 }, RGBA32(0, 0, 0, 130));
+    look_shadow((area_t) { body.x0 + 6, body.y0 + 6, body.x1 + 6, body.y1 + 6 }, body, 130);
     look_rect(body, RGBA32(52, 48, 60, 255));
     look_rect((area_t) { body.x0, body.y0, body.x1, body.y0 + 4 }, RGBA32(104, 98, 114, 255));
     look_rect((area_t) { 206, 236, 434, body.y1 }, RGBA32(70, 66, 80, 255));
@@ -579,7 +586,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_started = "Not rented yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
@@ -607,5 +614,5 @@ const look_t look_friday = {
     .fact = LOOK_TYPE(BODY, RED_INK), .body = LOOK_TYPE(HAND, INK, .spacing = -5),
     .session = LOOK_TYPE(BODY, RED_INK, .upper = true),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .bar_stiffness = 640, .bar_damping = 33,
+    .bar_stiffness = 1200, .bar_damping = 70,
 };

@@ -25,17 +25,20 @@
 #define ACTIONS_MAX     (12)
 #define ACTION_CHARS    (48)
 #define KEY_HEIGHT      (19)
+#define TAB_CALM_SECONDS (0.25f)    // After a faster change the tab doesn't drop
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
 static const look_t *const looks[] = { NULL, &look_friday, &look_atomic, &look_poster };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
+float look_tab_for = 0.0f;
 
 static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
+static int images_freed = 0;
 static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
@@ -59,7 +62,7 @@ static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
 static bool is_clock = false;
-static bool is_note = false;
+static bool is_note = false, is_warning = false;
 
 int look_count (void) {
     return sizeof(looks) / sizeof(looks[0]);
@@ -86,6 +89,7 @@ const surface_t *look_image_get (int index) {
 }
 
 static void free_images (void) {
+    images_freed++;
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -102,7 +106,7 @@ static void unload (void) {
     if (look_active && look_active->close) {
         look_active->close();
     }
-    look_text_free(true);
+    look_text_close();
     look_covers_free();
     look_rows_free();
     look_lists_close();
@@ -171,6 +175,10 @@ bool look_has_made_room (void) {
     return room_made > 0;
 }
 
+int look_get_images_freed (void) {
+    return images_freed;
+}
+
 void look_made_room (void) {
     if (room_made > 0) {
         canvas_keep_background(true);       // First, because it needs the largest piece
@@ -192,13 +200,15 @@ bool look_use (int number, int theme) {
     if (look && !menu_files_are_there()) {
         return false;
     }
+    bool had_look = look_active != NULL;
     unload();
     if (look) {
+        ui_components_background_keep_a_moment();
         int count = 0;
         while (count < FONTS_LOOK_MAX && look->fonts[count]) {
             count++;
         }
-        if (look_lists_open() && fonts_use(look->fonts, count, look->colors, look->color_count)) {
+        if (look_lists_open() && look_text_open() && fonts_use(look->fonts, count, look->colors, look->color_count)) {
             look_active = look;
             ui_components_set_palette(&look->palette);
             load_images(look);
@@ -208,9 +218,13 @@ bool look_use (int number, int theme) {
         }
     }
     look_lists_close();
+    look_text_close();
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
     sound_use_effects(NULL);
+    if (look || had_look) {
+        ui_components_background_restore();
+    }
     return number == 0 || !look_can_change();
 }
 
@@ -358,6 +372,10 @@ static void draw_actions (void) {
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
     int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status && !is_note ? last : status) + 12;
+    if (rows == 1 && all > right - left) {
+        remove_action("Other games");       // Discover is the first page, so the way to the others is worth more
+        all = measure_actions();
+    }
     if (has_status && rows == 1) {
         if (all + status_width > right - left) {
             remove_action("Random");
@@ -368,7 +386,8 @@ static void draw_actions (void) {
             remove_action("Tabs");
             all = measure_actions();
         }
-        status_width = all + status_width > right - left ? 0 : status_width;
+        // A warning is only there for a few seconds, so it can hide the last hints.
+        status_width = !is_warning && all + status_width > right - left ? 0 : status_width;
         if (all > right - left) {
             remove_action("Tabs");
         }
@@ -399,13 +418,13 @@ static void draw_actions (void) {
             x += draw_action(&actions[first], x, y, STL_DEFAULT, false) + gap;
         }
         if (row == rows - 1 && status_width) {
-            look_text(&type, STL_DEFAULT, right - status_width, y + 15, status_width, status);
+            look_text(&type, is_warning ? STL_YELLOW : STL_DEFAULT, right - status_width, y + 15, status_width, status);
         }
     }
     draw_slip();
     action_count = 0;
     status[0] = '\0';
-    has_status = is_note = false;
+    has_status = is_note = is_warning = false;
 }
 
 void look_draw_background (void) {
@@ -416,8 +435,9 @@ void look_draw_background (void) {
     next_screen = LOOK_PLAIN;
     action_count = 0;
     status[0] = '\0';
-    has_status = is_note = false;
+    has_status = is_note = is_warning = false;
     tab_names = NULL;
+    look_tab_for += look_dt;
     canvas_before_show(draw_actions);
     if (look_active->background) {
         look_active->background(screen);
@@ -457,15 +477,20 @@ static void draw_tabs (void) {
         at += width[i] + look->tab_gap;
     }
     int selected = MAX(0, MIN(tab_selected, count - 1));
-    look_step(&tab_x, x[selected], 300, 26);
-    look_step(&tab_width, width[selected], 300, 26);
+    look_step(&tab_x, x[selected], 300, 35);
+    look_step(&tab_width, width[selected], 300, 35);
     static spring_t drop;
     static int last_selected = -1;
+    static float still_for = 0.0f;
     if (selected != last_selected) {
-        drop.value = last_selected < 0 ? 0 : -look->tab_drop;
-        drop.speed = 0;
+        if (last_selected >= 0 && still_for > TAB_CALM_SECONDS) {
+            drop.value = -look->tab_drop;
+            drop.speed = 0;
+        }
         last_selected = selected;
+        still_for = 0.0f;
     }
+    still_for += look_dt;
     look_step(&drop, 0, 500, 16);
     int down = lroundf(drop.value);
     if (look->tab) {
@@ -477,11 +502,18 @@ static void draw_tabs (void) {
     type_t type = look->tab_text;
     type.align = ALIGN_CENTER;
     for (int i = 0; i < count; i++) {
-        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (i == selected ? down : 0), width[i], tab_names[i]);
+        // The name changes its color when the moving tab is behind most of it.
+        float name_x = x[i] + (room / 2), name_width = width[i] - room;
+        float covered = fminf(name_x + name_width, tab_x.value + tab_width.value) - fmaxf(name_x, tab_x.value);
+        bool on = covered > name_width / 2;
+        look_text(&type, on ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (on ? down : 0), width[i], tab_names[i]);
     }
 }
 
 void look_draw_tabs (const char **names, int count, int selected) {
+    if (count != tab_count || selected != tab_selected) {
+        look_tab_for = 0.0f;
+    }
     tab_names = names;
     tab_count = count;
     tab_selected = selected;
@@ -631,6 +663,28 @@ int look_draw_keys (const char *text, int x, int y, int width, bool measure) {
     return all;
 }
 
+int look_draw_key_table (const char *text, int x, int y, int width, int text_color, bool measure) {
+    enum { ROW = KEY_HEIGHT + 4 };
+    int height = 0;
+    for (; *text; height += ROW) {
+        size_t line = strcspn(text, "\n");
+        for (const char *at = text, *end = text + line; at < end;) {
+            const char *gap = strstr(at, "  ");
+            size_t length = (gap && gap < end ? gap : end) - at;
+            char plain[ACTION_CHARS + 12];
+            action_t key = { 0 };
+            snprintf(plain, sizeof(plain), "%.*s", (int)length, at);
+            if (!measure && parse_action(&key, plain)) {
+                draw_action(&key, x + (at == text ? 0 : width / 2), y + height, text_color, false);
+            }
+            at += length;
+            at += strspn(at, " ");
+        }
+        text += line + (text[line] == '\n');
+    }
+    return height;
+}
+
 /** The order of the keys is the same on all screens. */
 static void add_action (const char *text, size_t length) {
     static const char *keys[] = { "A", "B", "Start", "R", "Z", "L" };
@@ -688,8 +742,9 @@ void look_draw_status (const char *text) {
     }
 }
 
-void look_draw_note (const char *text) {
-    if (look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
+void look_draw_note (const char *text, bool warning, bool is_welcome) {
+    // The slip is for a game that comes back
+    if (is_welcome && look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
         strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;
@@ -697,6 +752,7 @@ void look_draw_note (const char *text) {
     strlcpy(status, text, sizeof(status));
     is_clock = false;
     has_status = is_note = true;
+    is_warning = warning;
 }
 
 void look_draw_position (int selected, int count) {

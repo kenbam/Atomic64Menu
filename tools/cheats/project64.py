@@ -18,11 +18,14 @@ OPTION = re.compile(r'([0-9A-F]{2,4}) (.+)', re.I)
 CRASHES = re.compile(r'\b(will|can|could|may|might|cause|or|and)\b.*(\bcrash|\bfreez|\bhang)', re.I)
 HELPS = re.compile(r'\bfix(es)?\b|if emulator hangs', re.I)
 CORRECTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corrections.txt')
+ANY = -1                # In place of an address: the game stops with any cheat
+NOTE_LETTERS = 51       # What fits on a line in the Classic look
 
 
 class Entry:
     def __init__(self, path):
         self.path, self.codes, self.options, self.note = path, [], [], ''
+        self.again = False      # A correction that is also in the database
 
     def cheats(self):
         """One cheat, or one for each choice. None if a choice doesn't fit the codes."""
@@ -78,8 +81,8 @@ def join_parts(entries):
     return out
 
 
-def read(folder):
-    """{check code: (file name, [Entry])}"""
+def read(folder, left_out=None, corrections=CORRECTIONS):
+    """{check code: (file name, [Entry])}. LEFT_OUT gets the entries that corrections.txt takes out, {check code: [Entry]}."""
     games = {}
     for path in sorted(glob.glob(os.path.join(glob.escape(folder), '*.cht'))):
         entries, entry = None, None
@@ -103,7 +106,7 @@ def read(folder):
                     entry.options.append((match[1], match[2]))
     for _, entries in games.values():
         entries[:] = [entry for entry in entries if not CRASHES.search(entry.note) or HELPS.search(entry.note)]
-    return corrected(games)
+    return corrected(games, corrections, left_out)
 
 
 def read_corrections(path=CORRECTIONS):
@@ -114,23 +117,44 @@ def read_corrections(path=CORRECTIONS):
             line = line.partition('#')[0].strip()
             if line.startswith('['):
                 wrong, entries = out.setdefault(line[1:17], (set(), []))
+            elif line.startswith('note '):
+                pass        # read_notes()
             elif line.startswith('without '):
-                wrong.add(int(line[8:], 16))
+                wrong.add(ANY if line[8:] == 'any cheat' else int(line[8:], 16))
             elif line:
-                address, value, *name = line.split(' ', 2)
+                again = line.startswith('again ')
+                address, value, *name = line.removeprefix('again ').split(' ', 2)
                 if name:
                     entries.append(Entry(name[0]))
+                    entries[-1].again = again
                 entries[-1].codes.append((int(address, 16), value))
     return out
 
 
-def corrected(games, path=CORRECTIONS):
+def read_notes(path=CORRECTIONS):
+    """{check code: what the menu shows below the cheats}. A note that the screen would cut is an error."""
+    notes, check_code = {}, ''
+    with open(path, encoding='utf-8') as f:
+        for line in f.read().splitlines():
+            if line.startswith('['):
+                check_code = line[1:17]
+            elif line.startswith('note '):
+                notes[check_code] = line[5:].strip()
+                if not notes[check_code].isascii() or len(notes[check_code]) > NOTE_LETTERS:
+                    raise ValueError(f'{path}: the note of {check_code} has to be {NOTE_LETTERS} plain letters or less')
+    return notes
+
+
+def corrected(games, path=CORRECTIONS, left_out=None):
     corrections = read_corrections(path)
     without_unmoved(games, corrections)
     for check_code, (wrong, right) in corrections.items():
         if check_code in games:
             entries = games[check_code][1]
-            entries[:] = right + [entry for entry in entries if not entry.codes or entry.codes[0][0] not in wrong]
+            out = [entry for entry in entries if entry.codes and (entry.codes[0][0] in wrong or ANY in wrong)]
+            if left_out is not None:
+                left_out[check_code] = out
+            entries[:] = right + [entry for entry in entries if entry not in out]
     return games
 
 

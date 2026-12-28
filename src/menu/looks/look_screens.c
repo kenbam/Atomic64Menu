@@ -22,7 +22,7 @@
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
 #define ROWS_NEW        (2)         // In a frame after a jump
-#define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
+#define PAGE_KEEP_FRAMES (3)        // The same on a page, which needs the memory
 #define ROW_GAP_MARGIN  (4)
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
@@ -145,6 +145,8 @@ static const char *describe_folder (void) {
     return text;
 }
 
+static look_cartridge_t cartridge;          // Of the game that is drawn
+
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
@@ -154,7 +156,7 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     cover = cover ? cover : own;
     float width = art_width(place, cover);
     look_art_t it = {
-        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
+        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .cartridge = cartridge, .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
     };
     int pile = 0;
@@ -205,8 +207,9 @@ static component_rect_t draw_photo (const box_t *place, const surface_t *image) 
     surface_t photo = crop_photo(image);
     float width = fminf(place->w, 200.0f * photo.width / photo.height);
     float height = width * photo.height / photo.width, x = place->x - (width / 2), y = place->y - height - border;
-    look_glass(look_area(x - border + 4, y - border + 4, width + (2 * border), height + (2 * border)), RGBA32(0, 0, 0, 110));
-    look_rect(look_area(x - border, y - border, width + (2 * border), height + (2 * border)), RGBA32(236, 234, 228, 255));
+    const area_t paper = look_area(x - border, y - border, width + (2 * border), height + (2 * border));
+    look_shadow((area_t) { paper.x0 + 4, paper.y0 + 4, paper.x1 + 4, paper.y1 + 4 }, paper, 110);
+    look_rect(paper, RGBA32(236, 234, 228, 255));
     look_box(&photo, RGBA32(236, 234, 228, 255), place->x, y + (height / 2), width, 0.0f, 0.0f, 0.0f);
     return (component_rect_t) { x, y, width, height };
 }
@@ -268,7 +271,7 @@ static float scroll_to (int count, int selected, float row, float height, float 
     const look_t *look = look_active;
     // While scrolling fast and at the end, the selected one has to stay visible.
     float low = ((selected + 1) * row) + room - height, high = selected * row;
-    look_step(&scroll, fmaxf(low, fminf(high, top * row)), look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
+    look_step(&scroll, fmaxf(low, fminf(high, top * row)), look->scroll_stiffness ? look->scroll_stiffness : 1200.0f, look->scroll_stiffness ? look->scroll_damping : 70.0f);
     scroll.value = fmaxf(low, fminf(high, scroll.value));
     return scroll.value;
 }
@@ -295,7 +298,9 @@ static void redraw_list_at_once (void) {
     static uint32_t frame = 0;
     if (look_active->bar_over_text && fabsf(scroll.speed) > 20.0f) {
         frame++;
-        canvas_custom(rows_clip, draw_nothing, &frame, sizeof(frame));
+        area_t area = rows_clip;
+        area.x0 = look_active->is_ground_seen ? look_active->list.x : area.x0;      // The ground is drawn too
+        canvas_custom(area, draw_nothing, &frame, sizeof(frame));
     }
 }
 
@@ -353,7 +358,7 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
             return;
         }
     }
-    look_text_note(type, row->color, row->text_x, base, width, text->text, text->note);
+    look_text_note(type, row->color, row->text_x, base, width, text->text, row->hide_note ? "" : text->note);
 }
 
 /** Rows that aren't selected, as pictures. */
@@ -369,6 +374,7 @@ static row_picture_t row_pictures[ROW_PICTURES];
 static uint32_t row_frame = 0;
 static int new_rows = 0;                // Pictures made for them in this frame
 static int frames_without_list = 0;
+static int details = 0;                 // Rows up to this far from the selected one have more than a name
 
 int look_rows_memory (void) {
     int bytes = 0;
@@ -381,8 +387,13 @@ int look_rows_memory (void) {
 void look_rows_poll (bool is_page) {
     frames_without_list++;
     if (row_pictures[0].picture.buffer && frames_without_list >= (is_page ? PAGE_KEEP_FRAMES : ROW_KEEP_FRAMES)) {
-        rspq_wait();
-        look_rows_free();
+        // Waiting for the RDP would take the time of a whole frame.
+        for (int i = 0; i < ROW_PICTURES; i++) {
+            if (row_pictures[i].picture.buffer) {
+                canvas_call_deferred(free_uncached, row_pictures[i].picture.buffer);
+            }
+            row_pictures[i] = (row_picture_t) { 0 };
+        }
     }
 }
 
@@ -429,8 +440,10 @@ static void find_gap (row_picture_t *it, const look_row_t *row, const list_row_t
     int width = text->detail[0] && !row->hide_detail ? look_text_width(&look->detail, text->detail) + 1 : 0;
     float end = row->text_x + look_text_width(&look->row_text, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
     it->gap_x0 = MIN(it->picture.width, (int)fmaxf(end, row->drawn_to) + ROW_GAP_MARGIN);
-    it->gap_x1 = width ? (int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN : it->picture.width;
-    it->gap_x1 &= ~3;       // Textures begin at a multiple of 8 bytes.
+    it->gap_x1 = it->picture.width;
+    if (width) {
+        it->gap_x1 = ((int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN) & ~3;      // Textures begin at a multiple of 8 bytes.
+    }
     if (!look->is_ground_seen || it->gap_x1 - it->gap_x0 < 2 * ROW_GAP_MARGIN) {
         it->gap_x0 = it->gap_x1 = it->picture.width;
     }
@@ -546,6 +559,8 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     bool is_other = kept[selected % LIST_WINDOW_ROWS] == selected + 1 && !waits[selected % LIST_WINDOW_ROWS] && (now.game != last_now->game ||
         strcmp(now.text, last_now->text) != 0 || strcmp(now.note, last_now->note) != 0 || strcmp(now.detail, last_now->detail) != 0);
     bool is_same = !is_other && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    bool is_new = frames_without_list > 1 || look_tab_for == 0.0f;     // A list that only changed keeps its details
+    details = !look_active->detail_rows ? LIST_WINDOW_ROWS : is_new ? 0 : MIN(LIST_WINDOW_ROWS, details + look_active->detail_rows);
     int missing = 0;
     for (int i = first; i <= last; i++) {
         missing += kept[i % LIST_WINDOW_ROWS] != i + 1;
@@ -601,8 +616,9 @@ void look_draw_empty (const char *text) {
     type.align = ALIGN_CENTER;
     const box_t *list = &look->list;
     int y = list->y + (list->h / 3);
-    y += look_text_block(&type, type.color, list->x + 24, y, list->w - 48, 90, first) + 10;
+    y += look_text_block(&type, look->body.color, list->x + 24, y, list->w - 48, 90, first) + 10;
     type.font = look->fact.font;
+    type.spacing = 0;
     look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
 }
 
@@ -648,6 +664,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     selected = MAX(0, MIN(selected, count - 1));
     const float height = look->row_height;
     float grow = look->selected_height ? look->selected_height - height : 0;
+    if (frames_without_list > 1 || look_tab_for == 0.0f) {
+        scroll.started = bar.started = false;   // Another list starts at its place
+    }
     float from = scroll_to(count, selected, height, list->h, (grow / 2) + look->row_spread);
     if (look->bar_stiffness > 0.0f) {
         look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
@@ -663,6 +682,13 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     const list_row_t *now = &rows[selected % LIST_WINDOW_ROWS];
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
+    // While the button is held, the selected row glides with the list, until it is at its place again.
+    static bool glides = false;
+    bool did_glide = glides;
+    glides = look->bar_stiffness > 0.0f && !look->bar_over_text && (is_rushing || (glides && fabsf(bar.value - (selected * height)) >= 1.0f));
+    if (glides && !did_glide && abs(selected - last_selected) == 1) {
+        bar.value = last_selected * height;     // Where it was drawn last
+    }
     last_selected = selected;
     look_covers_wait(is_rushing);
 
@@ -696,6 +722,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
     look_row_t *drawn = lists->drawn;
     static const list_row_t *texts[LIST_WINDOW_ROWS];
+    static bool has_picture[LIST_WINDOW_ROWS];      // Only the text on the bar is missing.
+    bool is_moving = fabsf(scroll.speed) > 20.0f || fabsf(bar.speed) > 20.0f;
     int drawn_count = 0;
     row_frame++;
     if (look->row_ground.a || look->get_row_ground) {
@@ -706,44 +734,53 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     frames_without_list = 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
     for (int i = first; i <= last + !look->bar_over_text; i++) {
-        if (i == selected && !look->bar_over_text) {
+        if (i == selected && !look->bar_over_text && (!glides || fabsf(bar.value - (selected * height)) < height / 2)) {
             continue;
         }
         int index = i <= last ? i : selected;
         const list_row_t *text = &rows[index % LIST_WINDOW_ROWS];
-        bool on = index == selected;
+        bool on = index == selected && (look->bar_over_text || i > last), is_name = abs(index - selected) > details;
         float away = on ? 0.0f : fmaxf(-1.0f, fminf(1.0f, index - (bar.value / height)));
-        float y = (index * height) - from + (away * (look->row_spread + (grow / 2)));
+        float y = (on && glides ? bar.value : index * height) - from + (away * (look->row_spread + (grow / 2)));
         if (y + height < 4 || y > list->h - 4) {
             continue;
         }
         float out = on ? lift.value : 0.0f;
         look_row_t row = {
             .x = list->x, .y = list->y + y - (grow * out / 2), .w = list->w, .h = height + (grow * out),
-            .out = out, .bar = text->bar, .game = text->game, .name = text->text, .selected = on, .is_folder = text->is_folder,
+            .out = out, .bar = is_name ? 0.0f : text->bar, .game = text->game, .name = text->text, .selected = on, .is_folder = text->is_folder,
             .moves = fabsf(scroll.speed) > 20.0f,
             .text_x = list->x + look->row_indent, .text_right = list->x + list->w - look->row_indent,
             .color = on && !look->bar_over_text ? look->row_selected_color : look->row_text.color,
             .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
+            .hide_detail = is_name, .hide_note = is_name,
         };
         bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
-        if (!on && !is_under_bar && draw_row_picture(&row, text)) {
+        bool is_plain = !on && !is_under_bar;
+        look_row_t plain = row;
+        plain.selected = false;
+        if (is_plain && !is_name && draw_row_picture(&plain, text)) {
             continue;
         }
         if (look->row) {
             look->row(&row);
         }
+        // After it, so that nothing the look draws for a row can cover the name.
+        bool is_drawn = !is_plain && !is_name && look->bar_over_text && is_moving && draw_row_picture(&plain, text);
         if (!look->bar_over_text) {
             draw_row_text(&row, text);
         } else if (drawn_count < LIST_WINDOW_ROWS) {
             drawn[drawn_count] = row;
+            has_picture[drawn_count] = is_drawn;
             texts[drawn_count++] = text;
         }
     }
     if (look->bar_over_text) {
         // Texts are drawn faster when nothing else comes between them.
         for (int i = 0; i < drawn_count; i++) {
-            draw_row_text(&drawn[i], texts[i]);
+            if (!has_picture[i]) {
+                draw_row_text(&drawn[i], texts[i]);
+            }
         }
         look->selection(bar_area, bar.speed);
         if (area_intersect(&rows_clip, &bar_area)) {
@@ -849,11 +886,8 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         look->shelves(shelves, count, first, selected);
         return;
     }
-    int game = -1;
-    if (selected >= first && selected < first + count && shelves[selected - first].count > 0) {
-        const look_shelf_t *now = &shelves[selected - first];
-        game = now->games[now->selected];
-    }
+    const look_shelf_t *now = selected >= first && selected < first + count ? &shelves[selected - first] : NULL;
+    int game = now && now->count > 0 ? now->games[now->selected] : -1;
     look_cover(game);
     step_motion(game, 1);
     for (int i = 0; i < count; i++) {
@@ -891,9 +925,45 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         if (look_text_width(&look->body, hook) <= room) {
             look_text(&look->body, look->body.color, about->x, about->y + 36, room, hook);
         }
-    } else {
-        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, "No games found");
+    } else if (now) {
+        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, now->nothing);
+        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, now->nothing_more);
     }
+}
+
+/** Its buttons and how to save, because there is nothing else to say about it. */
+static void draw_about_emulated (const box_t *box, const look_game_t *game) {
+    const look_t *look = look_active;
+    int y = box->y, bottom = box->y + box->h;
+    if (!look->game_title.w) {
+        const type_t *type = look_text_width(&look->big_title, game->title) > box->w ? &look->title : &look->big_title;
+        y += look_text_block(type, look->big_title.color, box->x, y, box->w, box->h / 3, game->title) + look->fact_gap;
+    }
+    if (game->problem) {
+        look_text_block(&look->body, look->fact.color, box->x, y + look->body_gap, box->w, bottom - y, game->problem);
+        return;
+    }
+    const char *never = look->never_started ? look->never_started : look->never_played;
+    y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 48, game->played[0] ? game->played : never);
+    int keys = game->keys ? look_draw_key_table(game->keys, 0, 0, box->w, 0, true) : 0;
+    box_t note = look->game_note;
+    if (game->chosen[0] && bottom - y - keys > (note.w ? 24 : 96)) {
+        y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 30, game->chosen);
+    }
+    if (look->session_height) {
+        look_rect((area_t) { box->x, y + 3, box->x + box->w, y + 5 }, look->colors[look->session.color]);
+        y += 8;
+    }
+    if (keys) {
+        look_draw_key_table(game->keys, box->x, y + 2, box->w, look->big_title.color, false);
+        y += keys + 2;
+    }
+    if (note.w) {
+        note.y = look->buttons.y + (game->button_count * (BUTTONS_HEIGHT / BUTTONS_MAX)) + 6;
+    } else {
+        note = (box_t) { box->x, y + look->body_gap, box->w, bottom - y - look->body_gap };
+    }
+    look_text_block(&look->body, look->body.color, note.x, note.y, note.w, note.h, game->text);
 }
 
 /** The last play sessions at the end of the box, or where the game was suspended. Returns their height. */
@@ -971,6 +1041,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
     }
     component_rect_t photo = { 0 };
     surface_t cropped;
+    cartridge = game->cartridge;
     if (game->is_photo && game->art && !look->game_name) {
         photo = draw_photo(&look->game_art, game->art);
     } else if (game->is_photo && game->art) {
@@ -980,7 +1051,15 @@ component_rect_t look_draw_game (const look_game_t *game) {
     } else {
         draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     }
-    draw_about_panel(&look->game_about);
+    cartridge = LOOK_CARTRIDGE_N64;
+    box_t about = look->game_about, buttons = look->buttons;
+    int step = MIN(buttons.h, BUTTONS_HEIGHT / BUTTONS_MAX);    // One can appear while the page is open
+    if (game->is_emulated && !look->game_note.w) {
+        // It has two buttons at most, and more text.
+        about.h += 2 * step;
+        buttons.y += 2 * step;
+    }
+    draw_about_panel(&about);
     const box_t *big = &look->game_title;
     if (look->game_name) {
         look->game_name(game);
@@ -991,25 +1070,26 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text_block(fits, STL_DARK, big->x + 3, y + 3, big->w, big->h, game->title);
         look_text_block(fits, look->big_title.color, big->x, y, big->w, big->h, game->title);
     }
-    box_t about = look->game_about;
     const char *place = game->place ? game->place : "";
     int sessions = draw_sessions(&about, game->sessions, place);
     about.h -= sessions;
     if (sessions ? !place[0] : place[0]) {
         played = place;     // Said there already, or not said yet
     }
-    draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
+    if (game->is_emulated) {
+        draw_about_emulated(&about, game);
+    } else {
+        draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
+    }
 
-    const box_t *b = &look->buttons;
-    int step = MIN(b->h, BUTTONS_HEIGHT / BUTTONS_MAX);     // One can appear while the page is open
     for (int i = 0; i < game->button_count; i++) {
         bool on = i == game->button_selected;
-        area_t area = look_area(b->x, b->y + (i * step), b->w, step - 5);
+        area_t area = look_area(buttons.x, buttons.y + (i * step), buttons.w, step - 5);
         if (look->button) {
             look->button(area, on);
         }
         int color = on ? look->button_selected_color : look->button_text.color;
-        look_text(&look->button_text, color, b->x + 8, area.y0 + ((step - 5) / 2) + look->row_base, b->w - 16, game->buttons[i]);
+        look_text(&look->button_text, color, buttons.x + 8, area.y0 + ((step - 5) / 2) + look->row_base, buttons.w - 16, game->buttons[i]);
     }
 
     if (photo.width) {

@@ -9,6 +9,8 @@
 #include <unistd.h>
 
 typedef uint8_t BYTE;
+typedef uint32_t DWORD;
+DWORD ff_wtoupper(DWORD uni);     // In ffunicode.c of FatFs
 typedef enum { FR_OK = 0, FR_DISK_ERR, FR_INT_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME, FR_DENIED } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
@@ -33,6 +35,7 @@ static inline FRESULT f_mkdir(const char *path) {
 #define FA_READ     0x01
 #define FA_WRITE    0x02
 #define FA_CREATE_NEW   0x04
+#define FA_CREATE_ALWAYS 0x08
 typedef struct {
     struct { uint64_t objsize; uint32_t sclust; BYTE stat; } obj;
     BYTE flag;
@@ -57,6 +60,7 @@ static inline FRESULT f_write(FIL *file, const void *data, UINT length, UINT *wr
 
 typedef struct {
     uint64_t fsize;
+    uint16_t fdate, ftime;
     uint8_t fattrib;
     char fname[256];
 } FILINFO;
@@ -70,7 +74,17 @@ static inline FRESULT f_stat(const char *path, FILINFO *info) {
     return FR_OK;
 }
 
+// No test here reads sectors.
+#define FS_FAT32    3
+#define FS_EXFAT    4
 typedef struct {
+    BYTE fs_type, pdrv, *dirbuf, win[512];
+    uint32_t winsect, n_fatent, database, csize;
+} FATFS;
+
+typedef struct {
+    struct { FATFS *fs; uint32_t sclust; } obj;
+    uint32_t dptr, sect;
     DIR *handle;
     char path[4096];
 } fat_dir_t;
@@ -78,6 +92,7 @@ typedef struct {
 
 static inline FRESULT f_opendir(DIR *dir, const char *path) {
     snprintf(dir->path, sizeof(dir->path), "card%s", path);
+    dir->obj.fs = NULL;
     dir->handle = opendir(dir->path);
     return dir->handle ? FR_OK : errno == ENOENT ? FR_NO_PATH : FR_DISK_ERR;
 }

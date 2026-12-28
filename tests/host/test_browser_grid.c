@@ -14,6 +14,7 @@
 #define ROM_INFO_H__
 #define VIEWS_H__
 #define UTILS_H__
+#define REMOTE_H__
 
 #define MAX(a, b)       ((a) > (b) ? (a) : (b))
 #define MIN(a, b)       ((a) < (b) ? (a) : (b))
@@ -23,7 +24,7 @@
 
 typedef struct {
     const char *storage_prefix;
-    struct { bool go_up, go_down, go_left, go_right, go_fast; } actions;
+    struct { bool go_up, go_down, go_left, go_right, go_fast, repeated; } actions;
 } menu_t;
 typedef struct component_boxart { bool loading; surface_t *image; char *path; bool try_again; } component_boxart_t;
 typedef struct { float x, y, width, height; } component_rect_t;
@@ -52,6 +53,7 @@ enum { VISIBLE_AREA_X0 = 32, VISIBLE_AREA_Y0 = 24, VISIBLE_AREA_X1 = 608, TAB_HE
 #define BOXART_PLACES       (15)
 
 #define data_cache_hit_invalidate(address, size)    ((void)0)
+#define remote_note(...)                            ((void)0)
 #define rspq_wait()                                 ((void)0)
 #define canvas_call_deferred(function, arg)         function(arg)
 #define canvas_fill(...)                            draw_nothing(0, __VA_ARGS__)
@@ -76,7 +78,7 @@ enum { VISIBLE_AREA_X0 = 32, VISIBLE_AREA_Y0 = 24, VISIBLE_AREA_X1 = 608, TAB_HE
 static void draw_nothing(int first, ...) { }
 static void ui_components_cover_move_stop(void) { }
 
-static bool is_expanded, pack_missing, pack_unreadable, try_later;
+static bool is_expanded, pack_missing, pack_gave_up, pack_unreadable, try_later;
 static bool card_fails, file_exists_now;
 static int reads, looks, image_loads, folder_games;
 static uint32_t ticks;
@@ -165,6 +167,14 @@ file_state_t file_get_state(const char *path, int64_t *size) {
     return card_fails ? FILE_ERROR : file_exists_now ? FILE_FOUND : FILE_MISSING;
 }
 
+static game_picture_t picture;
+static int folder_reads;         // Frames until the folder is read
+static bool folder_fails;
+int game_check_add_picture(const char *path) { return 0; }
+game_picture_t game_check_get_picture(int number) { return folder_reads > 0 || folder_fails ? PICTURE_LATER : picture; }
+bool game_check_is_failing(void) { return folder_fails; }
+bool game_check_poll(void) { return folder_reads == 0 || --folder_reads == 0; }
+
 static library_game_t game;
 int library_index_find(const char *path, uint64_t check_code) { return -1; }
 const library_game_t *library_index_get(int index) { return &game; }
@@ -176,6 +186,7 @@ int library_index_find_in_folder(const char *folder, uint16_t *found, int count)
 
 void cover_pack_open(const char *prefix) { }
 bool cover_pack_is_missing(void) { return pack_missing; }
+bool cover_pack_gave_up(void) { return pack_gave_up; }
 bool cover_pack_is_unreadable(void) { return pack_unreadable; }
 
 surface_t *cover_pack_load(const char *path) {
@@ -216,11 +227,11 @@ static grid_file_t get_path(void *arg, int index, char *out, size_t size) {
 static bool is_gone(void *arg, int index) { return gone; }
 
 /** Returns the number of frames in which there was something to do. */
-static int run(int seconds) {
+static int run_frames(int frames) {
     static menu_t menu = { .storage_prefix = "sd:" };
     browser_grid_list_t list = { .id = &menu, .count = 1, .get_path = get_path, .is_gone = is_gone };
     int busy = 0;
-    for (int i = 0; i < seconds * 60; i++) {
+    for (int i = 0; i < frames; i++) {
         ticks += i & 1;
         steps_in_frame = 0;
         busy += browser_grid_prepare(&menu, &list, false);
@@ -228,14 +239,19 @@ static int run(int seconds) {
     return busy;
 }
 
+static int run(int seconds) { return run_frames(seconds * 60); }
+
 static void start(const char *new_path) {
     browser_grid_clear();
+    browser_grid_forget_missing();
     browser_grid_refresh();
     path = new_path;
     is_expanded = true;
     surfaces = 1000;
-    pack_missing = pack_unreadable = try_later = card_fails = file_exists_now = gone = false;
-    reads = looks = image_loads = folder_games = 0;
+    pack_missing = pack_gave_up = pack_unreadable = try_later = card_fails = file_exists_now = gone = false;
+    reads = looks = image_loads = folder_games = folder_reads = 0;
+    picture = PICTURE_POSSIBLE;
+    folder_fails = false;
 }
 
 static component_boxart_t *make_image(bool try_again) {
@@ -257,6 +273,27 @@ int main(void) {
     start("a.z64");
     pack_missing = file_exists_now = true;
     assert(run(10) == 6 && reads == 1 && looks == 1);
+
+    // Files change in the middle of the search. It starts again, or it would miss what is new.
+    start("a.z64");
+    pack_missing = file_exists_now = true;
+    for (int i = 0; image_search.state.step < 3; i++) {
+        run_frames(1);
+        assert(i < 10);
+    }
+    browser_grid_forget_missing();
+    assert(image_search.key == 0 && image_search.state.step == 0);
+    assert(run(10) == 5 && looks == 1);
+
+    // An image that is damaged may have been replaced.
+    start("a.nes");
+    pack_missing = true;
+    next_image = make_image(false);
+    run(10);
+    assert(slots[0].boxart && looks == 1);
+    browser_grid_forget_missing();
+    run(10);
+    assert(looks > 1);
 
     // The card can't be read for a while.
     start("a.z64");
@@ -290,6 +327,49 @@ int main(void) {
     pack_missing = true;
     assert(run(10) == 6 && looks == 4);
 
+    // Two of them are next to the game. Its folder is read first.
+    start("a.nes");
+    pack_missing = true;
+    picture = PICTURE_NONE;
+    folder_reads = 20;
+    assert(run(10) >= 20 && looks == 2);
+
+    // Nobody looks again when the tab opens the next time, until files have changed.
+    browser_grid_clear();
+    browser_grid_refresh();
+    assert(run(10) == 1 && looks == 2 && !is_cover_loading(NULL, get_key(&(browser_grid_list_t) { .count = 1, .get_path = get_path }, 0)));
+    browser_grid_forget_missing();
+    assert(run(10) > 1 && looks == 4);
+    browser_grid_forget_missing();      // Also without another tab in between
+    assert(run(10) > 1 && looks == 6);
+
+    // While the folder can't be read, the tile shows the name. Later the picture comes.
+    start("a.nes");
+    pack_missing = true;
+    folder_reads = 1000;
+    run(1);
+    assert(tile_waits(0, slots[0].key, &slots[0], false, true));
+    folder_reads = 0;
+    folder_fails = true;
+    run(1);
+    assert(slots[0].key && !tile_waits(0, slots[0].key, &slots[0], false, true));
+    folder_fails = false;
+    slots[0].failed = false;
+    assert(is_cover_loading(&slots[0], slots[0].key) && !tile_waits(0, slots[0].key, &slots[0], false, true));   // The name stays
+    slots[0].failed = true;
+    next_image = make_image(false);
+    run(2);
+    assert(image_loads == 1);
+
+    // A cover that couldn't be read is not a missing one.
+    start("a.nes");
+    pack_missing = pack_gave_up = true;
+    run(10);
+    pack_missing = pack_gave_up = false;
+    browser_grid_clear();
+    run(1);
+    assert(slots[0].cover);
+
     // Without an Expansion Pak, a cover that has no room is not freed while the cartridge still writes it.
     start("a.z64");
     is_expanded = false;
@@ -322,6 +402,23 @@ int main(void) {
         run(3);
         assert(slots[0].cover && run(10) == 0);
     }
+
+    // A held direction waits between rows, a new press doesn't.
+    menu_t menu = { .actions = { .go_down = true } };
+    int selected = 0;
+    assert(browser_grid_move(&menu, &selected, 1000) && browser_grid_move(&menu, &selected, 1000) && selected == 2 * COLUMNS);
+    menu.actions.repeated = true;
+    ticks += ROW_TICKS - 1;
+    assert(!browser_grid_move(&menu, &selected, 1000));
+    ticks++;
+    assert(browser_grid_move(&menu, &selected, 1000) && selected == 3 * COLUMNS);
+    menu.actions.go_fast = menu.actions.go_left = true;
+    ticks += ROW_TICKS;
+    assert(!browser_grid_move(&menu, &selected, 1000) && !menu.actions.go_left);    // It would change the tab
+    ticks += PAGE_TICKS - ROW_TICKS;
+    assert(browser_grid_move(&menu, &selected, 1000) && selected == (3 * COLUMNS) + PAGE);
+    menu.actions = (typeof(menu.actions)) { .go_right = true, .repeated = true };
+    assert(browser_grid_move(&menu, &selected, 1000) && browser_grid_move(&menu, &selected, 1000));
 
     browser_grid_clear();
     return 0;

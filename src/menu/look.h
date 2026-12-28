@@ -54,6 +54,9 @@ bool look_make_room (void);
 /** @brief Whether somebody still needs the memory of look_make_room(). Only they may give it back. */
 bool look_has_made_room (void);
 
+/** @brief How often the pictures of a look were freed. What was recorded before may still draw them. */
+int look_get_images_freed (void);
+
 /** @brief The memory isn't needed any more. */
 void look_made_room (void);
 
@@ -95,6 +98,8 @@ typedef struct {
     char title[96];
     const uint16_t *games;     /**< In the library */
     int count, selected;
+    char nothing[32];          /**< What to say when it is empty and selected */
+    const char *nothing_more;  /**< A second line, or "" */
 } look_shelf_t;
 
 /** @brief The rows on the screen, which start with `first` */
@@ -113,6 +118,21 @@ typedef struct {
 /** @brief Returns false if the look has nothing for it. */
 bool look_draw_player (const look_player_t *player);
 
+/** @brief The cartridges of other systems, drawn for a game without a cover. */
+typedef enum {
+    LOOK_CARTRIDGE_N64,
+    LOOK_CARTRIDGE_NES,
+    LOOK_CARTRIDGE_SNES,
+    LOOK_CARTRIDGE_GAME_BOY,
+    LOOK_CARTRIDGE_GAME_BOY_COLOR,
+    LOOK_CARTRIDGE_MASTER_SYSTEM,
+    LOOK_CARTRIDGE_GAME_GEAR,
+} look_cartridge_t;
+
+/** @brief The shape for a height of `w` times look_cartridge_height(). Works in Classic too. Returns the empty part of its label. */
+area_t look_draw_cartridge (look_cartridge_t cartridge, float x, float bottom, float w, color_t shell, color_t label);
+float look_cartridge_height (look_cartridge_t cartridge);
+
 /** @brief For the page of a game. Texts can be empty, but not NULL. */
 typedef struct {
     int game;               /**< In the library, or -1 */
@@ -123,6 +143,10 @@ typedef struct {
     const char *place;      /**< "Suspended Dec 26, 5:33 PM". Shown where the play sessions are, if the look has them */
     const char *chosen;     /**< "Virtual pak 2" */
     const char *genre, *text;   /**< For what is not in the library, can be NULL */
+    bool is_emulated;       /**< These are only for such a game. The genre is the name of the system. */
+    const char *problem;    /**< Why it can't start, or NULL */
+    const char *keys;       /**< "C◀: Y  C▲: X" in lines, can be NULL */
+    look_cartridge_t cartridge;
     const surface_t *art;   /**< NULL for the cover from the library */
     bool is_photo;          /**< The art is not the front of the box */
     const char *const *buttons;
@@ -149,11 +173,13 @@ bool look_has_selection (void);         /**< Or rows are marked with a plain col
 #define LOOK_KEYS_HEIGHT    (20)
 /** @brief Draw the controls of a dialog, "A: Delete   B: Cancel", in the middle of `width`. Returns how wide they are. */
 int look_draw_keys (const char *text, int x, int y, int width, bool measure);
+/** @brief Lines with one or two keys: "Z: Pause  A: Fire". Returns the height. */
+int look_draw_key_table (const char *text, int x, int y, int width, int text_color, bool measure);
 /** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
 /** @brief Instead of the clock or the position in a list. */
-void look_draw_note (const char *text);
+void look_draw_note (const char *text, bool warning, bool is_welcome);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
 /** @brief In place of the list when there is nothing in it. What to do about it comes after an empty line. */
 void look_draw_empty (const char *text);
@@ -174,6 +200,7 @@ typedef struct {
     /* For looks that draw the cover too */
     int index;                  /**< In the list */
     bool is_gone;               /**< No longer on the card */
+    bool is_new;                /**< The first frame of this page */
 } look_grid_tile_t;
 
 /** @brief Where a tile stands. The selected one is `grow` wider. */

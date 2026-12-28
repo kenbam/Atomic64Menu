@@ -18,6 +18,7 @@
 #include "game_type.h"
 #include "library_index.h"
 #include "menu_paths.h"
+#include "rom_byte_order.h"
 #include "rom_info.h"
 #include "rom_metadata.h"
 #include "sound.h"
@@ -28,8 +29,6 @@
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
 
-
-#define SWAP_VARS(x0, x1)       { typeof(x0) tmp = (x0); (x0) = (x1); (x1) = (tmp); }
 
 #define PI_CONFIG_BIG_ENDIAN    (0x80371240)
 #define PI_CONFIG_LITTLE_ENDIAN (0x40123780)
@@ -703,28 +702,21 @@ static rom_resolved_path_cache_entry_t *rom_resolved_path_cache_alloc(const char
 
 
 static void fix_rom_header_endianness (rom_header_t *rom_header, rom_info_t *rom_info) {
-    uint8_t *raw = (uint8_t *) (rom_header);
-
     switch (rom_header->pi_dom1_config) {
         case PI_CONFIG_LITTLE_ENDIAN:
             rom_info->endianness = ENDIANNESS_LITTLE;
-            for (size_t i = 0; i < sizeof(rom_header_t); i += 4) {
-                SWAP_VARS(raw[i + 0], raw[i + 3]);
-                SWAP_VARS(raw[i + 1], raw[i + 2]);
-            }
             break;
 
         case PI_CONFIG_BYTE_SWAPPED:
             rom_info->endianness = ENDIANNESS_BYTE_SWAP;
-            for (size_t i = 0; i < sizeof(rom_header_t); i += 2) {
-                SWAP_VARS(raw[i + 0], raw[i + 1]);
-            }
             break;
 
         default:
             rom_info->endianness = ENDIANNESS_BIG;
             break;
     }
+
+    rom_byte_order_fix((uint8_t *)rom_header, sizeof(*rom_header));
 }
 
 static bool compare_id (const match_t *match, rom_header_t *rom_header) {
@@ -1038,20 +1030,7 @@ static bool rom_info_read_header_prefix(const char *path, uint8_t *buf) {
     setbuf(f, NULL);
     bool ok = fread(buf, ROM_HEADER_PREFIX_SIZE, 1, f) == 1;
     fclose(f);
-
-    uint32_t pi_config;
-    memcpy(&pi_config, buf, sizeof(pi_config));
-
-    if (pi_config == PI_CONFIG_LITTLE_ENDIAN) {
-        for (size_t i = 0; i < ROM_HEADER_PREFIX_SIZE; i += 4) {
-            SWAP_VARS(buf[i + 0], buf[i + 3]);
-            SWAP_VARS(buf[i + 1], buf[i + 2]);
-        }
-    } else if (pi_config == PI_CONFIG_BYTE_SWAPPED) {
-        for (size_t i = 0; i < ROM_HEADER_PREFIX_SIZE; i += 2) {
-            SWAP_VARS(buf[i + 0], buf[i + 1]);
-        }
-    }
+    rom_byte_order_fix(buf, ROM_HEADER_PREFIX_SIZE);
     return ok;
 }
 

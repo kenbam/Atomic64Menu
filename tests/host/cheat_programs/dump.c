@@ -80,6 +80,16 @@ int main (int argc, char **argv) {
     map(SP_MEM_BASE, sizeof(sp_mem_t));
     map(ROM_CART_BASE, 0x1000);
     map(CHEAT_PATCHER_ADDRESS, 0x100000);
+#ifdef LIST_HAS_NOTE
+    if (argc > 1 && strcmp(argv[1], "--notes") == 0) {
+        for (int i = 2; i < argc; i++) {
+            cheat_list_t *list = cheat_list_load(argv[i], games[0], &(bool){ false });
+            printf("%s\n", list && list->note ? list->note : "");
+            cheat_list_free(list);
+        }
+        return 0;
+    }
+#endif
     for (int i = 1; i < argc; i++) {
         cheat_list_t *lists[GAMES];
         for (size_t k = 0; k < GAMES; k++) {

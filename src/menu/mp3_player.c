@@ -9,22 +9,19 @@
 
 #include <libdragon.h>
 
+#include "mp3_decoder.h"
+#include "mp3_filter.h"
 #include "mp3_player.h"
+#include "remote.h"
 #include "song_file.h"
 #include "sound.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
 #include "wav64_file.h"
 
-#define MINIMP3_IMPLEMENTATION
-#define MINIMP3_ONLY_MP3
-#include <minimp3/minimp3_ex.h>
-#include <minimp3/minimp3.h>
-
-#define SEEK_PREDECODE_FRAMES   (5)
+#define SEEK_PREDECODE_PIECES   (10)
 #define PROBE_BYTES_MAX         (256 * 1024)    // Without a frame in the first part, it is not an MP3
 #define WAV64_VOLUME            (0.8f)
-#define MP3_MAX_FRAME_SAMPLES   (MINIMP3_MAX_SAMPLES_PER_FRAME / 2)
 
 static const char *wav64_extensions[] = { "wav64", NULL };
 
@@ -44,9 +41,8 @@ typedef struct {
 
     mp3dec_t dec; /**< MP3 decoder */
     mp3dec_frame_info_t info; /**< MP3 frame information */
-    mp3d_sample_t decode_scratch[MINIMP3_MAX_SAMPLES_PER_FRAME]; /**< Scratch buffer for one decoded frame */
 
-    int seek_predecode_frames; /**< Number of frames to pre-decode when seeking */
+    int seek_predecode_pieces; /**< Number of pieces to pre-decode when seeking */
     float duration; /**< Duration in seconds */
     float bitrate; /**< Bitrate of the MP3 file */
 
@@ -63,7 +59,7 @@ static mp3player_t *p = NULL;
  */
 static void mp3player_reset_decoder (mp3player_t *p) {
     mp3dec_init(&p->dec);
-    p->seek_predecode_frames = 0;
+    p->seek_predecode_pieces = 0;
     p->buffer_ptr = p->buffer;
     p->buffer_left = 0;
 }
@@ -72,7 +68,7 @@ static void mp3player_reset_decoder (mp3player_t *p) {
  * @brief Fill the buffer with data from the MP3 file.
  */
 static void mp3player_fill_buffer (mp3player_t *p) {
-    if (feof(p->f) || p->buffer_left >= MAX_FREE_FORMAT_FRAME_SIZE) {
+    if (feof(p->f) || p->buffer_left >= MP3_FRAME_BYTES_MAX) {
         return;
     }
 
@@ -85,11 +81,11 @@ static void mp3player_fill_buffer (mp3player_t *p) {
 }
 
 /**
- * @brief Move past the frame that was just decoded.
+ * @brief Move past the frame that was just found.
  *
  * `frame_bytes` already includes `frame_offset`, the bytes skipped before the frame.
  */
-static void mp3player_consume_frame (void) {
+static void mp3player_consume_frame (mp3player_t *p) {
     size_t used = p->info.frame_bytes;
     if (used > p->buffer_left) {
         used = p->buffer_left;
@@ -106,6 +102,7 @@ static bool mp3player_rewind (void) {
         return false;
     }
     mp3player_reset_decoder(p);
+    mp3_decoder_reset();
     return true;
 }
 
@@ -124,30 +121,21 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
     while (wlen > 0) {
         mp3player_fill_buffer(p);
 
-        int samples = mp3dec_decode_frame(&p->dec, p->buffer_ptr, p->buffer_left, p->decode_scratch, &p->info);
-        mp3player_consume_frame();
+        bool has_piece = mp3_decoder_next(&p->dec, p->buffer_ptr, p->buffer_left, &p->info);
+        mp3player_consume_frame(p);
 
-        if (samples > 0) {
+        if (has_piece) {
             // A frame can differ from the first one, for example in a file made by joining others.
             int channels = p->wave.channels;
-            short *buffer = (short *) (samplebuffer_append(sbuf, samples));
-
-            if (p->seek_predecode_frames > 0) {
-                p->seek_predecode_frames -= 1;
-                memset(buffer, 0, samples * sizeof(short) * channels);
-            } else if (p->info.channels == channels) {
-                memcpy(buffer, p->decode_scratch, samples * sizeof(short) * channels);
-            } else {
-                for (int i = 0; i < samples; i++) {
-                    if (channels == 2) {
-                        buffer[i * 2] = buffer[i * 2 + 1] = p->decode_scratch[i];
-                    } else {
-                        buffer[i] = p->decode_scratch[i * 2];
-                    }
-                }
+            short *buffer = (short *) (samplebuffer_append(sbuf, MP3_PIECE_SAMPLES));
+            if (p->seek_predecode_pieces > 0) {
+                p->seek_predecode_pieces -= 1;
+                memset(buffer, 0, MP3_PIECE_SAMPLES * sizeof(short) * channels);
+                buffer = NULL;
             }
+            mp3_decoder_decode(&p->dec, buffer, channels);
 
-            wlen -= samples;
+            wlen -= MP3_PIECE_SAMPLES;
             rewound = false;
             continue;
         }
@@ -163,7 +151,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
 
         // Nothing left to decode. A broken tail counts as consumed so playback can finish.
         p->buffer_left = 0;
-        int silence = (wlen < MP3_MAX_FRAME_SAMPLES) ? wlen : MP3_MAX_FRAME_SAMPLES;
+        int silence = (wlen < MP3_PIECE_SAMPLES) ? ALIGN(wlen, 8) : MP3_PIECE_SAMPLES;
         short *buffer = (short *) (samplebuffer_append(sbuf, silence));
         memset(buffer, 0, silence * sizeof(short) * p->wave.channels);
         wlen -= silence;
@@ -177,11 +165,9 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
  * @param samples Number of samples.
  */
 static void mp3player_calculate_duration (mp3player_t *p, int samples) {
-    uint32_t frames;
-    int delay, padding;
-
     long data_size = (p->file_size - p->data_start);
-    if (mp3dec_check_vbrtag((const uint8_t *) (p->buffer_ptr), p->info.frame_bytes, &frames, &delay, &padding) > 0 && frames > 0) {
+    uint32_t frames = mp3_decoder_get_frames(p->buffer_ptr, p->info.frame_bytes);
+    if (frames > 0) {
         p->duration = (frames * samples) / (float) (p->info.hz);
         p->bitrate = (data_size * 8) / p->duration;
     } else {
@@ -197,6 +183,7 @@ static void mp3player_calculate_duration (mp3player_t *p, int samples) {
  * @brief Initialize the MP3 player mixer.
  */
 void mp3player_mixer_init (void) {
+    mp3_filter_init();
     mixer_ch_set_limits(SOUND_MP3_PLAYER_CHANNEL, 16, MUSIC_FREQUENCY_MAX, 0);
 }
 
@@ -263,7 +250,8 @@ static mp3player_err_t load_mp3 (mp3player_t *p, const char *path) {
         .loop_len = WAVEFORM_MAX_LEN - 1,
         .read = mp3player_wave_read,
         .ctx = p,
-        .append_units = MP3_MAX_FRAME_SAMPLES,
+        .append_units = MP3_PIECE_SAMPLES,
+        .rsp_written = true,
     };
 
     mp3player_reset_decoder(p);
@@ -277,7 +265,7 @@ static mp3player_err_t load_mp3 (mp3player_t *p, const char *path) {
             return MP3PLAYER_ERR_IO;
         }
 
-        size_t id3v2_skip = mp3dec_skip_id3v2((const uint8_t *) (p->buffer_ptr), p->buffer_left);
+        size_t id3v2_skip = mp3_decoder_get_tag_size(p->buffer_ptr, p->buffer_left);
         if (id3v2_skip > 0) {
             if (fseek(p->f, (-p->buffer_left) + id3v2_skip, SEEK_CUR)) {
                 fclose(p->f);
@@ -307,7 +295,7 @@ static mp3player_err_t load_mp3 (mp3player_t *p, const char *path) {
             break;
         }
         probed += p->info.frame_bytes;
-        mp3player_consume_frame();
+        mp3player_consume_frame(p);
     }
 
     if (fclose(p->f)) {
@@ -360,6 +348,7 @@ mp3player_err_t mp3player_load (char *path) {
     }
 
     mp3player_unload();
+    mp3_decoder_reset();
     char *path_copy = strdup(path);
     if (!path_copy) {
         return MP3PLAYER_ERR_OUT_OF_MEM;
@@ -373,6 +362,8 @@ mp3player_err_t mp3player_load (char *path) {
     p->is_wav64 = is_wav64;
     p->loaded = true;
     sound_music_take_failure();
+    // How much time a song costs depends on its format.
+    remote_song(path, is_wav64 ? (int)p->wav64.wave.frequency : p->info.hz, is_wav64 ? p->wav64.wave.channels : p->info.channels);
     return MP3PLAYER_OK;
 }
 
@@ -452,7 +443,7 @@ bool mp3player_is_finished (void) {
         return !mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
     }
 
-    return feof(p->f) && (p->buffer_left == 0);
+    return feof(p->f) && (p->buffer_left == 0) && !mp3_decoder_has_piece();
 }
 
 /**
@@ -561,6 +552,7 @@ mp3player_err_t mp3player_seek (int seconds) {
     }
 
     mp3player_reset_decoder(p);
+    mp3_decoder_reset();
     mp3player_fill_buffer(p);
     sound_music_flush();
     sound_music_hold(p->paused);
@@ -569,7 +561,7 @@ mp3player_err_t mp3player_seek (int seconds) {
         return MP3PLAYER_ERR_IO;
     }
 
-    p->seek_predecode_frames = (position == (long)(p->data_start)) ? 0 : SEEK_PREDECODE_FRAMES;
+    p->seek_predecode_pieces = (position == (long)(p->data_start)) ? 0 : SEEK_PREDECODE_PIECES;
 
     return MP3PLAYER_OK;
 }

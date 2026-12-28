@@ -1,0 +1,7 @@
+#! screensaver_style=6
+#! screensaver_wait_seconds=5
+wait 900
+record mystify 4 # from 0 to 4 fade 4 quality 20
+wait 320
+record -
+quit

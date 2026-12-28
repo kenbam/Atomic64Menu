@@ -5,17 +5,20 @@
  */
 
 #include <math.h>
+#include <string.h>
 
 #include "scene3d.h"
 #include "strips.h"
 #include "utils/utils.h"
 
 #define CAMERA_DISTANCE (4.5f)
+#define NEAREST         (0.05f)     // From the camera. A division by zero stops the console
 #define FOCAL_LENGTH    (1080.0f)   // In pixels
 #define POINTS_MAX      (16)
 #define SMALL_AREA      (3000.0f)   // Twice the pixels of the first triangle
 #define TILE_WIDTH      (40)        // As much of an image as fits in the texture memory
 #define TILE_HEIGHT     (44)
+#define AREA_MIN        (1.0f)      // Also of the empty triangles where a surface ends in a point or is seen from the edge
 #define MIRROR_LIGHT    (0.30f)
 #define MIRROR_DEPTH    (0.42f)     // The reflection is gone this far below the floor
 
@@ -23,11 +26,15 @@ typedef struct {
     float x, y;
     float shade[4];
     float s, t, inv_w;
-    bool hidden;        // Below the screen, or where the reflection has ended
+    uint8_t outside;    // On which sides of the screen. Below it is also where the reflection has ended.
 } vertex_t;
+
+enum { OUT_LEFT = 1, OUT_RIGHT = 2, OUT_ABOVE = 4, OUT_BELOW = 8 };
 
 static const rdpq_trifmt_t format_plain = { .pos_offset = 0, .shade_offset = 2, .tex_offset = -1, .z_offset = -1 };
 static const rdpq_trifmt_t format_image = { .pos_offset = 0, .shade_offset = 2, .tex_offset = 6, .z_offset = -1 };
+
+#define SHINE_MAX (0.48f)   // Added to an image. The RDP makes a sum of 1.5 or more black.
 
 static const vec3_t light = { -0.42f, 0.57f, 0.70f };
 
@@ -37,13 +44,18 @@ static material_t material;
 static float camera_sin = 0.0f;
 static float camera_cos = 1.0f;
 static float center_x = 320.0f, center_y = 240.0f;
-static float screen_height = 480.0f;
+static float screen_width = 640.0f, screen_height = 480.0f;
 static bool mirrored = false;
 static float mirror_y;
 
 
 static float dot (vec3_t a, vec3_t b) {
     return (a.x * b.x) + (a.y * b.y) + (a.z * b.z);
+}
+
+/** Never 0, so that one can divide by it. */
+static float length_of (vec3_t v) {
+    return sqrtf(fmaxf(NEAREST * NEAREST, dot(v, v)));
 }
 
 static vec3_t rotate (const pose_t *pose, vec3_t v) {
@@ -69,16 +81,17 @@ static vec3_t to_camera (vec3_t p) {
 }
 
 static void place (vertex_t *v, vec3_t world) {
-    v->hidden = false;
+    bool is_below = false;
     if (mirrored) {
-        v->hidden = world.y - mirror_y > MIRROR_DEPTH;
+        is_below = world.y - mirror_y > MIRROR_DEPTH;
         world.y = (2.0f * mirror_y) - world.y;
     }
     vec3_t p = to_camera(world);
-    v->inv_w = 1.0f / (CAMERA_DISTANCE - p.z);
+    v->inv_w = 1.0f / fmaxf(NEAREST, CAMERA_DISTANCE - p.z);
     v->x = center_x + (p.x * FOCAL_LENGTH * v->inv_w);
     v->y = center_y - (p.y * FOCAL_LENGTH * v->inv_w);
-    v->hidden = v->hidden || v->y > screen_height;
+    v->outside = (v->x < 0.0f ? OUT_LEFT : v->x > screen_width ? OUT_RIGHT : 0) |
+        (is_below || v->y > screen_height ? OUT_BELOW : v->y < 0.0f ? OUT_ABOVE : 0);
 }
 
 /** Twice the pixels of a triangle, negative when it is seen from behind. */
@@ -88,16 +101,20 @@ static float get_area (const vertex_t *a, const vertex_t *b, const vertex_t *c) 
 }
 
 static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
-    return get_area(a, b, c) > 0.0f;
+    return get_area(a, b, c) > AREA_MIN;
+}
+
+float scene3d_get_light (vec3_t normal, const material_t *of) {
+    return of->ambient + (of->diffuse * fmaxf(0.0f, dot(normal, light)));
 }
 
 /** Light from one lamp at the top left, with a highlight that moves over the surface. */
 static void get_light (vec3_t world, vec3_t normal, float *diffuse, float *shine) {
-    *diffuse = material.ambient + (material.diffuse * fmaxf(0.0f, dot(normal, light)));
+    *diffuse = scene3d_get_light(normal, &material);
     vec3_t eye = { -world.x, (CAMERA_DISTANCE * camera_sin) - world.y, (CAMERA_DISTANCE * camera_cos) - world.z };
-    float scale = 1.0f / sqrtf(dot(eye, eye));
+    float scale = 1.0f / length_of(eye);
     vec3_t half = { (eye.x * scale) + light.x, (eye.y * scale) + light.y, (eye.z * scale) + light.z };
-    float h = fmaxf(0.0f, dot(normal, half)) / sqrtf(dot(half, half));
+    float h = fmaxf(0.0f, dot(normal, half)) / length_of(half);
     for (int i = 0; i < material.sharpness; i++) {
         h *= h;
     }
@@ -122,11 +139,23 @@ pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float 
     return pose;
 }
 
+void scene3d_face (pose_t *pose, vec3_t right, vec3_t down, vec3_t normal) {
+    *pose = (pose_t) {
+        .rotation = { { right.x, right.y, right.z }, { -down.x, -down.y, -down.z }, { normal.x, normal.y, normal.z } },
+        .position = pose->position, .scale = pose->scale,
+    };
+}
+
+float scene3d_get_scale (float pixels) {
+    return pixels * CAMERA_DISTANCE / FOCAL_LENGTH;
+}
+
 void scene3d_set_camera (float down, float screen_x, float screen_y) {
     camera_sin = sinf(down);
     camera_cos = cosf(down);
     center_x = screen_x;
     center_y = screen_y;
+    screen_width = display_get_width();
     screen_height = display_get_height();
 }
 
@@ -142,7 +171,7 @@ float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal) {
         n.y = -n.y;
     }
     vec3_t eye = { -p.x, (CAMERA_DISTANCE * camera_sin) - p.y, (CAMERA_DISTANCE * camera_cos) - p.z };
-    return dot(n, eye) / sqrtf(dot(eye, eye));
+    return dot(n, eye) / length_of(eye);
 }
 
 bool scene3d_is_mirrored (void) {
@@ -154,28 +183,78 @@ void scene3d_mirror (bool enabled, float floor_y) {
     mirror_y = floor_y;
 }
 
-/** The lower or the higher of the two nearest shades of the screen, with `up` of the difference added. */
-static int shade_near (float value, float up) {
-    int level = (value * 31.0f / 255.0f) + up;
+/** One of the two nearest shades of the screen. The value has 16 more bits. `up` is in parts of 1024 of one of the 32 steps. */
+static inline int shade_near (int value, int up) {
+    int level = (((value >> 6) * 31 / 255) + up) >> 10;
     return MIN(level, 31) << 3;
 }
 
+typedef struct {
+    color_t top;
+    int y0, step_r, step_g, step_b;
+} gradient_t;
+
+static gradient_t get_gradient (int y0, int y1, color_t top, color_t bottom) {
+    #define STEP(c) (((bottom.c - top.c) * 65536) / (y1 - y0))
+    return (gradient_t) { top, y0, STEP(r), STEP(g), STEP(b) };
+    #undef STEP
+}
+
+/** The two colors that alternate in this line and the next one. That is enough to hide the steps. */
+static inline void get_shades (const gradient_t *it, int y, color_t shades[2]) {
+    static const int up[2][2] = { { 128, 640 }, { 896, 384 } };
+    int below = y - it->y0;
+    int r = (it->top.r << 16) + (it->step_r * below), g = (it->top.g << 16) + (it->step_g * below), b = (it->top.b << 16) + (it->step_b * below);
+    const int *u = up[(y >> 1) & 1];
+    for (int i = 0; i < 2; i++) {
+        shades[i] = RGBA32(shade_near(r, u[i]), shade_near(g, u[i]), shade_near(b, u[i]), 255);
+    }
+}
+
 void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part) {
-    // Solid fills are 5 times as fast as shaded triangles. They can alternate two colors, enough to hide the steps.
-    static const float up[2][2] = { { 0.125f, 0.625f }, { 0.875f, 0.375f } };
+    // Solid fills are 5 times as fast as shaded triangles
+    if (y0 >= y1) {
+        return;
+    }
+    gradient_t gradient = get_gradient(y0, y1, top, bottom);
     rdpq_set_mode_fill(top);
     for (int y = MAX(y0, part->y0 - ((part->y0 - y0) & 1)); y < MIN(y1, part->y1); y += 2) {
-        float t = (float)(y - y0) / (y1 - y0);
-        float r = top.r + ((bottom.r - top.r) * t), g = top.g + ((bottom.g - top.g) * t), b = top.b + ((bottom.b - top.b) * t);
-        const float *u = up[(y >> 1) & 1];
-        rdpq_set_fill_color_stripes(RGBA32(shade_near(r, u[0]), shade_near(g, u[0]), shade_near(b, u[0]), 255),
-            RGBA32(shade_near(r, u[1]), shade_near(g, u[1]), shade_near(b, u[1]), 255));
+        color_t shades[2];
+        get_shades(&gradient, y, shades);
+        rdpq_set_fill_color_stripes(shades[0], shades[1]);
         rdpq_fill_rectangle(part->x0, MAX(y, part->y0), part->x1, MIN(y + 2, MIN(y1, part->y1)));
     }
 }
 
 void scene3d_gradient (int y0, int y1, color_t top, color_t bottom) {
     scene3d_gradient_part(y0, y1, top, bottom, &(area_t) { 0, y0, display_get_width(), y1 });
+}
+
+void scene3d_gradient_to_image (surface_t *image, int y0, int y1, color_t top, color_t bottom) {
+    if (y0 >= y1) {
+        return;
+    }
+    gradient_t gradient = get_gradient(y0, y1, top, bottom);
+    for (int y = y0; y < y1; y++) {
+        uint16_t *line = (uint16_t *)((uint8_t *)image->buffer + (y * image->stride));
+        color_t shades[2];
+        get_shades(&gradient, y - ((y - y0) & 1), shades);
+        for (int x = 0; x < image->width; x++) {
+            line[x] = color_to_packed16(shades[x & 1]);
+        }
+    }
+}
+
+bool scene3d_get_covered (const pose_t *pose, float x, float bottom, float top, float z, area_t *covered) {
+    vertex_t v[4];      // The left side, then the right one
+    for (int i = 0; i < 4; i++) {
+        place(&v[i], to_world(pose, (vec3_t) { (i < 2) == (z > 0) ? -x : x, i & 1 ? bottom : top, z }));
+    }
+    *covered = (area_t) {
+        ceilf(fmaxf(0.0f, fmaxf(v[0].x, v[1].x))) + 1, ceilf(fmaxf(0.0f, fmaxf(v[0].y, v[2].y))) + 1,
+        floorf(fminf(screen_width, fminf(v[2].x, v[3].x))) - 1, floorf(fminf(screen_height, fminf(v[1].y, v[3].y))) - 1,
+    };
+    return covered->x0 < covered->x1 && covered->y0 < covered->y1;
 }
 
 void scene3d_begin_plain (void) {
@@ -200,6 +279,62 @@ static void set_shade (vertex_t *v, color_t color, float diffuse, float shine) {
     v->shade[3] = color.a / 255.0f;
 }
 
+void __rdpq_autosync_use (uint32_t resources);  // From libdragon, not in its headers
+
+/** The three points that the RSP has. Neighbors share two of them, and sending a point takes longer than all the rest of a triangle. */
+static const vertex_t *sent[3];
+
+static int32_t to_fixed (float f) {
+    return f >= 32768.0f ? INT32_MAX : (int32_t)floorf(f * 65536.0f);
+}
+
+static void send_point (const vertex_t *v, int place, bool has_image) {
+    uint32_t color = ((uint32_t)(v->shade[0] * 255.0f) << 24) | ((uint32_t)(v->shade[1] * 255.0f) << 16) |
+        ((uint32_t)(v->shade[2] * 255.0f) << 8) | (uint32_t)(v->shade[3] * 255.0f);
+    uint32_t position = ((uint32_t)(int32_t)floorf(v->x * 4.0f) << 16) | ((uint32_t)(int32_t)floorf(v->y * 4.0f) & 0xFFFF);
+    uint32_t texel = has_image ? ((uint32_t)(int32_t)(v->s * 32.0f) << 16) | ((uint32_t)(int32_t)(v->t * 32.0f) & 0xFFFF) : 0;
+    rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, place * 32, position, 0, color, texel,
+        has_image ? to_fixed(1.0f / v->inv_w) : 0, has_image ? to_fixed(v->inv_w) : 0);
+    sent[place] = v;
+}
+
+/** Has to come before the first triangle of a shape, after a change of the mode or the texture, and when points in memory change. */
+static void begin_triangles (void) {
+    sent[0] = NULL;
+}
+
+/** Does the same as rdpq_triangle, which always sends three points. */
+static void draw_triangle (const rdpq_trifmt_t *format, const vertex_t *a, const vertex_t *b, const vertex_t *c) {
+    const vertex_t *points[3] = { a, b, c };
+    bool has_image = format->tex_offset >= 0;
+    if (!sent[0]) {
+        if (has_image) {
+            rdpq_triangle(format, (const float *)a, (const float *)b, (const float *)c);
+            memcpy(sent, points, sizeof(sent));
+            return;
+        }
+        __rdpq_autosync_use(AUTOSYNC_PIPE);
+        sent[0] = sent[1] = sent[2] = NULL;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (points[i] == sent[0] || points[i] == sent[1] || points[i] == sent[2]) {
+            continue;
+        }
+        int place = 0;
+        while (sent[place] && (sent[place] == a || sent[place] == b || sent[place] == c)) {
+            place++;
+        }
+        send_point(points[i], place, has_image);
+    }
+    // While a block is recorded, libdragon fills the place of a command with 24 or 40 words, slower than all the rest here.
+    // It doesn't when the size is unknown, but then the RDP changes to another buffer. Between textures that would be too often.
+    if (has_image) {
+        rdpq_write(20, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (RDPQ_CMD_TRI_SHADE_TEX << 8) | TILE0);
+    } else {
+        rdpq_write(-1, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (RDPQ_CMD_TRI_SHADE << 8));
+    }
+}
+
 void scene3d_begin_shadow (void) {
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
@@ -217,7 +352,7 @@ typedef struct {
 
 /** Many points are on the far side, so the light is computed when a point is needed. */
 static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_t *b, grid_point_t *c) {
-    if (!is_visible(&a->v, &b->v, &c->v) || (a->v.hidden && b->v.hidden && c->v.hidden)) {
+    if (!is_visible(&a->v, &b->v, &c->v) || (a->v.outside & b->v.outside & c->v.outside)) {
         return;
     }
     grid_point_t *points[3] = { a, b, c };
@@ -232,7 +367,7 @@ static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_
             p->lit = true;
         }
     }
-    rdpq_triangle(&format_plain, (float *)&a->v, (float *)&b->v, (float *)&c->v);
+    draw_triangle(&format_plain, &a->v, &b->v, &c->v);
 }
 
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color) {
@@ -254,6 +389,7 @@ void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int c
             now[i].lit = false;
             place(&now[i].v, now[i].world);
         }
+        begin_triangles();
         for (int i = 0; row > 0 && i < columns - 1; i++) {
             // Two tests, because one of the triangles can be empty
             draw_grid_triangle(pose, &above[i], &now[i], &above[i + 1]);
@@ -301,22 +437,23 @@ void scene3d_fan (const pose_t *pose, const surface_point_t *points, int count, 
 void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
     vertex_t v[POINTS_MAX];
     vec3_t world[POINTS_MAX];
-    bool hidden = true, small = false;
+    uint8_t outside = 0xFF;
+    bool small = false;
     assert(count <= POINTS_MAX);
     for (int i = 0; i < count; i++) {
         world[i] = to_world(pose, points[i]);
         place(&v[i], world[i]);
-        hidden = hidden && v[i].hidden;
+        outside &= v[i].outside;
         if (i == 2) {
             float area = get_area(&v[0], &v[1], &v[2]);
-            if (area <= 0.0f) {
+            if (area <= AREA_MIN) {
                 return;
             }
             // The light is about the same everywhere on a small one.
             small = area < SMALL_AREA;
         }
     }
-    if (hidden) {
+    if (outside) {
         return;
     }
     bool lit = dot(normal, normal) > 0.0f;
@@ -328,15 +465,22 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
         }
         set_shade(&v[i], color, diffuse, shine);
     }
+    begin_triangles();
     for (int i = 1; i < count - 1; i++) {
-        rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
+        if (is_visible(&v[0], &v[i], &v[i + 1])) {
+            draw_triangle(&format_plain, &v[0], &v[i], &v[i + 1]);
+        }
     }
 }
 
 void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t normal, color_t color) {
     vec3_t d = { b.x - a.x, b.y - a.y, b.z - a.z };
     vec3_t side = { (normal.y * d.z) - (normal.z * d.y), (normal.z * d.x) - (normal.x * d.z), (normal.x * d.y) - (normal.y * d.x) };
-    float scale = width / (2.0f * sqrtf(dot(side, side)));
+    float length = sqrtf(dot(side, side));
+    if (length <= 0.0f) {
+        return;
+    }
+    float scale = width / (2.0f * length);
     side = (vec3_t) { side.x * scale, side.y * scale, side.z * scale };
     scene3d_polygon(pose, (vec3_t[]) {
         { a.x - side.x, a.y - side.y, a.z - side.z }, { b.x - side.x, b.y - side.y, b.z - side.z },
@@ -353,6 +497,9 @@ void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float 
 }
 
 void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, const surface_t *image, int s0, int t0, int s1, int t1) {
+    if (s0 >= s1 || t0 >= t1) {
+        return;
+    }
     vec3_t o = to_world(pose, corners[0]);
     vec3_t right = to_world(pose, corners[1]);
     vec3_t down = to_world(pose, corners[2]);
@@ -391,7 +538,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
             float shine;
             get_light(world, normal, &light_here, &shine);
             for (int i = 0; i < 3; i++) {
-                now[column].shade[i] = shine;
+                now[column].shade[i] = fminf(SHINE_MAX, shine);
             }
             now[column].shade[3] = 1.0f;
         }
@@ -401,7 +548,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
         uint8_t level = fminf(255.0f, light_here * 255.0f);
         rdpq_set_prim_color(RGBA32(level, level, level, 255));
         for (int column = 0; column < columns; column++) {
-            if (above[column].hidden && above[column + 1].hidden && now[column].hidden && now[column + 1].hidden) {
+            if (above[column].outside & above[column + 1].outside & now[column].outside & now[column + 1].outside) {
                 continue;
             }
             int left = now[column].s, top = above[0].t;
@@ -411,8 +558,14 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
             } else {
                 rdpq_tex_upload_sub(TILE0, image, NULL, left, top, right, bottom);
             }
-            rdpq_triangle(&format_image, (float *)&above[column], (float *)&above[column + 1], (float *)&now[column]);
-            rdpq_triangle(&format_image, (float *)&now[column], (float *)&above[column + 1], (float *)&now[column + 1]);
+            begin_triangles();
+            vertex_t *a = &above[column], *b = &above[column + 1], *c = &now[column], *d = &now[column + 1];
+            if (is_visible(a, c, b)) {
+                draw_triangle(&format_image, a, b, c);
+            }
+            if (is_visible(b, c, d)) {
+                draw_triangle(&format_image, c, b, d);
+            }
         }
     }
 }

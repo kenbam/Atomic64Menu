@@ -1,6 +1,0 @@
-The libdragon of the menu has a type of its own for interlacing.
---- a/smsPlus64.cpp
-+++ b/smsPlus64.cpp
-@@ -68 +68 @@
--static const resolution_t RESOLUTION_GAME = {SMS_WIDTH, FB_HEIGHT, false};
-+static const resolution_t RESOLUTION_GAME = {SMS_WIDTH, FB_HEIGHT, INTERLACE_OFF};

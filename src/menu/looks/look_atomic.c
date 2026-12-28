@@ -4,9 +4,10 @@
  * @ingroup menu
  *
  * The shell is one picture with 256 shades. The trays of a page are drawn into a copy of it, which all has the same palette.
- * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in each frame.
+ * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in every second frame.
  */
 
+#include <ctype.h>
 #include <malloc.h>
 #include <math.h>
 #include <string.h>
@@ -17,6 +18,7 @@
 #include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "look_hue.h"
+#include "look_labels.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
@@ -28,6 +30,8 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
 #define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
+#define MELT_WAIT       (0.20f)         // Until the color follows. Each step draws the whole screen, and a new page needs the time.
+#define MELT_TAB_SECONDS (1.5f)         // The first color after another tab opened has arrived
 #define MELT_WAIT_MAX   (0.30f)         // Until the color follows, even if the page of the game is still being read
 #define RUN_WAIT        (0.50f)         // Faster steps than this are running through the games
 #define SHINE_WIDTH     (120.0f)
@@ -63,11 +67,14 @@ static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
     [LOOK_GAME] = { { { 26, 52, 290, 424 }, 14, WINDOW }, { { 304, 52, 614, 424 }, 14, DARK } },
 };
 
+/** The rows, see look_atomic.list */
+static const area_t list_area = { 34, 58, 400, 418 };
+
 static struct {
     color_t color, to, wanted;
     look_hue_t at, speed;       // Of the color
     look_hue_t lead, lead_speed;
-    bool melts;
+    bool melts, is_between;
     float pace;                 // 1 is full speed
     uint32_t game;              // Hash of its name
     float game_for;             // Seconds since it is selected
@@ -236,12 +243,14 @@ static struct {
     surface_t image;
     int layout;
     rspq_block_t *whole;        // Draws all of it
+    rspq_block_t *list;         // What is behind the rows of a list
     rspq_block_t *trays[LAYOUTS];       // Make the picture for a page
 } baked;
 
 static void free_baked (void) {
     if (baked.whole) {
         rspq_block_free(baked.whole);
+        rspq_block_free(baked.list);
     }
     for (int i = 0; i < LAYOUTS; i++) {
         if (baked.trays[i]) {
@@ -252,6 +261,7 @@ static void free_baked (void) {
         free_uncached(baked.image.buffer);
     }
     memset(&baked, 0, sizeof(baked));
+    look_labels_free();
     if (pool) {
         free_uncached(pool);
     }
@@ -310,6 +320,10 @@ static void bake (int layout) {
             set_picture(&baked.image, FMT_CI8);
             draw_pane((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 2);
         baked.whole = rspq_block_end();
+        rspq_block_begin();
+            set_picture(&baked.image, FMT_CI8);
+            draw_pane(list_area, 2);
+        baked.list = rspq_block_end();
         canvas_forget();        // Until now it was drawn in one color.
     }
     baked.layout = layout;
@@ -348,6 +362,9 @@ static void draw_strip (const void *data, const area_t *clip) {
     if (clip->x0 == 0 && clip->y0 == 0 && clip->x1 == DISPLAY_WIDTH && clip->y1 == DISPLAY_HEIGHT) {
         rspq_block_run(baked.whole);
         rdpq_sync_pipe();       // Back to the own buffer, like in draw_whole of the canvas
+    } else if (memcmp(clip, &list_area, sizeof(list_area)) == 0) {
+        rspq_block_run(baked.list);     // In each frame while the list scrolls
+        rdpq_sync_pipe();
     } else {
         set_picture(&baked.image, FMT_CI8);
         draw_pane(*clip, 2);
@@ -407,12 +424,15 @@ static void follow (float *at, float *speed, float target) {
 /** A step to the color of the game. A new one in between only bends the way. */
 static void melt (void) {
     // It comes to rest while there is other work: each step draws the whole screen.
-    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : 0.0f);
+    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : MELT_WAIT);
     if (!rests && !is_same(shell.wanted, shell.to)) {
         shell.to = shell.wanted;
         shell.melts = true;
     }
     shell.pace += ((rests ? 0.0f : 1.0f) - shell.pace) * fminf(1.0f, look_dt * 16.0f);
+    if (rests && look_tab_for < MELT_WAIT) {
+        shell.pace = 0.0f;      // Nobody sees that it stops at once while the whole page is new
+    }
     if (!shell.melts || (rests && shell.pace < 0.05f)) {
         return;
     }
@@ -427,7 +447,11 @@ static void melt (void) {
     follow(&shell.at.lightness, &shell.speed.lightness, shell.lead.lightness);
     follow(&shell.at.chroma, &shell.speed.chroma, shell.lead.chroma);
     follow(&shell.at.hue, &shell.speed.hue, shell.lead.hue);
-    shell.color = look_hue_to_color(shell.at);
+    // In the frames between, the canvas copies the last one, which takes half as long. A list that stands has the time without that.
+    shell.is_between = !shell.is_between && (drawn != LOOK_LIST || look_tab_for < MELT_TAB_SECONDS);
+    if (!shell.is_between) {
+        shell.color = look_hue_to_color(shell.at);
+    }
     float left = fabsf(to.lightness - shell.at.lightness) + fabsf(to.chroma - shell.at.chroma) + (fabsf(to.hue - shell.at.hue) * to.chroma);
     if (left < 0.006f) {
         shell.color = shell.to;
@@ -647,6 +671,7 @@ static void add_details (int layout) {
 
 static void background (look_screen_t screen) {
     move_colors();
+    look_labels_poll(screen == LOOK_GRID);
     look_time = fmodf(look_time + look_dt, 1000.0f);
     // Whether a plain screen has a page, or a screen has tabs, is only known when it is drawn, but it is mostly like in the last frame.
     page = has_page || screen != LOOK_PLAIN ? page : NOTHING;
@@ -765,7 +790,7 @@ static void row (look_row_t *r) {
         draw_row_signs(r->is_folder, r->is_favorite, r->text_x, y);
     }
     r->text_x += r->is_folder ? 24 : 0;
-    r->hide_detail = r->is_folder;      // It only says "Folder".
+    r->hide_detail |= r->is_folder;     // It only says "Folder".
     if (r->bar > 0.0f) {
         float width = fmaxf(4.0f, r->bar * (r->text_right - r->text_x));
         look_rect(look_area(r->text_x, r->y + r->h - 3, width, 2), gold);
@@ -775,8 +800,21 @@ static void row (look_row_t *r) {
 
 /* Games */
 
-#define LABEL_LINE  (17)
+#define LABEL_LINE  (16)
 #define NAME_WAIT   (0.1f)          // Seconds. Laying out the name of each game that one passes takes too long.
+
+/** Where a line may end: behind a word. A word that has the line alone can also break behind a hyphen and before a capital. */
+static size_t next_piece (const char *line, size_t used) {
+    size_t at = used + strspn(line + used, " ");
+    bool is_alone = !memchr(line, ' ', at);
+    while (line[at] && line[at] != ' ') {
+        at++;
+        if (is_alone && (line[at - 1] == '-' || (islower((unsigned char)line[at - 1]) && isupper((unsigned char)line[at])))) {
+            break;
+        }
+    }
+    return at;
+}
 
 /** Words that are too long for the label are cut, so the others stay. */
 static void draw_label_text (area_t label, const char *name) {
@@ -787,9 +825,7 @@ static void draw_label_text (area_t label, const char *name) {
         char *line = lines[count];
         size_t used = 0;
         for (size_t length = 0; rest[used]; used = length) {
-            length = used + strspn(rest + used, " ");
-            length += strcspn(rest + length, " ");
-            length = MIN(length, sizeof(lines[0]) - 1);
+            length = MIN(next_piece(rest, used), sizeof(lines[0]) - 1);
             snprintf(line, sizeof(lines[0]), "%.*s", (int)length, rest);
             if (used > 0 && (length == used || look_text_width(&type, line) > width)) {
                 break;
@@ -808,22 +844,51 @@ static void draw_label_text (area_t label, const char *name) {
     }
 }
 
-/** Without a cover: its name on the label of a see-through one. */
-static void draw_cartridge (const look_art_t *a, const char *label_text, float x, float y, float w, float light) {
-    float h = w * 76 / 112;
-    color_t color = pick_color(a->game, a->name, a->color);
-    look_tint(look_image_get(CARTRIDGE), look_area(x - (w / 2), y - (h / 2), w, h), false, shade(color, 0.08f * light), look_mix(black, look_mix(color, white, 0.30f), light));
-    color_t label_color = look_mix(black, paper, light);
-    area_t label = look_area(x - (w * 0.335f), y - (h * 0.355f), w * 0.67f, h * 0.71f);
-    look_rect((area_t) { label.x0 + 2, label.y0, label.x1 - 2, label.y1 }, label_color);
-    look_rect((area_t) { label.x0, label.y0 + 2, label.x1, label.y1 - 2 }, label_color);
-    look_rect((area_t) { label.x0, label.y0 + 3, label.x1, label.y0 + 7 }, shade(color, 0.5f * light));
+static void draw_label (area_t label, const char *name, color_t paper_color, color_t stripe) {
+    look_rect((area_t) { label.x0 + 2, label.y0, label.x1 - 2, label.y1 }, paper_color);
+    look_rect((area_t) { label.x0, label.y0 + 2, label.x1, label.y1 - 2 }, paper_color);
+    look_rect((area_t) { label.x0, label.y0 + 3, label.x1, label.y0 + 7 }, stripe);
     label.y0 += 7;
+    draw_label_text(label, name);
+}
+
+/** From a picture, which is made the first time. */
+static void draw_kept_label (area_t label, const char *name, color_t stripe) {
+    int width = label.x1 - label.x0, height = label.y1 - label.y0;
+    uint32_t key = (look_hash(name) ^ (color_to_packed32(stripe) * 0x9E3779B1)) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35);
+    if (look_label_show(key, label)) {
+        return;
+    }
+    if (look_label_begin(key, width, height)) {
+        draw_label((area_t) { 0, 0, width, height }, name, paper, stripe);
+        look_label_end();
+        look_label_show(key, label);
+    } else {
+        draw_label(label, name, paper, stripe);
+    }
+}
+
+/** Without a cover: its name on the label of a see-through one. `is_kept` is for one that stands still. */
+static void draw_cartridge (const look_art_t *a, const char *label_text, float x, float y, float w, float light, bool is_kept) {
+    float h = w * 76 / 112;
+    area_t label = look_area(x - (w * 0.335f), y - (h * 0.355f), w * 0.67f, h * 0.71f);
+    color_t color = pick_color(a->game, a->name, a->color);
+    look_tint_around(look_image_get(CARTRIDGE), look_area(x - (w / 2), y - (h / 2), w, h), (area_t) { label.x0, label.y0 + 2, label.x1, label.y1 - 2 }, shade(color, 0.08f * light), look_mix(black, look_mix(color, white, 0.30f), light));
+    color_t label_color = look_mix(black, paper, light);
+    if (is_kept) {
+        draw_kept_label(label, label_text, shade(color, 0.5f));
+        return;
+    }
+    draw_label(label, a->is_folder ? "" : label_text, label_color, shade(color, 0.5f * light));
     if (a->is_folder) {
         draw_folder(x - (w * 0.17f), y - (h * 0.14f), w * 0.34f);
-    } else {
-        draw_label_text(label, label_text);
     }
+}
+
+/** Of another system, in the color of the shell. x and bottom are the middle of the lower edge. */
+static void draw_other_cartridge (const look_art_t *a, const char *label_text, float x, float bottom, float w) {
+    color_t color = pick_color(a->game, a->name, a->color);
+    draw_label_text(look_draw_cartridge(a->cartridge, x, bottom, w, shade(color, 0.5f), paper), label_text);
 }
 
 static void add_shadow (float x, float y, float w, float h, int strength) {
@@ -856,8 +921,11 @@ static void art (const look_art_t *a, look_screen_t screen) {
         draw_pile(a);
     } else if (a->cover) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
+    } else if (a->cartridge) {
+        float w = fminf(a->w * 0.94f, 200 / look_cartridge_height(a->cartridge)) * (1.0f - (a->turn * 0.12f));
+        draw_other_cartridge(a, a->name, a->x, a->y + (sinf(look_time * 1.3f) * 3.0f), w);
     } else {
-        draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f);
+        draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f, false);
     }
 }
 
@@ -884,7 +952,7 @@ static void music (const char *name, float progress, float turn) {
     look_text(&type, STL_DEFAULT, 50, 72, 540, name);
     add_contacts(DISPLAY_CENTER_X - 102, 262, 17, 16);
     add_shadow(DISPLAY_CENTER_X, 262, 220, 24, 220 - (int)(up * 90));
-    draw_cartridge(&song, name, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f);
+    draw_cartridge(&song, name, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f, false);
 }
 
 static int selected_shelf_y;
@@ -924,7 +992,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         look_light(look_image_get(GLOW), (area_t) { area.x0 - 30, area.y0 - 26, area.x1 + 30, area.y1 + 26 }, RGBA32(MIN(255, color.r + 70), MIN(255, color.g + 70), MIN(255, color.b + 70), 220));
     }
     if (!t->cover) {
-        draw_cartridge(t, t->name, x, y, w * s, is_dim ? 0.67f : 1.0f);
+        draw_cartridge(t, t->name, x, y, w * s, is_dim ? 0.67f : 1.0f, false);
     } else if (strips_can_draw(t->cover)) {
         cover_tile_t it;
         memset(&it, 0, sizeof(it));
@@ -975,7 +1043,7 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
         } else if (t->is_loading) {
             look_rect((area_t) { a.x0 + 1, a.y0 + 1, a.x1 - 1, a.y1 - 1 }, look_active->row_ground);
         } else if (!has_cover) {
-            draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f);
+            draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f, !t->is_selected);
             if (t->kind[0]) {
                 area_t label = { a.x1 - 54, a.y1 - 24, a.x1 - 4, a.y1 - 4 };
                 add_gel(label, look_mix(gold, black, 0.5f), look_mix(gold, white, 0.4f));
@@ -1085,7 +1153,7 @@ const look_t look_atomic = {
     .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .has_grid_letter = true, .close = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
-    .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .row_indent = 15, .row_base = 6,
+    .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .detail_rows = 2, .row_indent = 15, .row_base = 6,
     .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 267, 168, 155 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },
@@ -1099,5 +1167,5 @@ const look_t look_atomic = {
     .session = LOOK_TYPE(BODY, QUIET),
     .fact = LOOK_TYPE(BODY, STL_YELLOW, .spacing = -4), .body = LOOK_TYPE(BODY, STL_DEFAULT, .spacing = -4),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .button_selected_color = STL_DARK,
-    .bar_stiffness = 640, .bar_damping = 33, .bar_over_text = true,
+    .bar_stiffness = 1200, .bar_damping = 70, .bar_over_text = true,
 };

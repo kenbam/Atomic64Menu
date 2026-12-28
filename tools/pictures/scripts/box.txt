@@ -2,9 +2,9 @@ wait 400
 press R 3 60
 press A 3 260
 press Z 3 120
-record box 2
+record box 2 # whole 5
 press X70 70 30
-press RT 3 60
+press Z 3 60
 press X-70 70 20
 press X40+Y40 30 40
 record -

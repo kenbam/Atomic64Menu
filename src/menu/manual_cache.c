@@ -15,6 +15,9 @@
 #define BAND_BYTES_SMALLER  (32 * 1024)
 #define BAND_BYTES_4MB      (MANUAL_STRIP_BYTES_MAX)
 #define BAND_BYTES_OLD      (16 * 1024)                         // The same for an older manual, one strip of a wide page
+#define BAND_BYTES_WIDE     (MANUAL_STRIP_BYTES_WIDE)           // The scan of a box needs the Expansion Pak, but gets what is left of it
+#define WIDE_PIECE          (BAND_BYTES_WIDE + 128)             // With what malloc adds
+#define SCENE_PIECES        (5)                                 // One of them for a scan that moves
 #define BUFFERS_MAX         (MANUAL_BANDS_MAX)
 #define WANTS_MAX           (128)
 #define TRIES_MAX           (3)
@@ -53,6 +56,9 @@ static band_t failed;
 static int failures;
 
 static int band_bytes (void) {
+    if (manual_file_is_wide()) {
+        return BAND_BYTES_WIDE;
+    }
     if (!is_memory_expanded()) {
         return BAND_BYTES_4MB;
     }
@@ -112,7 +118,7 @@ void manual_cache_clear (void) {
 
 /** After a while the free memory is in many pieces. Smaller bands fit in more of them. */
 static bool use_smaller_bands (void) {
-    if (!is_memory_expanded() || smaller == 2) {
+    if (!is_memory_expanded() || manual_file_is_wide() || smaller == 2) {
         return false;
     }
     free_buffers();
@@ -206,6 +212,13 @@ static int find_least_wanted (int want) {
     return last == want_count || wants[want].want == MANUAL_NEEDED ? found : -1;
 }
 
+/** The 3D view around a scan needs memory in every frame, in pieces of about this size. Without it the frames take twice as long. */
+static void leave_memory_for_scene (int bands) {
+    if (manual_file_is_wide() && !look_has_made_room() && !memory_is_free_in_pieces((bands + SCENE_PIECES) * WIDE_PIECE, WIDE_PIECE)) {
+        look_make_room();
+    }
+}
+
 static int get_buffer (int want) {
     bool needed = wants[want].want == MANUAL_NEEDED;
     int buffer = 0;
@@ -219,6 +232,7 @@ static int get_buffer (int want) {
         buffer = find_least_wanted(want);
     }
     if (buffer < 0 && needed) {
+        leave_memory_for_scene(1);      // Closer, the larger scan needs more bands than at the start
         do {
             buffer = add_buffer(true);
         } while (buffer < 0 && look_make_room());
@@ -229,20 +243,28 @@ static int get_buffer (int want) {
     return buffer;
 }
 
+int manual_cache_reserve (int lines) {
+    int count = (lines + BLOCK_IMAGE_SIZE - 1) / BLOCK_IMAGE_SIZE;
+    free_buffers();
+    while (look_make_room());
+    while (buffer_count < count && add_buffer(true) >= 0);
+    return buffer_count * BLOCK_IMAGE_SIZE;
+}
+
 /** Get the memory for all of the first page before its first read, or it is read again in smaller bands. Returns false after a change to those. */
 static bool reserve_page (void) {
     int needed = 0;
     for (int i = 0; i < want_count; i++) {
         needed += wants[i].want == MANUAL_NEEDED;
     }
+    if (needed == 0) {
+        return true;        // Nobody looks at it
+    }
+    leave_memory_for_scene(needed);
     while (buffer_count < needed) {
         if (add_buffer(true) < 0 && !look_make_room()) {
             return !use_smaller_bands();
         }
-    }
-    // A page that moves shows a part of one more. Later there may be no room for it.
-    if (!is_memory_expanded()) {
-        add_buffer(true);
     }
     return true;
 }
@@ -302,6 +324,14 @@ manual_cache_state_t manual_cache_poll (void) {
 void manual_cache_retry (void) {
     failures = 0;
     manual_file_retry();
+}
+
+void manual_cache_draw_again (void) {
+    for (int i = 0; i < buffer_count; i++) {
+        if (buffers[i].drawn == frame - 1) {
+            buffers[i].drawn = frame;
+        }
+    }
 }
 
 void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) {

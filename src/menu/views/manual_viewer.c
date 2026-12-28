@@ -10,12 +10,15 @@
 #include <string.h>
 
 #include "views.h"
+#include "../block_image.h"
+#include "../library_check.h"
 #include "../look.h"
 #include "../manual_cache.h"
 #include "../manual_file.h"
 #include "../manual_pages.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define SPREAD              (1.15f)     // An old picture that is wider than this has two pages
@@ -31,8 +34,6 @@
 #define LEAVING_MS          (500)
 #define LOADER_AFTER_MS     (300)       // Without a new part of the page
 #define HINTS_Y             (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
-#define QUARTER             (MANUAL_BLOCK / 2)
-#define BLOCK_PITCH         (MANUAL_BLOCK / 2)      // Bytes per line of a block in the texture memory
 #define OLD_COLUMNS         (120)       // With a neighbor pixel for scaling, 16 lines of these fill the texture memory
 #define OLD_LINES           (15)
 #define OLD_BYTES_PER_FRAME (64 * 1024) // Of a new page. All three framebuffers get it, and a whole page takes 40 ms
@@ -68,6 +69,7 @@ static uint64_t hints_until_ms;     // They cover a part of the page
 static uint64_t number_until_ms;
 static uint64_t turned_ms;
 static uint64_t part_shown_ms;
+static bool can_enlarge;    // Not if the memory without an Expansion Pak is only enough for a whole sheet
 static bool is_leaving;
 static uint64_t leaving_ms;
 
@@ -186,7 +188,7 @@ static void turn_with_sound (int direction) {
 }
 
 static void set_zoom (zoom_t zoom) {
-    if (zoom > ZOOM_LARGE || zoom == place.zoom) {
+    if (zoom > ZOOM_LARGE || zoom == place.zoom || (zoom != ZOOM_SHEET && !can_enlarge)) {
         return;
     }
     if (zoom == ZOOM_SHEET) {
@@ -209,6 +211,10 @@ static void read_on (void) {
         manual_cache_retry();
         cache_state = MANUAL_CACHE_OK;
         turned_ms = get_ticks_ms();
+        return;
+    }
+    if (!can_enlarge) {
+        turn_with_sound(1);
         return;
     }
     if (place.zoom == ZOOM_SHEET) {
@@ -444,42 +450,6 @@ static area_f_t get_screen_area (const drawing_t *view, float x0, float y0, floa
     };
 }
 
-/** Draw a strip of blocks with 16 colors for each quarter. */
-static void draw_strip (const drawing_t *it, const uint8_t *strip, int strip_y) {
-    const uint16_t *palettes = (const uint16_t *)strip;
-    const uint8_t *pixels = strip + MANUAL_PALETTE_BYTES(it->picture_width);
-    float x_end = it->x + it->width, y_end = it->y + it->height;
-    for (int block = (int)it->x / MANUAL_BLOCK; block * MANUAL_BLOCK < x_end; block++) {
-        int block_x = block * MANUAL_BLOCK;
-        rdpq_tex_upload_tlut((uint16_t *)&palettes[block * MANUAL_BLOCK_COLORS], 0, MANUAL_BLOCK_COLORS);
-        rdpq_set_texture_image_raw(0, PhysicalAddr(pixels), FMT_CI8, it->picture_width / 2, MANUAL_BLOCK);
-        rdpq_load_tile(TILE4, block_x / 2, 0, MIN(block_x + MANUAL_BLOCK, it->picture_width) / 2, MANUAL_BLOCK);
-        for (int i = 0; i < 4; i++) {
-            int x = block_x + (i % 2 * QUARTER), y = strip_y + (i / 2 * QUARTER);
-            float x0 = MAX(x, it->x), y0 = MAX(y, it->y);
-            float x1 = MIN(x + QUARTER, x_end), y1 = MIN(y + QUARTER, y_end);
-            if (x0 < x1 && y0 < y1) {
-                area_f_t to = get_screen_area(it, x0, y0, x1, y1);
-                rdpq_texture_rectangle_scaled(TILE0 + i, to.x0, to.y0, to.x1, to.y1, x0 - x, y0 - y, x1 - x, y1 - y);
-            }
-        }
-    }
-}
-
-static void draw_strips (const drawing_t *it) {
-    rdpq_mode_tlut(TLUT_RGBA16);
-    for (int i = 0; i < 4; i++) {
-        int address = (i % 2 * QUARTER / 2) + (i / 2 * QUARTER * BLOCK_PITCH);
-        rdpq_set_tile(TILE0 + i, FMT_CI4, address, BLOCK_PITCH, &(rdpq_tileparms_t) { .palette = i });
-        rdpq_set_tile_size(TILE0 + i, 0, 0, QUARTER, QUARTER);
-    }
-    rdpq_set_tile(TILE4, FMT_CI8, 0, BLOCK_PITCH, NULL);
-    int strip_bytes = MANUAL_PALETTE_BYTES(it->picture_width) + (it->picture_width / 2 * MANUAL_BLOCK);
-    for (int y = (int)it->y / MANUAL_BLOCK * MANUAL_BLOCK; y < it->y + it->height; y += MANUAL_BLOCK) {
-        draw_strip(it, (const uint8_t *)it->pixels + ((y - it->band_y) / MANUAL_BLOCK * strip_bytes), y);
-    }
-}
-
 /** Draw a picture of an older manual, in blocks that are as wide as the texture memory allows. */
 static void draw_old (const drawing_t *it, bool scaled) {
     float x_end = it->x + it->width, y_end = it->y + it->height;
@@ -532,7 +502,11 @@ static void draw_band (const void *arg, const area_t *clip) {
     if (it.old) {
         draw_old(&it, scaled);
     } else {
-        draw_strips(&it);
+        block_image_draw(&(block_image_part_t) {
+            .strips = it.pixels, .picture_width = it.picture_width, .first_line = it.band_y,
+            .x = it.x, .y = it.y, .width = it.width, .height = it.height,
+            .scale_x = it.scale, .scale_y = it.scale, .screen_x = it.screen_x, .screen_y = it.screen_y,
+        });
     }
     if (!scaled) {
         rdpq_sync_pipe();       // See canvas_set_copy_mode()
@@ -591,7 +565,9 @@ static void draw_number (const char *side) {
     int width = (strlen(text) * 9) + 16;
     int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
     canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x - 8, y + 17, width, text, NULL);    // Without some room to spare it ends in "…"
+    // Unlike canvas_line() this doesn't take 27 KB to remember lines. Without some room to spare the text ends in "…".
+    rdpq_textparms_t parms = { .style_id = STL_DEFAULT, .width = width, .height = 2 * fonts_get_line_height(), .align = ALIGN_RIGHT, .wrap = WRAP_ELLIPSES };
+    canvas_text(&parms, x - 8, y + 17, text, strlen(text));
 }
 
 static void draw_hints (void) {
@@ -616,7 +592,7 @@ static void draw_hints (void) {
         [ZOOM_PAGE] = "A: Read on | ◀ ▶: Turn\n▲ ▼: Move | R: Larger",
         [ZOOM_LARGE] = "A: Read on | C ◀ ▶: Turn\nStick: Move | L: Smaller",
     };
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", actions[place.zoom]);
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", can_enlarge ? actions[place.zoom] : "◀ ▶: Turn | C ▲ ▼: 5 pages\nLarger: needs the Expansion Pak");
 }
 
 static void draw (menu_t *menu, surface_t *display) {
@@ -667,8 +643,25 @@ void view_manual_viewer_init (menu_t *menu) {
     turned_ms = get_ticks_ms();
     show_hints();
 
+    can_enlarge = true;
+    if (!is_memory_expanded()) {
+        library_check_pause();      // It has much memory, and would only stop with the next frame
+        // Before the file takes some memory in the middle of it. A page that moves shows a part of one more band.
+        int lines = manual_cache_reserve(VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE);
+        can_enlarge = lines >= VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE;
+#ifdef FEATURE_PERF_TRACE
+        debugf("MANUAL has room for %d lines, %d KB are left\n", lines, (int)(memory_left() / 1024));
+#endif
+        if (lines < VISIBLE_AREA_HEIGHT) {
+            deinit();
+            menu_show_error(menu, "There is not enough memory for this manual.\n\nIt needs the Expansion Pak.");
+            return;
+        }
+    }
+
     const char *path = menu->manual.path ? path_get(menu->manual.path) : NULL;
     if (!path || !manual_file_open(path)) {
+        deinit();
         menu_show_error(menu, "This manual can't be read.\n\nCopy it to the SD card again.");
         return;
     }

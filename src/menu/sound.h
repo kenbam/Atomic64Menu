@@ -79,12 +79,18 @@ void sound_poll(void);
 /** @brief Whether less than half of the music that can be mixed ahead is there. */
 bool sound_is_low(void);
 
+/** @brief The same a little earlier. When it is low, sound_poll() may decode two pieces of a song in one frame. */
+bool sound_is_almost_low(void);
+
 /**
  * @brief Keep the music going inside a long operation, without slowing it down more than needed.
  *
  * After sound_music_fade_out() it stays silent until the next sound_poll().
  */
 void sound_poll_if_low(void);
+
+/** @brief Whether a song plays and less than half of the music that can be mixed ahead is there. */
+bool sound_music_needs_time(void);
 
 /**
  * @brief Whether a job that can wait may do its next step on the card now. Ask once per poll before every step that

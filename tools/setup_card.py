@@ -29,11 +29,15 @@ from make_cheat_files import clean                                              
 from make_cover_pack import GAMES, SKIP, Card, find_covers, has_readable_name, key, read_header, read_pack, write_pack    # noqa: E402
 from download import DownloadError                                                      # noqa: E402
 import text_pack                                                                        # noqa: E402
-from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
+from games_index import GamesIndex       # noqa: E402
+from make_library_index import DISKS, MENU_FILES, build, is_from_menu, write_index                    # noqa: E402
 from project import HOME_PAGE                                                           # noqa: E402
 
 TEXTS_FILE = 'menu/texts.pack'
+GAMES_FILE = 'menu/games.idx'      # The menu adds new games to its list with it
 BOXES_FILE = 'menu/boxes.pack'
+LARGE_BOXES_FILE = 'menu/boxes-large.pack'
+LABELS_FILE = 'menu/labels-large.pack'
 MENU_FILE = 'sc64menu.n64'
 BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
 KNOWS_MARKS = b'knows marks in trivia'
@@ -192,14 +196,14 @@ def write_menu(card, data, is_chosen):
         {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
-def write_made_new(card, relative, data):
+def write_made_new(card, relative, data, is_replaceable=lambda old: False):
     """Files that are made from what is on the card. If somebody made one with other options, a copy of it stays."""
     try:
         old = card.read(relative)
     except CardError:
         print(f'{relative} can\'t be read. It is made new.')
         old = None
-    if old is not None and old != data and not card.is_ours(relative, old):
+    if old is not None and old != data and not card.is_ours(relative, old) and not is_replaceable(old):
         copy = '-before'.join(os.path.splitext(relative))
         card.put(copy, old)
         print(f'{relative} was changed or is not from this tool. It is made new, and the old one is now {copy}.')
@@ -292,29 +296,51 @@ def find_pictures(source, roms, known):
 
 
 def write_boxes(card, option):
-    """One file with large pictures of the boxes. Another one that is there already stays."""
-    size = picture_data.size_of_download(picture_data.BOXES)
-    path = card.path(BOXES_FILE)
+    size = megabytes(picture_data.size_of_download(picture_data.BOXES))
+    write_box_pack(card, 'boxes', option, picture_data.BOXES, BOXES_FILE, 'large pictures of the boxes',
+                   f'Large pictures of the boxes for the 3D view, with backs and sides, about {size}. Download them too?')
+
+
+def write_large_boxes(card, option):
+    """The menu only looks for them if it has the other file."""
+    if picture_data.LARGE_BOXES not in picture_data.DOWNLOADS['files'] or not os.path.exists(card.path(BOXES_FILE)):
+        return
+    size = megabytes(picture_data.size_of_download(picture_data.LARGE_BOXES))
+    write_box_pack(card, 'box-scans', option, picture_data.LARGE_BOXES, LARGE_BOXES_FILE, 'scans of the boxes to read them',
+                   f'The fronts and backs so large that you can read them on a TV, about {size}. Download them too?')
+
+
+def write_labels(card, option):
+    if picture_data.LABELS in picture_data.DOWNLOADS['files']:
+        size = megabytes(picture_data.size_of_download(picture_data.LABELS))
+        write_box_pack(card, 'label-scans', option, picture_data.LABELS, LABELS_FILE, 'scans of the cartridge labels to read them',
+                       f'The labels of the cartridges so large that you can read them, about {size}. Download them too?')
+
+
+def write_box_pack(card, name, option, file, on_card, what, question):
+    """One file with pictures. Another one that is there already stays."""
+    size = picture_data.size_of_download(file)
+    path = card.path(on_card)
     if os.path.exists(path):
         there = os.path.getsize(path)
-        if there in (size, card.state.get('own boxes')):       # Checking what is in it would take minutes on a slow card
+        if there in (size, card.state.get('own ' + name)):       # Checking what is in it would take minutes on a slow card
             return
-        if card.read_checksum(path) != card.files.get(BOXES_FILE):
-            card.state['own boxes'] = there     # Said once
-            print(f'{BOXES_FILE} is damaged or not from this tool, so it stays. For the one of this tool, delete it and add --boxes yes.')
+        if card.read_checksum(path) != card.files.get(on_card):
+            card.state['own ' + name] = there       # Said once
+            print(f'{on_card} is damaged or not from this tool, so it stays. For the one of this tool, delete it and add --{name} yes.')
             return
-    if card.was_deleted(BOXES_FILE) and not option:
+    if card.was_deleted(on_card) and not option:
         return
-    if not wants(card, 'boxes', option, f'Large pictures of the boxes for the 3D view, with backs and sides, about {megabytes(size)}. Download them too?'):
-        without(card, 'boxes', option, 'large pictures of the boxes')
+    if not wants(card, name, option, question):
+        without(card, name, option, what)
         return
     if card.free() < card.needed([size]):
-        print('The card is nearly full, so the large pictures of the boxes are left out.')
+        print(f'The card is nearly full, so the {what} are left out.')
         return
-    source = download(card, picture_data.BOXES)
+    source = download(card, file)
     if source:
         with open(source, 'rb') as f:
-            card.write(BOXES_FILE, f.read())
+            card.write(on_card, f.read())
 
 
 def write_playlists(card, roms, again):
@@ -379,7 +405,7 @@ def write_cheats(card, roms, folder):
     known = project64.read(folder)
     if not known:
         raise CardError(f'{folder} is not the folder Config/Cheats of Project64.')
-    count = 0
+    count, notes = 0, project64.read_notes()
     for rom in roms:
         path = rom.path[:-len(rom.name)] + rom.stem + '.datel.txt'
         if rom.check_code not in known or os.path.exists(card.path(path)) or card.was_deleted(path):
@@ -387,7 +413,7 @@ def write_cheats(card, roms, folder):
         cheats = clean(project64.convert(known[rom.check_code][1])[0], rom.code, collections.Counter())
         if cheats:
             try:
-                card.write(path, write_list(cheats).encode())
+                card.write(path, write_list(cheats, notes.get(rom.check_code, '')).encode())
                 count += 1
             except ValueError as error:
                 print(f'Left out {path}: {error}')
@@ -547,9 +573,13 @@ def set_up(card, options):
     is_newer = menu and build_date(there) > build_date(menu)
     if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
         write_texts(card, pack, there)
+        card.write(GAMES_FILE, GamesIndex(known).data, generated=True)
+        card.save_state()
     write_pictures(card, pictures)
-    if source and options.pictures in (None, 'yes') or options.boxes:
+    if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans or options.label_scans:
         write_boxes(card, options.boxes)
+        write_large_boxes(card, options.box_scans)
+        write_labels(card, options.label_scans)
     if playlists:
         write_playlists(card, library.roms, options.playlists == 'yes')
     write_emulators(card, library.emulated, options.emulators)
@@ -568,7 +598,7 @@ def set_up(card, options):
             index = write_index(*build(card.root, []))
         except ValueError as error:
             raise CardError(str(error)) from error
-        write_made_new(card, 'menu/library.idx', index)
+        write_made_new(card, 'menu/library.idx', index, is_from_menu)
         if options.manuals not in (None, 'no'):
             try:
                 write_manuals(card, options.manuals)
@@ -588,6 +618,8 @@ def main():
     parser.add_argument('card', nargs='?', help='the drive of the SD card, such as D: or /Volumes/N64')
     parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder or zip')
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
+    parser.add_argument('--box-scans', choices=('yes', 'no'), help='download the fronts and backs of the boxes so large that you can read them, or leave them out')
+    parser.add_argument('--label-scans', choices=('yes', 'no'), help='download the labels of the cartridges so large that you can read them, or leave them out')
     parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--emulators', choices=('yes', 'no'), help='download emulators for games of other consoles, or leave them out')
