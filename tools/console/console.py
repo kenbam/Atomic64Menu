@@ -19,7 +19,7 @@ import threading
 import time
 
 DEPLOYER = os.environ.get("SC64_DEPLOYER", "sc64deployer")
-SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|PAD |xception|ssert|rror|creenshot")
+SHOWN = re.compile(r"SEG|TOTAL|REMOTE|SHOT|HEAP|PAD |xception|ssert|rror|creenshot")
 STEPS_AT_ONCE = 100
 MARK_OFFSET = 0x3FFFF0      # As in sector_cache.c
 STICK_CENTER = 20           # A worn stick rests a bit away from 0
@@ -80,6 +80,11 @@ def find_real_input(log):
     return None
 
 
+def count_gaps(log):
+    """The menu counts them from boot. An older build has no TOTAL line, only HEAP lines every five seconds."""
+    return max([int(n) for n in re.findall(r"(?:TOTAL|HEAP .*) underruns=(\d+)", log)], default=0)
+
+
 def run(script, out, timeout=120):
     os.makedirs(out, exist_ok=True)
     console = subprocess.Popen([DEPLOYER, "debug", "--isv", "0x03FF0000", "--no-writeback"], cwd=out,
@@ -122,7 +127,8 @@ def run(script, out, timeout=120):
         console.terminate()
         console.wait()
     with open(os.path.join(out, "log.txt"), encoding="utf8") as log:
-        wrong_page = next((line for line in log if "NOT VALID" in line), None)
+        text = log.read()
+    wrong_page = next((line for line in text.splitlines() if "NOT VALID" in line), None)
     if wrong_page:
         print(wrong_page.rstrip())
         sys.exit(3)
@@ -132,6 +138,10 @@ def run(script, out, timeout=120):
             log.write(f"NOT VALID {used}\n")
         print(f"NOT VALID, a real controller was used: {used}")
         sys.exit(3)
+    gaps = count_gaps(text)
+    if gaps:
+        print(f"The music stopped {gaps} times")
+        sys.exit(4)
 
 
 if __name__ == "__main__":
