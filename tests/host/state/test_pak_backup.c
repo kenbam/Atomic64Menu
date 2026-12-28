@@ -8,6 +8,7 @@
 #include "libdragon.h"
 #include "load_pak.h"
 #include "menu/pak_backup.h"
+#include "menu/pak_banks.h"
 #include "menu/rom_info.h"
 #include "menu/virtual_pak.h"
 #include "put_note.h"
@@ -57,6 +58,14 @@ static bool file_has (const char *name, const void *data, size_t size) {
 
 static bool pak_is_unchanged (void) {
     return memcmp(before, sim[0].data, sim[0].banks * BANK) == 0;
+}
+
+static int find_commands (int at_least) {
+    int start = sim_commands;
+    open_pak_t pak;
+    CHECK(open_pak_find(&pak, 0, at_least) == PAK_OK);
+    open_pak_close(&pak);
+    return sim_commands - start;
 }
 
 static int count_backups (void) {
@@ -508,8 +517,10 @@ static void test_banks (int banks) {
     int start = sim_commands;
     CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK);
     clear_backups();        // or the same backup is used again
+    // Before a change, the banks are counted too.
+    int change_commands = sim_commands - start + find_commands(banks) - find_commands(0);
     sim_action = damage_new_backup;
-    sim_action_at = sim_commands - start - 4;
+    sim_action_at = change_commands - 4;
     CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_FILE_WRITE && pak_is_unchanged() && path[0] == '\0');
     CHECK(file_is_missing(backup) && sim_action_at == -1);
 

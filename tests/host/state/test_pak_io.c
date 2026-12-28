@@ -35,6 +35,11 @@ static pak_err_t read_all (int banks) {
     return pak_io_read(0, 0, banks * PAK_BANK_PAGES, now, NULL, NULL);
 }
 
+static pak_err_t count_banks (int *count) {
+    pak_err_t err = pak_io_select_first_bank(0);
+    return err == PAK_OK ? pak_io_count_banks(0, count) : err;
+}
+
 static void remove_pak (void) { sim[0].type = JOYPAD_ACCESSORY_TYPE_NONE; }
 static void swap_pak (void) { sim_insert(0, sim[0].banks); }
 static void unplug_controller (void) {
@@ -71,10 +76,8 @@ static void test_count_formatted (void) {
                     memset(sim[0].data, label == 0 ? 0 : label == 1 ? 0xFF : 0x5A, 32);
                     memcpy(now, sim[0].data, sizeof(now));
                     int count;
-                    CHECK(pak_io_count_banks(0, &count) == PAK_OK && count == banks && sim[0].bank == 0);
-                    // The first block is only lost if the ID of such a pak names banks that it doesn't have.
-                    int from = no_select && named > 1 ? 32 : 0;
-                    CHECK(memcmp(now + from, sim[0].data + from, (banks * BANK) - from) == 0);
+                    CHECK(count_banks(&count) == PAK_OK && count == banks && sim[0].bank == 0);
+                    CHECK(memcmp(now, sim[0].data, banks * BANK) == 0);
                     CHECK(cpak_supports_bankswitching(0) == !no_select);
                 }
             }
@@ -112,7 +115,7 @@ int main (void) {
 
         int count;
         memcpy(now, sim[0].data, sizeof(now));
-        CHECK(pak_io_count_banks(0, &count) == PAK_OK && count == banks);
+        CHECK(count_banks(&count) == PAK_OK && count == banks);
         CHECK(memcmp(now, sim[0].data, banks * BANK) == 0 && sim[0].bank == 0);
     }
 

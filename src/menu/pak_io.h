@@ -19,6 +19,7 @@ typedef enum {
     PAK_ERR_WRITE,
     PAK_ERR_CHANGED,            /**< Another pak was put in */
     PAK_ERR_TOO_SMALL,          /**< The data needs a pak with more banks */
+    PAK_ERR_WRONG_SIZE,         /**< The ID of the pak names more banks than it has */
     PAK_ERR_NO_ROOM,            /**< Not enough free pages for a save */
     PAK_ERR_MEMORY,
     PAK_ERR_FILE_READ,
@@ -45,7 +46,7 @@ bool pak_io_is_present (int port);
 void pak_io_wait_for_pak (void);
 
 /**
- * @brief Read pages.
+ * @brief Read pages. Those of the first bank are read from the selected one, and nothing is written.
  *
  * @param port Controller, from 0.
  * @param first First page, counted over all banks.
@@ -105,7 +106,21 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
 /** @brief Point count entries of the table of get_wanted() at pages that follow each other. */
 void pak_io_set_pages (const uint8_t **pages, const uint8_t *data, int count);
 
-/** @brief Count the banks a pak really has. Changes its first block for a moment. */
+/**
+ * @brief Select the first bank, whatever the ID says and a game left behind. Finds out whether the pak has bank selection.
+ *
+ * Some paks without banks take a selection for a write to their first block. That block is put back then.
+ */
+pak_err_t pak_io_select_first_bank (int port);
+
+/**
+ * @brief Find out by reading whether a pak has as many banks as its ID names, after pak_io_select_first_bank().
+ *
+ * @param sure False if it may have fewer. Then only pak_io_count_banks() can tell.
+ */
+pak_err_t pak_io_banks_differ (int port, int banks, bool *sure);
+
+/** @brief Count the banks a pak really has, after pak_io_select_first_bank(). Changes the first block for a moment. */
 pak_err_t pak_io_count_banks (int port, int *banks);
 
 #endif

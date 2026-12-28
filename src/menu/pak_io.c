@@ -46,6 +46,7 @@ const char *pak_error_text (pak_err_t err) {
         case PAK_ERR_WRITE: return "The Controller Pak didn't keep what was written. Take it out, put it back in, and try again. If this happens again, its battery may be empty.";
         case PAK_ERR_CHANGED: return "The Controller Pak was changed. Nothing was written. Check what is on it now, and try again.";
         case PAK_ERR_TOO_SMALL: return "This needs a larger Controller Pak. Nothing was changed. Put in a larger one and try again.";
+        case PAK_ERR_WRONG_SIZE: return "This Controller Pak has less memory than its label says, so not all saves fit. Nothing was changed. Erase it first, which makes a backup, or use another one.";
         case PAK_ERR_NO_ROOM: return "There isn't enough room on the Controller Pak. Nothing was changed. Delete a save on it and try again.";
         case PAK_ERR_MEMORY: return "There is not enough memory. Nothing was changed. Turn off the music and try again.";
         case PAK_ERR_FILE_READ: return "The file on the SD card can't be read. Nothing was changed.";
@@ -83,7 +84,8 @@ static bool can_transfer (int port) {
     return pak_io_is_present(port) && exception_reset_time() == 0;
 }
 
-static pak_err_t transfer_block (int port, uint16_t address, uint8_t *data, bool write) {
+/** Works for the half second after a press of the reset button too, to put something back. */
+static pak_err_t send_block (int port, uint16_t address, uint8_t *data, bool write) {
 #ifdef FEATURE_PERF_TRACE
     // A test must not change the owner's pak.
     if (write && address < BANK_SELECT && sector_cache_is_read_only()) {
@@ -92,7 +94,7 @@ static pak_err_t transfer_block (int port, uint16_t address, uint8_t *data, bool
 #endif
     int status = JOYBUS_ACCESSORY_IO_STATUS_NO_PAK;
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-        if (!can_transfer(port)) {
+        if (!pak_io_is_present(port)) {
             return PAK_ERR_MISSING;
         }
         status = write ? joybus_accessory_write(port, address, data) : joybus_accessory_read(port, address, data);
@@ -104,6 +106,10 @@ static pak_err_t transfer_block (int port, uint16_t address, uint8_t *data, bool
         return PAK_ERR_MISSING;
     }
     return write ? PAK_ERR_WRITE : PAK_ERR_READ;
+}
+
+static pak_err_t transfer_block (int port, uint16_t address, uint8_t *data, bool write) {
+    return can_transfer(port) ? send_block(port, address, data, write) : PAK_ERR_MISSING;
 }
 
 static pak_err_t select_bank (transfer_t *t, int bank) {
@@ -349,29 +355,68 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
     return finish(&t, err);
 }
 
-/** Select the first bank, and see if a pak took that for a write to its first block, which holds the probe. */
-static pak_err_t test_switching (transfer_t *t, const uint8_t *probe) {
-    uint8_t value[PAK_BLOCK_SIZE] = {0};
+pak_err_t pak_io_select_first_bank (int port) {
+    if (!can_transfer(port)) {
+        return PAK_ERR_MISSING;
+    }
+#ifdef FEATURE_PERF_TRACE
+    if (sector_cache_is_read_only()) {
+        return PAK_ERR_WRITE;       // The first block could not be put back
+    }
+#endif
+    uint8_t label[PAK_BLOCK_SIZE];
+    uint8_t value[PAK_BLOCK_SIZE];
     uint8_t found[PAK_BLOCK_SIZE];
-    pak_err_t err = transfer_block(t->port, BANK_SELECT, value, true);
-    if (err == PAK_OK) {
-        err = transfer_block(t->port, 0, found, false);
+    pak_err_t err = transfer_block(port, 0, label, false);
+    if (err != PAK_OK) {
+        return err;
+    }
+
+    // Not with bank 0: its first block is often empty, as if the zeros had landed there.
+    bool landed = true;
+    for (int bank = 1; bank <= 2 && landed && err == PAK_OK; bank++) {
+        memset(value, bank, sizeof(value));
+        err = send_block(port, BANK_SELECT, value, true);
+        if (err == PAK_OK) {
+            err = send_block(port, 0, found, false);
+        }
+        landed = memcmp(found, value, sizeof(found)) == 0;
     }
     if (err != PAK_OK) {
         return err;
     }
-    t->bank = 0;
-    t->switches = memcmp(found, probe, sizeof(found)) == 0;
-    if (!t->switches && memcmp(found, value, sizeof(found)) != 0) {
-        return PAK_ERR_READ;
+    memset(value, 0, sizeof(value));
+    err = landed ? send_block(port, 0, label, true) : send_block(port, BANK_SELECT, value, true);
+    if (err == PAK_OK) {
+        pak_detect_set_switching(port, !landed);
     }
-    pak_detect_set_switching(t->port, t->switches);
-    return PAK_OK;
+    return err;
+}
+
+pak_err_t pak_io_banks_differ (int port, int banks, bool *sure) {
+    // With fewer banks, this one is the first one again.
+    int upper = 1;
+    while (upper * 2 < banks) {
+        upper *= 2;
+    }
+    transfer_t t = start(port, 1, NULL, NULL);
+    uint8_t first_id[PAK_BLOCK_SIZE];
+    uint8_t found[PAK_BLOCK_SIZE];
+    pak_err_t err = move_block(&t, 1, first_id, false);
+    if (err == PAK_OK) {
+        err = move_block(&t, (upper * BANK_BLOCKS) + 1, found, false);
+    }
+    *sure = err == PAK_OK && memcmp(first_id, found, sizeof(found)) != 0;
+    return finish(&t, err);
 }
 
 pak_err_t pak_io_count_banks (int port, int *banks) {
     *banks = 1;
     transfer_t t = start(port, 1, NULL, NULL);
+    if (!t.switches) {
+        return pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
+    }
+
     uint8_t label[PAK_BLOCK_SIZE];
     pak_err_t err = move_block(&t, 0, label, false);
     if (err != PAK_OK) {
@@ -384,12 +429,8 @@ pak_err_t pak_io_count_banks (int port, int *banks) {
     for (int i = 0; i < PAK_BLOCK_SIZE; i++) {
         probe[i] = ~label[i];
     }
-    probe[0] = probe[0] ? probe[0] : 1;     // Zeros are what test_switching() writes
     err = move_block(&t, 0, probe, true);
-    if (err == PAK_OK) {
-        err = test_switching(&t, probe);
-    }
-    while (err == PAK_OK && t.switches && *banks < 64) {
+    while (err == PAK_OK && *banks < 64) {
         err = move_block(&t, *banks * BANK_BLOCKS, found, false);
         if (err == PAK_OK && memcmp(found, probe, sizeof(found)) == 0) {
             break;
@@ -399,6 +440,12 @@ pak_err_t pak_io_count_banks (int port, int *banks) {
     if (*banks > PAK_MAX_BANKS) {
         *banks = PAK_MAX_BANKS;
     }
-    pak_err_t restore_err = move_block(&t, 0, label, true);
-    return finish(&t, err != PAK_OK ? err : restore_err);
+
+    // Also after a press of the reset button
+    uint8_t first_bank[PAK_BLOCK_SIZE] = {0};
+    pak_err_t restore_err = send_block(port, BANK_SELECT, first_bank, true);
+    if (restore_err == PAK_OK) {
+        restore_err = send_block(port, 0, label, true);
+    }
+    return err != PAK_OK ? err : restore_err;
 }

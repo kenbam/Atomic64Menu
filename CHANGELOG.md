@@ -19,6 +19,7 @@
 
 - **Fixed**
 	- The menu no longer writes to a formatted Controller Pak when it starts or when you put one in. It used to change the first 32 bytes for a moment and put them back.
+	- A virtual pak no longer starts on a Controller Pak that has less memory than its label says. Your own saves could not be put back after that.
 	- Pictures on the 3D box no longer stay blurred after you looked through grids of covers.
 	- The reflection of the 3D box no longer ends in a dark edge.
 	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.

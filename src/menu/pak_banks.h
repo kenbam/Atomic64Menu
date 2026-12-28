@@ -57,6 +57,7 @@ bool pak_banks_are_in (const char *path, const pak_hashes_t *hashes, uint8_t *ba
 typedef struct {
     int port;
     int banks;
+    int counted;                /**< Banks that it has for sure, 0 if that wasn't checked */
     uint8_t *header;
     uint8_t *bank_data;
     pak_contents_t *contents;   /**< All zero if the pak is broken */
@@ -65,7 +66,10 @@ typedef struct {
 /**
  * @brief Read the header of a pak. Call open_pak_close() also after an error.
  *
- * @param at_least Fail if the pak has fewer banks, and use at least these. PAK_ALL_BANKS for all that it has.
+ * @param at_least For whatever writes to the pak: fail if it has fewer banks, and use at least these. PAK_ALL_BANKS for all that
+ * it has. The first bank is selected. If reading can't tell whether the banks are there, they are counted, which changes the
+ * first block for a moment. 0 is for a backup: a pak that names one bank is read without any write, and for the others the
+ * first bank is selected.
  */
 pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least);
 

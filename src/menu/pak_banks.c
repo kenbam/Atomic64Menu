@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <libdragon.h>
+
 #include "pak_banks.h"
 #include "sound.h"
 #include "utils/fs.h"
@@ -115,26 +117,51 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
         return err;
     }
     int used = pak_image_banks(first);
-    int banks = used > at_least ? used : at_least;
-    if (used == 0 || at_least > used || at_least == PAK_ALL_BANKS) {
-        // Counting changes the label for a moment, and that is how a virtual pak is found.
+    int real = used;
+    int counted = 0;
+    if (at_least != 0 || used != 1) {
+        // What follows can change the label for a moment, and that is how a virtual pak is found.
         if (virtual_pak_owns_label(first)) {
             return PAK_ERR_IN_USE;
         }
-        int real;
-        err = pak_io_count_banks(port, &real);
+        err = pak_io_select_first_bank(port);
+        if (err == PAK_OK) {
+            err = pak_io_read(port, 0, 1, first, NULL, NULL);
+        }
         if (err != PAK_OK) {
             return err;
         }
-        if (at_least > real) {
-            return PAK_ERR_TOO_SMALL;
+        if (virtual_pak_owns_label(first)) {
+            return PAK_ERR_IN_USE;
         }
-        if (used == 0 || at_least == PAK_ALL_BANKS) {
-            banks = real;
+        used = pak_image_banks(first);
+        // Only counted if reading can't tell, because a power cut during the count loses the label.
+        bool is_sure = !cpak_supports_bankswitching((joypad_port_t)port);
+        if (is_sure) {
+            real = counted = 1;
+        } else if (used > 1 && at_least != 0) {
+            err = pak_io_banks_differ(port, used, &is_sure);
+            counted = is_sure ? used : 0;
+        } else {
+            is_sure = used == 1 || at_least == 0;
+        }
+        if (err == PAK_OK && (used == 0 || at_least > used || at_least == PAK_ALL_BANKS || !is_sure)) {
+            err = pak_io_count_banks(port, &counted);
+            real = counted;
+        }
+        if (err != PAK_OK) {
+            return err;
         }
     }
+    if (at_least > real) {
+        return PAK_ERR_TOO_SMALL;
+    }
+    if (used > real && at_least != PAK_ALL_BANKS) {
+        return PAK_ERR_WRONG_SIZE;
+    }
+    int banks = used == 0 || at_least == PAK_ALL_BANKS ? real : used > at_least ? used : at_least;
     err = open_pak_known(pak, port, banks);
-    // A broken pak can claim more banks than it has. That one can still be erased.
+    pak->counted = counted;
     bool has_more = err == PAK_OK && at_least != PAK_ALL_BANKS && pak_image_banks(pak->header) > banks;
     return has_more ? PAK_ERR_CHANGED : err;
 }
