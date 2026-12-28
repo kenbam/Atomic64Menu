@@ -38,7 +38,7 @@ When you add games later, copy them to the card. Their box art and texts are the
 ## The setup tool
 You don't need it to play. In this version it makes the list that Discover, the search over the whole card and the playlists need, and `covers.pack`, which makes the grid of covers faster. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
-Download the [source](https://github.com/kenbam/N64FlashcartMenu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
+Download the [source](https://github.com/kenbam/Atomic64Menu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
 
 | | |
 | --- | --- |
