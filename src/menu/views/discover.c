@@ -25,6 +25,7 @@
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
+#include "utils/date_text.h"
 #include "views.h"
 
 #define ROWS_MAX        (5)
@@ -612,7 +613,7 @@ static void format_row_title (char *out, size_t size, const row_t *row) {
         case ROW_MONTH: {
             const library_facts_t *facts = library_index_get_facts(row->shelf.games[0]);
             struct tm month = { .tm_mon = facts && facts->month > 0 ? facts->month - 1 : 0, .tm_mday = 1 };
-            strftime(out, size, "Came out in %B", &month);
+            date_text(out, size, "Came out in %B", &month);
             break;
         }
         case ROW_FORGOTTEN: snprintf(out, size, "Forgotten favorites"); break;

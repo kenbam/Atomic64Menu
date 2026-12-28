@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "pak_file_name.h"
+#include "../utils/text_scan.h"
 
 /** Games write their names in capitals. These stay like that. */
 static bool stays_upper (const char *word, size_t length) {
@@ -43,7 +44,7 @@ static void make_readable (char *text) {
 void pak_file_name_split (const char *file_name, char *title, size_t size, struct tm *when) {
     int year, month, day, hour, minute, start = 0;
     *when = (struct tm) { 0 };
-    int found = sscanf(file_name, "%*s %4d-%2d-%2d %2d.%2d %n", &year, &month, &day, &hour, &minute, &start);
+    int found = text_scan(file_name, "%*s %4d-%2d-%2d %2d.%2d %n", &year, &month, &day, &hour, &minute, &start);
     bool is_backup = found == 5 && start > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour < 24 && minute < 60;
     if (is_backup) {
         *when = (struct tm) { .tm_year = year - 1900, .tm_mon = month - 1, .tm_mday = day, .tm_hour = hour, .tm_min = minute };
@@ -64,7 +65,7 @@ void pak_file_name_split (const char *file_name, char *title, size_t size, struc
 
     int more = 0, end = 0;
     const char *plus = strstr(name, " +");
-    if (plus && sscanf(plus, " +%d%n", &more, &end) == 1) {
+    if (plus && text_scan(plus, " +%d%n", &more, &end) == 1) {
         char what[64];
         snprintf(what, sizeof(what), "%.*s", (int)(plus - name), name);
         make_readable(what);

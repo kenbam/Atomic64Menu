@@ -20,6 +20,7 @@
 #include "remote.h"
 #include "sound.h"
 #include "utils/utils.h"
+#include "utils/text_scan.h"
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
@@ -93,7 +94,7 @@ static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
     char name[8];
     int length;
-    while (sscanf(text, "%7[A-Z]%n", name, &length) == 1) {
+    while (text_scan(text, "%7[A-Z]%n", name, &length) == 1) {
         if (!strcmp(name, "A")) buttons.a = 1;
         if (!strcmp(name, "B")) buttons.b = 1;
         if (!strcmp(name, "Z")) buttons.z = 1;
@@ -121,7 +122,7 @@ void remote_add_step (const char *line) {
     char kind[8];
     char value[NAME_LENGTH] = "";
     step_t step = { .frames = 3, .pause = 5 };
-    if (count == STEPS_MAX || sscanf(line, "%7s %23s %d %d", kind, value, &step.frames, &step.pause) < 1) {
+    if (count == STEPS_MAX || text_scan(line, "%7s %23s %d %d", kind, value, &step.frames, &step.pause) < 1) {
         debugf("REMOTE ignored: %s\n", line);
         return;
     }

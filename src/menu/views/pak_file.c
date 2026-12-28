@@ -16,6 +16,7 @@
 #include "pak_file.h"
 #include "pak_ui.h"
 #include "utils/fs.h"
+#include "utils/date_text.h"
 #include "views.h"
 
 static char file_path[512];
@@ -52,7 +53,7 @@ void pak_file_open (menu_t *menu, const char *path, const char *title, menu_mode
         pak_file_name_split(file_basename(file_path), file_title, sizeof(file_title), &when);
         size_t length = strlen(file_title);
         if (when.tm_mday > 0 && length + 24 < sizeof(file_title)) {
-            length += strftime(file_title + length, sizeof(file_title) - length, ", %B ", &when);
+            length += date_text(file_title + length, sizeof(file_title) - length, ", %B ", &when);
             snprintf(file_title + length, sizeof(file_title) - length, "%d", when.tm_mday);
         }
     }

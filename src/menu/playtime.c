@@ -19,6 +19,7 @@
 #include "time_text.h"
 #include "utils/fs.h"
 #include "utils/safe_file.h"
+#include "utils/text_scan.h"
 
 #define PLAYTIME_ENTRIES_MAX 4096
 #define NEW_SESSIONS_MAX 64
@@ -402,7 +403,7 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
     // Older versions of the menu skip these lines.
     if (strncmp(line, "tracker=", 8) == 0) {
         uint32_t rom_hash, seconds;
-        if (sscanf(line + 8, "%" SCNx32 " %" SCNu32, &rom_hash, &seconds) == 2) {
+        if (text_scan(line + 8, "%" SCNx32 " %" SCNu32, &rom_hash, &seconds) == 2) {
             counted_hash = rom_hash;
             counted_seconds = seconds;
         }
@@ -410,7 +411,7 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
     }
     if (strncmp(line, "added=", 6) == 0) {
         playtime_waiting_t added;
-        if (sscanf(line + 6, "%" SCNx32 " %" SCNu32 " %" SCNd64, &added.rom_hash, &added.seconds, &added.ended_at) == 3) {
+        if (text_scan(line + 6, "%" SCNx32 " %" SCNu32 " %" SCNd64, &added.rom_hash, &added.seconds, &added.ended_at) == 3) {
             db->added = added;
         }
         return;
@@ -419,7 +420,7 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
         int64_t started_at;
         uint32_t seconds;
         int is_open, game = 0;
-        if (sscanf(line + 8, "%" SCNd64 " %" SCNu32 " %d%n", &started_at, &seconds, &is_open, &game) == 3 && line[8 + game] == ' '
+        if (text_scan(line + 8, "%" SCNd64 " %" SCNu32 " %d%n", &started_at, &seconds, &is_open, &game) == 3 && line[8 + game] == ' '
             && playtime_months_is_date(started_at)
             && !playtime_add_session(db, line + 9 + game, started_at, seconds, is_open != 0)) {
             load_failed = true;
@@ -465,7 +466,7 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
     } else if (strcmp(field, "recent_count") == 0) {
         unsigned long recent_count = parse_seconds(value);
         entry->recent_sessions_count = recent_count < PLAYTIME_RECENT_SESSIONS_MAX ? recent_count : PLAYTIME_RECENT_SESSIONS_MAX;
-    } else if (sscanf(field, "recent_%u_%15s", &session, session_field) == 2 && session < PLAYTIME_RECENT_SESSIONS_MAX) {
+    } else if (text_scan(field, "recent_%u_%15s", &session, session_field) == 2 && session < PLAYTIME_RECENT_SESSIONS_MAX) {
         if (strcmp(session_field, "duration") == 0) {
             entry->recent_sessions[session].duration_seconds = parse_seconds(value);
         } else if (strcmp(session_field, "ended_at") == 0) {

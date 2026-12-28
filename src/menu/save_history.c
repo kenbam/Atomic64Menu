@@ -17,6 +17,8 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/safe_file.h"
+#include "utils/date_text.h"
+#include "utils/text_scan.h"
 
 #define CHUNK_SIZE          (16 * 1024)
 #define COPY_PATH_LENGTH    (240)
@@ -438,7 +440,7 @@ static bool read_copy_contents (const folder_t *folder, const save_copy_t *copy,
 static void set_name (save_copy_t *copy, const struct tm *date) {
     char text[24] = "no date";
     if (date) {
-        strftime(text, sizeof(text), copy->number > 999 ? "%Y%m%d %H%M" : "%Y-%m-%d %H%M", date);
+        date_text(text, sizeof(text), copy->number > 999 ? "%Y%m%d %H%M" : "%Y-%m-%d %H%M", date);
     }
     char checksum[CHECKSUM_LENGTH + 1];
     get_base36(copy->checksum, CHECKSUM_LENGTH, checksum);
@@ -947,7 +949,7 @@ save_history_err_t save_history_restore (const game_save_t *save, const save_cop
 bool save_history_get_date (const save_copy_t *copy, struct tm *date) {
     memset(date, 0, sizeof(*date));
     const char *format = strspn(copy->name, "0123456789") == 3 ? "%*u %4d-%2d-%2d %2d%2d " : "%*u %4d%2d%2d %2d%2d ";
-    if (sscanf(copy->name, format, &date->tm_year, &date->tm_mon, &date->tm_mday, &date->tm_hour, &date->tm_min) != 5
+    if (text_scan(copy->name, format, &date->tm_year, &date->tm_mon, &date->tm_mday, &date->tm_hour, &date->tm_min) != 5
         || date->tm_mon < 1 || date->tm_mon > 12) {
         return false;
     }
