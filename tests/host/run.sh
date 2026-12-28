@@ -133,7 +133,7 @@ run_fatfs() {
     echo "ok test_make_list"
     gcc $fatfs_checks -Wno-unused-function -O1 -D_GNU_SOURCE -Ddisk_read=__wrap_disk_read -Ddisk_write=__wrap_disk_write \
         -Ddisk_ioctl=__wrap_disk_ioctl -Ddisk_initialize=__wrap_disk_initialize -iquote src -iquote src/menu \
-        -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs -o "$out/test_card_tasks" tests/host/fat/test_card_tasks.c \
+        -I tests/host/state -I tests/host/fat -I "$out/format" -I tests/host/mock -I src/libs -o "$out/test_card_tasks" tests/host/fat/test_card_tasks.c \
         -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
     "$out/test_card_tasks"
     echo "ok test_card_tasks"
