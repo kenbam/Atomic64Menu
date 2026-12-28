@@ -83,7 +83,7 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
         row->system = game_type_get_system(entry->name);
     } else if (entry->type == ENTRY_TYPE_DIR) {
         strcpy(row->detail, "Folder");
-        // Comparing the name with all systems takes 1.5 ms per frame for a whole list.
+        // Comparing the name with all systems takes 2 ms per frame for a whole list.
         if (!entry->knows_system) {
             entry->system = game_type_get_folder_system(entry->name);
             entry->knows_system = true;
