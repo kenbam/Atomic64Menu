@@ -767,6 +767,9 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         look_rect((area_t) { x, y + shown, x + width, bottom }, tile->is_selected ? white : black);
         look_text(&label, tile->is_selected ? STL_DARK : STL_DEFAULT, x + 4, bottom - 4, width - 8, tile->name);
     } else if (tile->is_loading && place->shown_for < 1.5f) {
+        if (tile->is_selected) {
+            rim(middle_x, y + (height / 2), width, height, 10, 0.0f);
+        }
         look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
     } else {
         color_t color = look_color(-1, tile->name);
