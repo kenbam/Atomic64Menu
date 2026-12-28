@@ -1,5 +1,13 @@
 # Changelog
 
+## Next version
+
+- **Music player**
+	- `Start` has **Music**, a list of the songs in `menu/music`.
+	- Up and down change the song, and the next one follows by itself.
+	- `R` plays the song in the menu from now on.
+	- `Z` shows a visualizer on the whole screen.
+
 ## 1.1.0
 
 - **The menu makes the list of your games by itself**

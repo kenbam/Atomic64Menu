@@ -78,7 +78,7 @@ static void set_menu_music_file_auto (menu_t *menu, void *arg) {
 }
 
 static void open_menu_music_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/menu/music", menu->settings.bgm_file);
+    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/menu/music", menu->settings.bgm_file, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
@@ -105,7 +105,7 @@ static void set_screensaver_crt_border_type (menu_t *menu, void *arg) {
 }
 
 static void open_screensaver_logo_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/menu/screensavers", menu->settings.screensaver_logo_file);
+    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/menu/screensavers", menu->settings.screensaver_logo_file, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static void set_text_panel_enabled_type (menu_t *menu, void *arg) {
@@ -658,7 +658,7 @@ static void set_default_directory_top (menu_t *menu, void *arg) {
 }
 
 static void open_start_folder_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_START_FOLDER, "/", menu->settings.default_directory);
+    view_browser_pick(menu, BROWSER_PICKER_START_FOLDER, "/", menu->settings.default_directory, MENU_MODE_SETTINGS_EDITOR);
 }
 
 static int get_default_directory_selection (menu_t *menu) {
