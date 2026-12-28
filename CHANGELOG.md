@@ -17,6 +17,7 @@
 - **Better**
 	- An MP3 as menu music takes less than a third of the time it took, so the menu stays smooth.
 	- The grid in Atomic scrolls more smoothly, and covers appear sooner after you let go.
+	- Without an Expansion Pak, about 140 KB more memory is free. Manuals open with a long list and music too.
 
 - **Fixed**
 	- With a slow card, the music had gaps in the first seconds.
