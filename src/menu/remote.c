@@ -18,6 +18,7 @@
 #include "flashcart/sector_cache.h"
 #include "pad.h"
 #include "remote.h"
+#include "remote_buttons.h"
 #include "sound.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -99,34 +100,6 @@ static char notes[16 * 1024];
 static int notes_length = 0;
 static uint32_t printed_underruns = 0;    // Also those between two segments belong to one
 
-static joypad_buttons_t parse_buttons (const char *text) {
-    joypad_buttons_t buttons = {0};
-    char name[8];
-    int length;
-    while (text_scan(text, "%7[A-Z]%n", name, &length) == 1) {
-        if (!strcmp(name, "A")) buttons.a = 1;
-        if (!strcmp(name, "B")) buttons.b = 1;
-        if (!strcmp(name, "Z")) buttons.z = 1;
-        if (!strcmp(name, "START")) buttons.start = 1;
-        if (!strcmp(name, "U")) buttons.d_up = 1;
-        if (!strcmp(name, "D")) buttons.d_down = 1;
-        if (!strcmp(name, "L")) buttons.d_left = 1;
-        if (!strcmp(name, "R")) buttons.d_right = 1;
-        if (!strcmp(name, "LT")) buttons.l = 1;
-        if (!strcmp(name, "RT")) buttons.r = 1;
-        if (!strcmp(name, "CU")) buttons.c_up = 1;
-        if (!strcmp(name, "CD")) buttons.c_down = 1;
-        if (!strcmp(name, "CL")) buttons.c_left = 1;
-        if (!strcmp(name, "CR")) buttons.c_right = 1;
-        text += length;
-        if (*text != '+') {
-            break;
-        }
-        text++;
-    }
-    return buttons;
-}
-
 void remote_add_step (const char *line) {
     if (failed) {
         debugf("REMOTE done\n");
@@ -141,7 +114,11 @@ void remote_add_step (const char *line) {
     }
     step.kind = kind[0];
     if (step.kind == 'p') {
-        step.buttons = parse_buttons(value);
+        if (!remote_parse_buttons(value, &step.buttons)) {
+            debugf("REMOTE knows no button %s\n", value);
+            remote_fail("press");
+            return;
+        }
     } else if (step.kind == 'w') {
         step.frames = 0;
         step.pause = atoi(value);

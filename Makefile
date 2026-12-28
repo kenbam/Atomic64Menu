@@ -151,6 +151,7 @@ SRCS = \
 	menu/perf_trace.c \
 	menu/pad.c \
 	menu/remote.c \
+	menu/remote_buttons.c \
 	menu/player_start.c \
 	menu/player_tile.c \
 	menu/players.c \
