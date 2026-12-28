@@ -94,9 +94,13 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Nobody asked for a write.** The menu writes to a pak only when the user asks for it. Finding out what is in a controller, showing what
   is on a pak, and starting the menu only read. A write to 0x8000 counts too: some paks without banks take it for their first block.
   `src/libdragon/joypad_accessory.patch` recognizes a formatted pak by its ID. Only without a valid one does libdragon's test write to the first
-  block and put it back. The number of banks then comes from the ID, which can be wrong both ways: `pak_io_count_banks` finds the real one, and it
-  writes, so it belongs behind a question to the user. Never call `cpak_*` or `cpakfs_*`: they count banks by writing to each. The one exception is
-  the way back from a virtual pak, which `virtual_pak_finish` does by itself on the pak with its marker.
+  block and put it back. The one exception is the way back from a virtual pak, which `virtual_pak_finish` does by itself. Never call `cpak_*`
+  or `cpakfs_*`: they count banks by writing to each.
+- **Banks of a pak.** The ID can name too many or too few, and a game or RESET can leave another bank selected. Whatever writes to a pak starts
+  with `open_pak_find` and at least 1 bank: it selects the first one, and counts them if reading can't tell how many there are. That writes
+  too, so it belongs behind a question to the user. Look for the marker of a virtual pak before a bank is selected: on a pak without banks,
+  selecting one overwrites the marker, and the player's saves can't be put back. A change here runs `tests/host/run.sh paks`, once with
+  `ALL_STEPS=1`, and `tests/host/state/run.sh`, where `test_virtual_pak.c` has the power cuts.
 - **Cartridge memory.** While the menu runs on an SC64, the memory from 0x10400000 to 0x13630000 holds the next game
   (`rom_preload.c`), the covers, the heartbeat of test builds, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
   to stay under 4 MB. Anything that loads into the cartridge goes through `flashcart_load_*`, which turns all of that off first.
