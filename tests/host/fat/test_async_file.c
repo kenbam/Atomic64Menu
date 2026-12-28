@@ -250,6 +250,45 @@ static void test_card (int type, int cluster, uint32_t size, bool in_pieces) {
     memset(card, 0, 64 << 20);
 }
 
+static void go_to (FIL *file, FSIZE_t offset) {
+    file_seek_t state;
+    while ((state = file_seek(file, offset)) == FILE_SEEK_GOES_ON) {}
+    CHECK(state == FILE_SEEK_DONE);
+}
+
+/** The file goes on by itself between two jumps. A change on that part of the way counts too. */
+static void test_read_between (void) {
+    snprintf(situation, sizeof(situation), "read between two jumps");
+    const uint32_t cluster = 4096, size = 160 << 20;     // 640 clusters between two places
+    __wrap_disk_initialize(0);
+    MKFS_PARM format = { .fmt = FM_FAT32, .au_size = cluster };
+    CHECK(f_mkfs("", &format, work, sizeof(work)) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    for (int reads = 0; reads < 2; reads++) {
+        FIL file;
+        make_file(&file, "/large", size, NULL);
+        CHECK(f_close(&file) == FR_OK && f_open(&file, "/large", FA_READ) == FR_OK);
+        file_seek_forget_all();
+        go_to(&file, 10 * cluster);
+        for (uint32_t i = 0; reads && i < 600; i++) {
+            UINT done;
+            CHECK(f_read(&file, part, cluster, &done) == FR_OK && done == cluster);
+        }
+        go_to(&file, 700 * cluster);
+        CHECK(files[0].count > 1);
+        LBA_t changed = fs.fatbase + ((file.obj.sclust + 300) / (SECTOR / 4));
+        LBA_t behind = fs.fatbase + ((file.obj.sclust + 3000) / (SECTOR / 4));
+        uint32_t losses_before = file_seek_get_losses();
+        if (!reads) {
+            CHECK(disk_write(0, card + (behind * SECTOR), behind, 1) == RES_OK && file_seek_get_losses() == losses_before);
+        }
+        CHECK(disk_write(0, card + (changed * SECTOR), changed, 1) == RES_OK && file_seek_get_losses() == losses_before + 1);
+        CHECK(files[0].fs == NULL);
+        CHECK(f_close(&file) == FR_OK && f_unlink("/large") == FR_OK);
+    }
+    f_mount(NULL, "", 0);
+    memset(card, 0, 64 << 20);
+}
+
 /** Every 8 clusters, the file goes on in another part of the FAT. On a real card, the boxes were in many pieces and stopped the menu for 60 ms. */
 static void test_scattered (void) {
     snprintf(situation, sizeof(situation), "scattered");
@@ -290,10 +329,10 @@ static void test_scattered (void) {
     CHECK(longest_us <= STEP_US + (LOOK_CLUSTERS + 16) * SECTOR_US);
     f_close(&async.fil);
 
-    // While the menu is idle, it finds the places for all jumps. Something new on the card makes it start again.
+    // While the menu is idle, it finds the places for all jumps. A change in their part of the FAT makes it start again.
     for (int time = 0; time < 2; time++) {
-        FIL other;
-        CHECK(f_open(&other, time ? "/b" : "/a", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_lseek(&other, cluster) == FR_OK && f_close(&other) == FR_OK);
+        LBA_t changed = fs.fatbase + (PLACE(count / 2) / (SECTOR / 4));
+        CHECK(disk_write(0, card + (changed * SECTOR), changed, 1) == RES_OK);
         int polls = 0;
         do {
             CHECK(++polls < 1000);
@@ -305,6 +344,13 @@ static void test_scattered (void) {
         start_count();
         pack_ahead_poll("sd:/");
         CHECK(now_us == started_at);
+        // Settings and play time are written all the time, somewhere else.
+        FIL other;
+        uint32_t losses_before = file_seek_get_losses();
+        fs.last_clst = first + (4 * count);
+        CHECK(f_open(&other, "/settings", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_lseek(&other, cluster) == FR_OK && f_close(&other) == FR_OK);
+        CHECK(other.obj.sclust == 0 || other.obj.sclust > first + (4 * count));
+        CHECK(file_seek_get_losses() == losses_before);
         async_file_open(&async, NULL, "sd:/menu/boxes.pack");
         for (int i = 0; i < 4; i++) {
             frames = 0;
@@ -330,4 +376,5 @@ int main (void) {
         }
     }
     test_scattered();
+    test_read_between();
 }

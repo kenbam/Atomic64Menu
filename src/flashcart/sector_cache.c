@@ -421,6 +421,7 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     if (write_collected() != RES_OK) {
         return RES_ERROR;
     }
+    file_seek_card_read(sector);
     DRESULT result = read_sectors(drive, buffer, sector, count);
     // Neither the SC64 nor libcart tries again after a CRC error.
     for (int i = 1; result == RES_ERROR && i < READ_ATTEMPTS; i++) {

@@ -14,6 +14,7 @@ static void pi_dma_read_data_start (void *from, void *to, size_t size) { memcpy(
 static void pi_dma_read_data (void *from, void *to, size_t size) { memcpy(to, from, size); }
 static void background_read_make_way (void) {}
 static void file_seek_forget_all (void) {}
+static void file_seek_card_read (LBA_t sector) {}
 static void file_seek_card_written (LBA_t sector, UINT count) {}
 static void background_load_forget_all (void) {}
 static void background_load_card_written (LBA_t sector, UINT count) {}
