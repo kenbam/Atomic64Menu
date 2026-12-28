@@ -40,7 +40,7 @@ def pak(port, command, address=0x0500, before='FF'):
 
 class Machine:
     """As much of the CPU as this code uses."""
-    def __init__(self, program, data, console, count, mode=0, interrupt=SI_INTERRUPT, hold_start=0):
+    def __init__(self, program, data, console, count, mode=0, interrupt=SI_INTERRUPT, hold_start=0, damage=None):
         self.program, self.symbols = program, program.symbols
         self.memory, self.count, self.registers = {}, count, [0] * 32
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/suspend/resident/layout.h'), encoding='utf8') as f:
@@ -57,6 +57,8 @@ class Machine:
             guard = self.symbols['guard'] + self.layout['GUARD_ARM_OFFSET']
             for i in (0, 12):
                 self.store(program.word(guard + i), program.word(guard + i + 4), 4)
+        if damage:          # the game wrote over this code
+            self.set(damage, program.word(self.symbols[damage]) ^ 1)
 
     def set(self, symbol, value):
         self.store(self.symbols[symbol], value, 4)
@@ -194,6 +196,9 @@ def main():
     press('what is connected', ask('050001', '050002', None, None), None)
     press('what is connected, as Pokemon Puzzle League asks', block('FF0103FFFFFFFFFF FF0103FFFFFFFFFF FE'), None)
     press('reset of all ports, as Pokemon Puzzle League does it', block('FDFDFDFD FE0002FF FF010300050002FF FE'), None)
+    press('what is in the cartridge, as Super Mario 64 asks', block('00000000 FF010300FFFFFFFF FE'), None)
+    press('EEPROM of Super Mario 64, read', block('00000000 020804 00' + '00' * 8 + 'FE' + '0000FF00' * 11), None)
+    press('EEPROM of Super Mario 64, write', block('00000000 0A0105 38' + 'FF' * 8 + 'FE0000' + 'FF000000' * 11), None)
     press('EEPROM', block('00000000 FF020804' + '00' * 9 + 'FE'), None)
     for port in range(4):
         for command in (2, 3):
@@ -213,6 +218,11 @@ def main():
     for port in range(4):
         for command in (2, 3):
             suspend(f'pak in port {port + 1}, command {command}', pak(port, command), False)
+
+    # Neither program may start through code that the game wrote over. Without a way back to the game, the panel stays shut.
+    for damage in ('transfer', 'resume'):
+        list(check(f'{damage} is damaged', read(HELD), ('game', 0), count=start + SECOND * 6 // 10, hold_start=start, damage=damage))
+    list(check('transfer is damaged, suspend', read(NOT_HELD), ('game', 0), count=start, mode=MODE_SUSPEND, interrupt=VI_INTERRUPT, damage='transfer'))
 
     # A write to the memory of a pak starts the count of frames again, and nothing else does
     def count_again(name, data, again):
