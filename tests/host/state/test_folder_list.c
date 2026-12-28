@@ -86,6 +86,7 @@ static void check_many (void) {
         bool ok = folder_list_read("sd:/many", &settings, &list, &names, &count);
         allowed = 1 << 30;
         assert(ok || (!list && !names && count == 0));
+        assert(folder_list_had_no_memory() == !ok);
         free(list);
         name_blocks_free(&names);
     }
@@ -146,6 +147,7 @@ int main (void) {
     int32_t count = 0;
     assert(folder_list_prepare("sd:/missing", &settings, 5000));
     assert(!folder_list_read("sd:/missing", &settings, &list, &names, &count) && !list && !names && count == 0);
+    assert(!folder_list_had_no_memory());
     assert(read_all("sd:/games") == 54);
 
     check_changes();

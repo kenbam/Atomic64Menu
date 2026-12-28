@@ -1980,7 +1980,9 @@ static void keep_folders (menu_t *menu) {
 }
 
 static void show_folder_error (menu_t *menu) {
-    if (!menu_show_damaged_folder(menu)) {
+    if (folder_list_had_no_memory()) {
+        menu_show_error(menu, "There is not enough memory for this folder.\n\nMove some of its files to other folders.");
+    } else if (!menu_show_damaged_folder(menu)) {
         menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
     }
 }
