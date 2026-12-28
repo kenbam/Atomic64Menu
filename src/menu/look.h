@@ -52,6 +52,9 @@ bool look_covers_are_loading (void);
  */
 bool look_make_room (void);
 
+/** @brief Whether a label in the grid had to wait for memory in the last second. Then no cover is loaded before it is on the screen. */
+bool look_labels_need_memory (void);
+
 /** @brief Whether somebody still needs the memory of look_make_room(). Only they may give it back. */
 bool look_has_made_room (void);
 

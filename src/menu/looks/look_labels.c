@@ -8,6 +8,7 @@
 
 #include "look_draw.h"
 #include "look_labels.h"
+#include "../browser_grid.h"
 #include "../ui_components.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -24,7 +25,7 @@ static struct {
     uint32_t key, used;
 } labels[LABELS];
 
-static uint32_t frame = 1;
+static uint32_t frame = 1, short_at = 0;
 static int made = 0, without_grid = 0;
 
 bool look_label_show (uint32_t key, area_t area) {
@@ -43,14 +44,14 @@ static void free_deferred (surface_t *picture) {
     *picture = (surface_t) { 0 };
 }
 
-/** Covers of the other tabs go first, then a label that was not on the screen in the last frames. The memory is free a frame later. */
+/** Covers that are not on the screen go first, then a label that was not on the screen in the last frames. The memory is free a frame later. */
 static void free_oldest (void) {
     static uint32_t last;
     if (frame - last < FREE_FRAMES) {
         return;
     }
     last = frame;
-    if (look_cover_free_oldest() || ui_components_boxart_forget_oldest()) {
+    if (browser_grid_free_oldest() || look_cover_free_oldest() || ui_components_boxart_forget_oldest()) {
         return;
     }
     int oldest = -1;
@@ -79,6 +80,7 @@ bool look_label_begin (uint32_t key, int width, int height) {
     if (!picture->buffer) {
         size_t size = width * height * 2;
         if (memory_left() < size + COVERS_KEEP_FREE || !memory_is_free(size + COVER_ROOM)) {
+            short_at = frame;
             free_oldest();
             return false;
         }
@@ -114,6 +116,10 @@ void look_label_keep (area_t area, uint32_t color, look_label_draw_t *draw, cons
     draw(&moved);
     look_label_end();
     look_label_show(key, area);
+}
+
+bool look_labels_need_memory (void) {
+    return short_at > 0 && frame - short_at < 60;
 }
 
 void look_labels_poll (bool is_grid) {

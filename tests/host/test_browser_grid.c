@@ -82,7 +82,7 @@ static void draw_nothing(int first, ...) { }
 static void ui_components_cover_move_stop(void) { }
 
 static bool is_expanded, pack_missing, pack_gave_up, pack_unreadable, try_later;
-static bool card_fails, file_exists_now;
+static bool card_fails, file_exists_now, labels_wait;
 static int reads, looks, image_loads, folder_games;
 static uint32_t ticks;
 static uint64_t now_us;
@@ -159,6 +159,7 @@ uint32_t ui_clock_ticks(void) { return ticks; }
 bool game_type_is_disk(const char *path) { return false; }
 bool look_is_screen(look_screen_t screen) { return false; }
 bool look_draws_whole_grid(void) { return false; }
+bool look_labels_need_memory(void) { return labels_wait; }
 component_rect_t look_get_grid_place(int column, int row, int width, int height, int grow) { return (component_rect_t) { 0 }; }
 void look_draw_grid_tile(const look_grid_tile_t *tile, bool over) { }
 void look_draw_grid_position(int selected, int count, int page, int pages) { }
@@ -265,6 +266,12 @@ static component_boxart_t *make_image(bool try_again) {
 }
 
 int main(void) {
+    // Labels on the screen come before covers of the next page.
+    assert(has_room(NULL, false));
+    labels_wait = true;
+    assert(!has_room(NULL, false) && has_room(NULL, true));
+    labels_wait = false;
+
     // A game that is no longer on the card is looked for once.
     start("a.z64");
     pack_missing = true;
