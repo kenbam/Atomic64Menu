@@ -77,6 +77,9 @@ bool library_index_is_loading (void);
 /** @brief The file is there, but there was no memory for it. The library is empty then, and nothing may replace the file. */
 bool library_index_does_not_fit (void);
 
+/** @brief It does not fit because it is too large for this console, so trying again does not help. */
+bool library_index_is_too_large (void);
+
 /** @brief Read a part of the rest. Returns false after a read error. */
 bool library_index_continue (void);
 

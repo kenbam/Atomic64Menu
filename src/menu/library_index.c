@@ -399,6 +399,10 @@ bool library_index_does_not_fit (void) {
     return does_not_fit;
 }
 
+bool library_index_is_too_large (void) {
+    return does_not_fit && !library_index_fits(loading.header.count, loading.header.text_size);
+}
+
 bool library_index_has_file (void) {
     return file_text_size > 0;
 }
