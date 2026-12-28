@@ -9,6 +9,7 @@ from pathlib import Path
 
 HEADER = struct.Struct('>IHHII')
 GAME_SIZE = 64
+FACTS_SIZE = 28     # In the memory, a list from an older tool also has all the facts
 NO_GAME = 0xFFFF
 
 
@@ -35,12 +36,12 @@ def main():
     facts_at = HEADER.size + count * GAME_SIZE
     texts_at = facts_at + count * facts_size
     texts = bytearray(data[texts_at:texts_at + text_size].rstrip(b'\0') + b'\0')
-    games = [(bytearray(data[HEADER.size + i * GAME_SIZE:][:GAME_SIZE]), data[facts_at + i * facts_size:][:facts_size]) for i in range(count)]
+    games = [(bytearray(data[HEADER.size + i * GAME_SIZE:][:GAME_SIZE]), data[facts_at + i * facts_size:][:facts_size].ljust(FACTS_SIZE, b'\0')) for i in range(count)]
 
     while True:
         game = bytearray(games[len(games) % count][0])
         path = f'gone/made up game number {len(games):05d} (usa).z64'.encode()
-        if (len(games) + 1) * (GAME_SIZE + facts_size) + len(texts) + len(path) + 4 > limit:
+        if (len(games) + 1) * (GAME_SIZE + FACTS_SIZE) + len(texts) + len(path) + 4 > limit:
             break
         struct.pack_into('>Q', game, 0, make_key(path))
         struct.pack_into('>I', game, 16, len(texts))
@@ -58,7 +59,7 @@ def main():
         similar = struct.unpack_from('>8H', game, 48)
         struct.pack_into('>8H', game, 48, *(places.get(other, NO_GAME) for other in similar))
     body = b''.join(bytes(games[i][0]) for i in order) + b''.join(games[i][1] for i in order) + bytes(texts)
-    Path(sys.argv[2]).write_bytes(HEADER.pack(magic, facts_size, len(games), len(texts), hash_words(body)) + body)
+    Path(sys.argv[2]).write_bytes(HEADER.pack(magic, FACTS_SIZE, len(games), len(texts), hash_words(body)) + body)
     print(f'{len(games)} games, {len(body) / 1024:.1f} KB')
 
 
