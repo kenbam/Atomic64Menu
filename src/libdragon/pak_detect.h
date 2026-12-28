@@ -1,9 +1,9 @@
 /**
  * @file pak_detect.h
- * @brief What joypad_accessory.patch adds to libdragon
+ * @brief What joypad_accessory.patch adds to RDK
  * @ingroup menu
  *
- * A formatted Controller Pak is recognized by its ID, and nothing is written to it. libdragon writes random bytes
+ * A formatted Controller Pak is recognized by its ID, and nothing is written to it. RDK writes random bytes
  * into the first block of every pak and puts the old ones back, which goes wrong when the power goes off in between.
  */
 

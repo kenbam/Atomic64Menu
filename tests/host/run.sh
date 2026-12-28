@@ -86,7 +86,7 @@ run_mock() {
         name=$(basename "$test" .c)
         extra=()
         [ "$name" != test_game_check ] || extra=(-x c -w "$fatfs/ffunicode.c")
-        # canvas.c needs far more of libdragon than this test uses.
+        # canvas.c needs far more of RDK than this test uses.
         [ "$name" != test_canvas_text ] || extra=(-w -O1 -ffunction-sections -Wl,--gc-sections)
         gcc $checks -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" "${extra[@]}" -lm
         "$out/$name"

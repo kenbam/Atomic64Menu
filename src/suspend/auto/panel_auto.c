@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "flashcart/cart_memory.h"
 #include "auto.h"

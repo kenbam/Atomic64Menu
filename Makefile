@@ -327,7 +327,7 @@ ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
-# Takes the place of the file in libdragon.a. Its headers and the file itself are only in the source of libdragon.
+# Takes the place of the file in libdragon.a. Its headers and the file itself are only in the source of RDK.
 OBJS += $(BUILD_DIR)/libdragon/joypad_accessory.o
 
 RESIDENT_DIR = $(BUILD_DIR)/resident

@@ -1,6 +1,6 @@
 /**
  * @file hardware.h
- * @brief Registers and timing for the panel, which runs without libdragon
+ * @brief Registers and timing for the panel, which runs without RDK
  * @ingroup suspend
  */
 

@@ -93,7 +93,7 @@ with the code, with file and line, and the input or timing that triggers them.
   `virtual_pak_prepare_launch` or `virtual_pak_finish_before_launch` first.
 - **Nobody asked for a write.** The menu writes to a pak only when the user asks for it. Finding out what is in a controller, showing what
   is on a pak, and starting the menu only read. A write to 0x8000 counts too: some paks without banks take it for their first block.
-  `src/libdragon/joypad_accessory.patch` recognizes a formatted pak by its ID. Only without a valid one does libdragon's test write to the first
+  `src/libdragon/joypad_accessory.patch` recognizes a formatted pak by its ID. Only without a valid one does RDK's test write to the first
   block and put it back. The one exception is the way back from a virtual pak, which `virtual_pak_finish` does by itself. Never call `cpak_*`
   or `cpakfs_*`: they count banks by writing to each.
 - **Banks of a pak.** The ID can name too many or too few, and a game or RESET can leave another bank selected. Whatever writes to a pak starts

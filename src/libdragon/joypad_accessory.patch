@@ -1,4 +1,4 @@
-Recognizes a formatted Controller Pak without writing to it. For src/joybus/joypad_accessory.c of the libdragon commit in the Makefile.
+Recognizes a formatted Controller Pak without writing to it. For src/joybus/joypad_accessory.c of the RDK commit in the Makefile.
 --- a/joypad_accessory.c
 +++ b/joypad_accessory.c
 @@ -16,6 +16,7 @@

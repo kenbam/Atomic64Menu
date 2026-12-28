@@ -1,7 +1,7 @@
 // Changes a pak with the header that the menu has read before.
 #pragma once
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/pak_backup.h"
 #include "menu/pak_image.h"
 #include "sim_pak.h"

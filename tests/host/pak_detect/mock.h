@@ -1,4 +1,4 @@
-// The little of libdragon that joypad_accessory.c uses besides the Joybus.
+// The little of RDK that joypad_accessory.c uses besides the Joybus.
 #pragma once
 #include <assert.h>
 #include <stdbool.h>

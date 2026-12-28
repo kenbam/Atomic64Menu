@@ -52,7 +52,7 @@ It is always off for:
 - Games started with cheats or a mod.
 - 64DD disks and emulators.
 - Games larger than 63 MB.
-- Games made with libdragon.
+- Games made with RDK or libdragon.
 
 ## Credits
 The idea and much knowledge about how to do this on a real console come from the save states for the SummerCart64 by

@@ -5,7 +5,7 @@ Suspends each game in one emulator and goes on in a second one that only gets th
 be the same when the game goes on as when it was suspended, and the menu has to count the playing time. OUT_DIR gets a picture per game: before, the panel, the game while
 it is suspended, the menu, then the page of the game and what it did after that. The ROMs are only read.
 
-Other formats than fat32 need gcc and the FatFs of libdragon, in libdragon/src/fatfs or FATFS_DIR.
+Other formats than fat32 need gcc and the FatFs of RDK, in libdragon/src/fatfs or FATFS_DIR.
 """
 import argparse
 import concurrent.futures

@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include <fatfs/ff.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "flashcart/flashcart_utils.h"
 #include "state_file.h"

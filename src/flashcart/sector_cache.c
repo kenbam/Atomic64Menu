@@ -471,7 +471,7 @@ static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
     }
 #endif
     if (PhysicalAddr(buffer) >= 0x00800000) {
-        // libdragon only writes from RDRAM. Only suspended games are written from cartridge memory, and only the SC64 has those.
+        // RDK only writes from RDRAM. Only suspended games are written from cartridge memory, and only the SC64 has those.
         // cart_card_wr_cart() would also bring this code for the other flashcarts, 2 KB that are never used.
         return cart_type != CART_SC || sc_card_wr_cart(PhysicalAddr(buffer), sector, count) ? RES_ERROR : RES_OK;
     }

@@ -1,4 +1,4 @@
-// Finds out what is in a controller with joypad_accessory.c of libdragon and our patch, on a simulated Joybus.
+// Finds out what is in a controller with joypad_accessory.c of RDK and our patch, on a simulated Joybus.
 #include <stdio.h>
 #include <string.h>
 

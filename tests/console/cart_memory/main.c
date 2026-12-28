@@ -4,7 +4,7 @@
  * Fills the place of the state (src/suspend/resident/layout.h) with a pattern, restarts the way the panel does, and compares.
  * With make AUTO=1 it starts without a press of A. After ROUNDS restarts into this test it can do it once more through the menu. Start the test again there to see the result.
  */
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "boot/boot.h"
 #include "flashcart/sc64/sc64_ll.h"
