@@ -62,16 +62,16 @@ static inline void sound_queue_put_back (const sound_queue_t *queue, uint32_t se
     if (cpu_io_read(&AI->SR) & AI_SR_DMA_BUSY) {
         return;
     }
-    bool played = false;
-    for (int i = 0; i < 2; i++) {
-        uint32_t silence = queue->size[i] ? silence_find(queue->size[i], search_end) : 0;
-        if (silence) {
-            silence_play(silence, queue->size[i]);
-            played = true;
+    // Only searched once. The first buffer can be over before a second search is.
+    uint32_t largest = (queue->size[0] > queue->size[1]) ? queue->size[0] : queue->size[1];
+    uint32_t silence = largest ? silence_find(largest, search_end) : 0;
+    for (int i = 0; silence && (i < 2); i++) {
+        if (queue->size[i]) {
+            silence_play(silence + largest - queue->size[i], queue->size[i]);
         }
     }
     // Without silence the game needs it, to play on
-    if (played && !queue->interrupt) {
+    if (silence && !queue->interrupt) {
         cpu_io_write(&AI->SR, 0);
     }
 }

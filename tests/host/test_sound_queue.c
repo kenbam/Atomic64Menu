@@ -13,11 +13,12 @@
 #define TICKS_PER_MS                (46875)
 #define cpu_io_read                 read_register
 #define cpu_io_write                write_register
+#define SILENCE_SEARCH_START        (0x400)
 #define MEMORY_END                  (0x10000)
 
 static uint32_t memory[MEMORY_END / 4];
 static uint32_t size[2], address[2], next_address;
-static int now, plays;
+static int now, plays, searches;
 static bool interrupt, hangs;
 
 static uint32_t ticks (void) { return ++now; }
@@ -46,6 +47,7 @@ static uint32_t read_register (io32_t *from) {
     if ((uintptr_t) (from) == 0x04300008) {
         return interrupt ? (1 << 2) : 0;
     }
+    searches += (uintptr_t) (from) == SILENCE_SEARCH_START;
     return memory[(uintptr_t) (from) / 4];
 }
 
@@ -72,6 +74,7 @@ static void open_and_close (uint32_t playing, uint32_t waiting, bool pending) {
     size[1] = waiting;
     interrupt = pending;
     plays = 0;
+    searches = 0;
     sound_queue_t queue = sound_queue_get();
     for (int i = 0; i < 10000; i++) {
         play_a_bit();
@@ -90,6 +93,7 @@ int main (void) {
     // Two buffers. Reading the status takes the first 8 bytes.
     open_and_close(0x588, 0x600, false);
     assert(plays == 2 && size[0] == 0x580 && size[1] == 0x600 && !interrupt);
+    assert(searches == 1);      // A search takes longer than a buffer plays
     for (int i = 0; i < 2; i++) {
         assert((address[i] + size[i]) % 0x2000 && address[i] % 8 == 0);
         for (uint32_t at = address[i]; at < address[i] + size[i]; at += 4) {

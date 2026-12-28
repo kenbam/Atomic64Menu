@@ -12,7 +12,6 @@
 #include "config.h"
 #include "hardware.h"
 #include "rcp_state.h"
-#include "sound_queue.h"
 #include "sound_speed.h"
 
 #define REGISTER(address)       ((io32_t *) (address))
@@ -45,8 +44,6 @@
 #define BIT_CLOCKS_MAX          (16)
 
 #define VI_CURR_LINE_INDEX      (4)
-
-#define SILENCE_SIZE            (4096)
 
 static uint32_t get_dacrate (uint32_t sound_speed) {
     static const uint32_t video_clocks[] = { 49656530, 48681812, 48628316 };    // PAL, NTSC, MPAL
@@ -125,17 +122,6 @@ static void load_rdp_position (const state_header_t *header) {
     uint32_t start = ticks();
     while (!(cpu_io_read(MI_INTERRUPT) & MI_INTERRUPT_DP) && !timed_out(start, RDP_TIMEOUT_MS));
     wait_for_rdp();
-}
-
-/**
- * The sound ran out meanwhile. Some games only play on after the interrupt at the end of it, others want to find the sound
- * chip busy. So it gets some silence from the memory of the game.
- */
-static void play_silence (void) {
-    uint32_t silence = silence_find(SILENCE_SIZE, PHYSICAL_ADDRESS(SCRATCH_ADDRESS));
-    if (silence && !(cpu_io_read(&AI->SR) & AI_SR_FIFO_FULL)) {
-        silence_play(silence, SILENCE_SIZE);
-    }
 }
 
 static void load_sound_speed (uint32_t dacrate) {
@@ -217,5 +203,4 @@ void rcp_load (const state_header_t *header) {
     cpu_io_write(SI_DRAM_ADDR, header->si_dram_addr);
     cpu_io_write(&AI->SR, 0);
     load_sound_speed(header->ai_dacrate);
-    play_silence();
 }

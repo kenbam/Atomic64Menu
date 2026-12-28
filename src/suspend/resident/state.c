@@ -37,6 +37,8 @@
 
 #define MESSAGE_MS              (4000)
 
+#define SILENCE_SIZE            (4096)
+
 /** Tells the linker script which of the two this is. */
 const uint32_t state_is_new = STATE_IS_NEW;
 
@@ -221,12 +223,15 @@ MORE static void fill_header (const uint64_t *registers, const clock_state_t *cl
 }
 
 /** Stores everything, the header last. SCRATCH_ADDRESS is already stored, and so is the picture under the message. */
-MORE static bool store_state (const uint64_t *registers, const clock_state_t *clock) {
+MORE static bool store_state (const uint64_t *registers, const clock_state_t *clock, const sound_queue_t *sound) {
     uint32_t kept_start = 0, kept_end = 0;
     if (shows_message) {
         screen_get_kept(&kept_start, &kept_end);
     }
     fill_header(registers, clock);
+    scratch->header.sound_left[0] = sound->size[0];
+    scratch->header.sound_left[1] = sound->size[1];
+    scratch->header.sound_interrupt = sound->interrupt;
     AUTO_REACHED(3);
 
     for (size_t i = 0; i < STATE_RSP_SIZE / sizeof(uint32_t); i++) {
@@ -264,7 +269,7 @@ MORE static bool store_state (const uint64_t *registers, const clock_state_t *cl
 }
 
 /** Only returns if it failed. The game is then as before. */
-static void suspend (const uint64_t *registers, const clock_state_t *clock) {
+static void suspend (const uint64_t *registers, const clock_state_t *clock, const sound_queue_t *sound) {
     bool failed = true;
     if (cart_set_writable(true)) {
         // An older state in there is no longer whole from here on
@@ -277,7 +282,7 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock) {
         AUTO_REACHED(1);
         if (!cart_is_saving() && cart_store(SCRATCH_ADDRESS, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
             AUTO_REACHED(2);
-            failed = !load_more_code() || !store_state(registers, clock);
+            failed = !load_more_code() || !store_state(registers, clock, sound);
             AUTO_NOTE(AUTO_SUSPENDED, failed, auto_reached, true);
             if (cart_set_writable(false) && !failed && cart_select_menu()) {
                 menu_start(config.tv_type);
@@ -307,7 +312,7 @@ MORE static bool check_state (void) {
 
 /** The code of this menu version, with what belongs to the state. Leaves out the words that games check. */
 MORE static void load_low_code (const state_header_t *header) {
-    static const struct { uint32_t *memory; uint32_t copy; size_t size; } pieces[] = {
+    static struct { uint32_t *memory; uint32_t copy; size_t size; } pieces[] __attribute__((section(".more_data"))) = {
         { stub, STUB_COPY_ADDRESS, STUB_MAX_SIZE },
         { watch, WATCH_COPY_ADDRESS, WATCH_MAX_SIZE },
         { transfer, TRANSFER_COPY_ADDRESS, TRANSFER_MAX_SIZE },
@@ -359,8 +364,18 @@ MORE static void auto_store_registers (const uint64_t *registers, const clock_st
 }
 #endif
 
+/** Some games never get ahead again if there is less sound than before. Without any, others don't play on or want the chip to be busy. */
+MORE_INLINE static sound_queue_t get_sound_of_state (void) {
+    const state_header_t *header = &scratch->header;
+    sound_queue_t sound = { .size = { header->sound_left[0], header->sound_left[1] }, .interrupt = header->sound_interrupt };
+    if (!sound.size[0] && !sound.size[1]) {
+        sound = (sound_queue_t) { .size = { SILENCE_SIZE, 0 }, .interrupt = true };
+    }
+    return sound;
+}
+
 /** From the first line on there is no way back into the game that runs now. All that is missing afterwards is SCRATCH_ADDRESS. */
-MORE static bool replace_game (uint64_t *registers, clock_state_t *clock) {
+MORE static bool replace_game (uint64_t *registers, clock_state_t *clock, sound_queue_t *sound) {
     data_cache_empty();
     if (!cart_load(MEMORY, STATE_MEMORY_CART(0), PHYSICAL_ADDRESS(SCRATCH_ADDRESS))
         || !copy_in_cart(STATE_MEMORY_CART(PANEL_ADDRESS), SC64_BUFFER_ADDRESS, PANEL_SIZE)) {
@@ -377,6 +392,7 @@ MORE static bool replace_game (uint64_t *registers, clock_state_t *clock) {
 
     const state_header_t *header = &scratch->header;
     load_low_code(header);
+    *sound = get_sound_of_state();
     memcpy(registers, header->registers, sizeof(header->registers));
     *clock = (clock_state_t) { .count = header->count, .compare = header->compare, .watch = header->watch, .timer_was_due = false };
     WRITE_C0(C0_EPC, header->epc);
@@ -404,7 +420,7 @@ static void auto_say_went_on (void) {
 }
 #endif
 
-static void go_on (uint64_t *registers, clock_state_t *clock) {
+static void go_on (uint64_t *registers, clock_state_t *clock, sound_queue_t *sound) {
     bool stored = cart_set_writable(true) && cart_store(SCRATCH_ADDRESS, SCRATCH_CART_ADDRESS, SCRATCH_SIZE);
     shows_message = stored && screen_open(false);
     show_message("GOING ON WHERE YOU", "SUSPENDED THE GAME.", "");
@@ -412,7 +428,7 @@ static void go_on (uint64_t *registers, clock_state_t *clock) {
     if (cart_set_writable(false) && stored) {
         if (load_more_code() && check_state()) {
             AUTO_REACHED(1);
-            if (!replace_game(registers, clock) || !load_buffer(scratch, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
+            if (!replace_game(registers, clock, sound) || !load_buffer(scratch, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
                 // Half of each. The state is still on the SD card.
                 if (cart_set_writable(true)) {
                     cart_write(FAILURE_CART_ADDRESS, FAILURE_GOING_ON);
@@ -451,11 +467,10 @@ void panel_main (uint64_t *registers) {
     if (suspend_tries == NO_TRIES_LEFT) {
         give_up(suspending);
     } else if (suspending) {
-        suspend(registers, &clock);
+        suspend(registers, &clock, &sound);
     } else {
-        go_on(registers, &clock);
+        go_on(registers, &clock, &sound);
     }
-    // Only does something if the same game goes on. Another one has some silence already.
     sound_queue_put_back(&sound, PHYSICAL_ADDRESS(PANEL_ADDRESS));
     clock_go_on(&clock);
 }

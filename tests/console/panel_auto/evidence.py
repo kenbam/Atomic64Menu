@@ -11,7 +11,7 @@ STATE_SIZE = MEMORY_OFFSET + MEMORY_SIZE
 STATE_MAGIC = b'N64S'
 WORDS = ['status', 'epc', 'count', 'compare', 'watch', 'entry_hi', 'wired', 'fpu_status', 'vector', 'pi_dram_addr', 'pi_cart_addr', 'si_dram_addr',
          'mi_mask', 'sp_status', 'sp_pc', 'dpc_status', 'dpc_start', 'dpc_end', 'dpc_current', *(f'vi{i}' for i in range(14)), 'ai_dacrate',
-         *(f'tlb{i}.{part}' for i in range(32) for part in ('mask', 'hi', 'lo0', 'lo1'))]
+         'sound_left0', 'sound_left1', 'sound_interrupt', *(f'tlb{i}.{part}' for i in range(32) for part in ('mask', 'hi', 'lo0', 'lo1'))]
 BODY_SUM_OFFSET = 36 + 76
 WORDS_OFFSET = BODY_SUM_OFFSET + 8 + 8 + 4
 LONG_WORDS = [*(f'r{i}' for i in range(32)), 't0', 't1', 't2', *(f'f{i}' for i in range(32))]
@@ -134,7 +134,8 @@ def ends_with_full_sync(state, registers):
 
 def compare_registers(state, now):
     before, after = get_registers(state), get_registers(now)
-    del before['vi4']       # The line that the TV draws
+    for name in ('vi4', 'sound_left0', 'sound_left1', 'sound_interrupt'):       # The line that the TV draws. The sound starts last of all.
+        del before[name]
     # The CPU ignores the bits of an address that are under the mask, and tlbwi writes them as 0. An entry that the game never set still
     # has them from the power on. Only in EntryHi, and the masks themselves have to be the same.
     for i in range(32):

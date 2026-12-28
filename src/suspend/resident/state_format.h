@@ -17,7 +17,7 @@
 
 #define STATE_MAGIC             (0x4E363453)    // N64S
 /** @brief Goes up when anything in here or the memory addresses in layout.h change. */
-#define STATE_VERSION           (5)
+#define STATE_VERSION           (6)
 
 #define STATE_HEADER_SIZE       (0x1000)
 #define STATE_RSP_OFFSET        (STATE_HEADER_SIZE)
@@ -72,6 +72,8 @@ typedef struct {
     uint32_t dpc_status, dpc_start, dpc_end, dpc_current;
     uint32_t vi[14];
     uint32_t ai_dacrate;        /**< How fast the sound plays, or 0 if there was none */
+    uint32_t sound_left[2];     /**< Bytes in the two buffers of the sound chip */
+    uint32_t sound_interrupt;   /**< Not 0: the game hasn't seen it yet */
     uint32_t tlb[32][4];        /**< PageMask, EntryHi, EntryLo0, EntryLo1 */
     uint64_t registers[32];     /**< As entry.S saves them */
     uint64_t t0, t1, t2;
