@@ -28,5 +28,7 @@ assert not is_same(entry, {**entry, 'tlb1_hi': 0x422000})
 assert not is_same(entry, {**entry, 'tlb1_hi': 0x4A2001})
 assert not is_same(entry, {**entry, 'tlb1_hi': 0x4A2000, 'tlb1_mask': 0})
 assert not is_same(entry, {**entry, 'tlb1_hi': 0x4A2000, 'tlb1_lo0': 0x9119})
+# The picture has to be on right away
+assert not is_same(dict(vi9=0x6C02EC), dict(vi9=0))
 # Without a mask all of the address counts
 assert not is_same(dict(tlb2_hi=0x409C000), dict(tlb2_hi=0x4098000))

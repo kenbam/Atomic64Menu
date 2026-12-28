@@ -135,8 +135,6 @@ def ends_with_full_sync(state, registers):
 def compare_registers(state, now):
     before, after = get_registers(state), get_registers(now)
     del before['vi4']       # The line that the TV draws
-    if after['vi9'] == 0:
-        del before['vi9']   # The picture is off until the game sets all of it for the next one, see rcp_load()
     # The CPU ignores the bits of an address that are under the mask, and tlbwi writes them as 0. An entry that the game never set still
     # has them from the power on. Only in EntryHi, and the masks themselves have to be the same.
     for i in range(32):
