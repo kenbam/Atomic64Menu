@@ -18,6 +18,7 @@
 #include "discover_shelves.h"
 #include "fonts.h"
 #include "game_name.h"
+#include "game_type.h"
 #include "library_check.h"
 #include "library_index.h"
 #include "look.h"
@@ -499,6 +500,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     menu_t *menu = arg;
     if (results[index] < 0) {
         browser_entry_get_row(menu, -1 - results[index], row);
+        game_type_add_system(menu->browser.list[-1 - results[index]].name, row->note, sizeof(row->note));
         return;
     }
     const library_game_t *game = library_index_get(results[index]);

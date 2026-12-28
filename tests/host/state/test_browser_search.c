@@ -6,6 +6,7 @@
 #include "menu/library_index.h"
 #include "menu/library_check.h"
 #include "menu/game_name.h"
+#include "menu/game_type.h"
 #include "utils/fs.h"
 
 // Nothing is drawn here.
@@ -181,6 +182,16 @@ int main(void) {
     CHECK(PRESS(back) && !browser_search_is_active() && !PRESS(enter));
     open_search("KA");
     CHECK(PRESS(settings) && !browser_search_is_active());
+
+    // The system of a game stands before its version.
+    char version[16] = "Europe";
+    game_type_add_system("sd:/a/Game (Europe).SMC", version, sizeof(version));
+    CHECK(!strcmp(version, "SNES Europe"));
+    version[0] = '\0';
+    game_type_add_system("sd:/a.gb/Game.gbc", version, sizeof(version));
+    CHECK(!strcmp(version, "GBC"));
+    game_type_add_system("sd:/a/Game.z64", version, sizeof(version));
+    CHECK(!strcmp(version, "GBC"));
 
     free(sorted_games);
     free(file_names);

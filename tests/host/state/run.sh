@@ -51,7 +51,7 @@ run test_browser_history src/menu/browser_history.c src/menu/name_blocks.c
 run test_read_ahead src/menu/read_ahead.c
 run test_folder_list src/menu/folder_list.c src/menu/name_blocks.c -Wl,--wrap=malloc,--wrap=realloc,--wrap=directory_next
 run test_name_blocks src/menu/name_blocks.c -Wl,--wrap=malloc
-run test_browser_search src/menu/name_match.c src/menu/path.c src/menu/game_name.c src/menu/time_text.c
+run test_browser_search src/menu/game_type.c src/menu/name_match.c src/menu/path.c src/menu/game_name.c src/menu/time_text.c
 run test_time_text src/menu/time_text.c
 # Finds the use of a local variable whose function has returned
 ASAN_OPTIONS=detect_stack_use_after_return=1 run test_attract_text src/menu/time_text.c
