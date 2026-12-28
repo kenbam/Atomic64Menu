@@ -4,7 +4,7 @@
  * @ingroup ui_components
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <errno.h>
 #include <stdio.h>
 #include <libspng/spng/spng.h>

@@ -1,5 +1,5 @@
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/pak_image.h"
 #include "menu/pak_io.h"
 #include "menu/rom_info.h"

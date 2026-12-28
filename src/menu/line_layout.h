@@ -11,7 +11,7 @@
 #ifndef LINE_LAYOUT_H__
 #define LINE_LAYOUT_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #define LINE_LAYOUTS        (48)        /**< @brief So many of the last lines stay valid. */
 #define LINE_CHARS_MAX      (96)

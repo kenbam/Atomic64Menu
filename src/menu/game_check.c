@@ -11,7 +11,7 @@
 #include <strings.h>
 
 #include <fatfs/ff.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "game_check.h"
 #include "game_type.h"

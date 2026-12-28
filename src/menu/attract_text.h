@@ -9,7 +9,7 @@
 
 #include <stdint.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "ui_components/constants.h"
 

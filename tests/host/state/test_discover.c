@@ -1,7 +1,7 @@
 // What stays on the Discover tab while the list of games is still being made.
 #include <ctype.h>
 #include <stdarg.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include "host.h"
 #include "menu/menu_state.h"
 #include "menu/library_index.h"

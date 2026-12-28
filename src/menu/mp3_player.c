@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "mp3_decoder.h"
 #include "mp3_filter.h"

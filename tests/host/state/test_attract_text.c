@@ -1,5 +1,5 @@
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 
 /* A builder that reads the settings again for each text, like the one of libdragon. It keeps only their address. */
 #define FONTS_H__

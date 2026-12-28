@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LIBDRAGON_H__
+#define RDK_H__
 #define MENU_STATE_H__
 typedef union {
     uint16_t raw;

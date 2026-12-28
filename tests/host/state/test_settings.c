@@ -1,5 +1,5 @@
 #include "host.h"
-#include <libdragon.h>
+#include <rdk.h>
 #include "menu/settings.h"
 
 static void free_strings (settings_t *settings) {

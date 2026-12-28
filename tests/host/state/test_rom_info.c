@@ -5,7 +5,7 @@
 
 #include "boot/cic.h"
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/library_check.h"
 #include "menu/rom_info.h"
 #include "menu/rom_metadata.h"

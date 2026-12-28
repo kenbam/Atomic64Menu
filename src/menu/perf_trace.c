@@ -7,7 +7,7 @@
 #ifdef FEATURE_PERF_TRACE
 
 #include <malloc.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "canvas.h"
 #include "perf_trace.h"

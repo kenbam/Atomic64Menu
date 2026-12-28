@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../pak_backup.h"
 #include "../pak_file_name.h"

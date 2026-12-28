@@ -7,7 +7,7 @@
 #ifndef SONG_FILE_H__
 #define SONG_FILE_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "mp3_player.h"
 

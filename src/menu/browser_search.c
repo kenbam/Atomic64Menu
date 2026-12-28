@@ -9,7 +9,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "actions.h"
 #include "browser_entry.h"

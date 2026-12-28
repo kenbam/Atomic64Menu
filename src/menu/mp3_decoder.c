@@ -102,7 +102,7 @@ bool mp3_decoder_next (mp3dec_t *dec, const uint8_t *data, int size, mp3dec_fram
 
 #ifdef MP3_CHECK
 // make FLAGS=-DMP3_CHECK compares every sample of the RSP with the filter of minimp3.
-#include <libdragon.h>
+#include <rdk.h>
 #define CHECK_DIFFERENCE    (4)
 
 static int16_t expected[MP3_PIECE_SAMPLES * 2];

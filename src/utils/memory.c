@@ -6,7 +6,7 @@
 
 #include <stdlib.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "memory.h"
 

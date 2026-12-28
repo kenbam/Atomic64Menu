@@ -1,7 +1,7 @@
 #ifndef MENU_NATIVE_IMAGE_H__
 #define MENU_NATIVE_IMAGE_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <stdbool.h>
 #include <stdio.h>
 

@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "look.h"
 #include "menu_files.h"

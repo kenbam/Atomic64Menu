@@ -9,7 +9,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "menu_bgm.h"
 #include "menu_state.h"

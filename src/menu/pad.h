@@ -7,7 +7,7 @@
 #ifndef PAD_H__
 #define PAD_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 /** @brief What is down on the first controller that is connected, for the start: Z is the safe start, START stops the autoload. */
 joypad_buttons_t pad_get_first_controller (void);

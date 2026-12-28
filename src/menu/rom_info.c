@@ -12,7 +12,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "boot/cic.h"
 #include "game_type.h"

@@ -12,7 +12,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "screensaver_gradient.h"
 #include "screensaver_random.h"

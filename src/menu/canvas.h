@@ -14,7 +14,7 @@
 #ifndef CANVAS_H__
 #define CANVAS_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "damage.h"
 #include "fonts.h"

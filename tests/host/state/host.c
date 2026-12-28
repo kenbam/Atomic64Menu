@@ -4,7 +4,7 @@
 #include <unistd.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "utils/fs.h"
 
 bool power_cut_before_rename;

@@ -1,7 +1,7 @@
 #include <strings.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 
 /* The player with a list of files, without sound and screen */
 #define MENU_BGM_H__

@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "canvas.h"
 #include "screensaver_pipes.h"

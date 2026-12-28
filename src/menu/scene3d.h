@@ -10,7 +10,7 @@
 #define SCENE3D_H__
 
 #include <stdbool.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "damage.h"
 

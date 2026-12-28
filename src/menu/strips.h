@@ -9,7 +9,7 @@
 #ifndef STRIPS_H__
 #define STRIPS_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "damage.h"
 

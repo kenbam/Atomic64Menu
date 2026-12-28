@@ -6,7 +6,7 @@
 
 #include <stdio.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../../flashcart/flashcart.h"
 #include "../players.h"

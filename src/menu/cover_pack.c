@@ -14,7 +14,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "cover_pack.h"
 #include "flashcart/background_load.h"

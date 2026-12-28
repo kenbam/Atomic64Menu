@@ -1,7 +1,7 @@
 // Reads files with FatFs itself from a card in memory, and compares every byte and the number of commands.
 #include <stdio.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 

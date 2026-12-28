@@ -1,6 +1,6 @@
 #include <time.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "random_seed.h"
 

@@ -5,7 +5,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/game_texts.h"
 #include "menu/rom_metadata.h"
 

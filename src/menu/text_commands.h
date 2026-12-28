@@ -10,7 +10,7 @@
 #ifndef TEXT_COMMANDS_H__
 #define TEXT_COMMANDS_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "fonts.h"
 

@@ -6,7 +6,7 @@
 
 #include <stdint.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "menu_files.h"
 

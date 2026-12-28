@@ -2,7 +2,7 @@
 #include <sys/stat.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/native_image.h"
 
 #define WIDTH   (480)

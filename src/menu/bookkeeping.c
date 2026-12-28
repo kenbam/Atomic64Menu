@@ -4,7 +4,7 @@
  * @ingroup menu
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "bookkeeping.h"
 #include "game_type.h"

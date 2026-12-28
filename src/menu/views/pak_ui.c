@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../sound.h"
 #include "../ui_components/constants.h"

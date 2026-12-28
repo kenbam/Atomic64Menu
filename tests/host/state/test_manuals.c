@@ -3,7 +3,7 @@
 #include "host.h"
 #include <sys/stat.h>
 
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/manual_file.h"
 #include "menu/manuals.h"
 #include "menu/native_image.h"

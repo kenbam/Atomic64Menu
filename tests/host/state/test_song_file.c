@@ -3,7 +3,7 @@
 #include <system.h>
 #include <unistd.h>
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/song_file.h"
 #include "menu/wav64_file.h"
 

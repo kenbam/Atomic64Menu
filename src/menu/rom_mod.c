@@ -10,7 +10,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "flashcart/flashcart_utils.h"
 #include "rom_mod.h"

@@ -1,4 +1,4 @@
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "emulator_choice.h"
 #include "list_view.h"

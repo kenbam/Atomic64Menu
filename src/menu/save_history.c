@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "save_history.h"
 #include "sound.h"

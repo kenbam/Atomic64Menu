@@ -3,7 +3,7 @@
 #include <unistd.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/path.h"
 #include "menu/save_history.h"
 #include "utils/hash.h"

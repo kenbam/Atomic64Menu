@@ -6,7 +6,7 @@
 
 #include <stddef.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "background_read.h"
 #include "sc64/sc64_ll.h"

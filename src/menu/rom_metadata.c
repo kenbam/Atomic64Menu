@@ -12,7 +12,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "game_texts.h"
 #include "menu_paths.h"

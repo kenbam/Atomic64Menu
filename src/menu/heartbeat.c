@@ -6,7 +6,7 @@
 
 #if defined(FEATURE_PERF_TRACE) || defined(FEATURE_HEARTBEAT)
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "flashcart/background_load.h"
 #include "flashcart/flashcart.h"

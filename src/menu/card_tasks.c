@@ -4,7 +4,7 @@
  * @ingroup menu
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "actions.h"
 #include "browser_search.h"

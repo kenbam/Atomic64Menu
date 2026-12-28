@@ -10,7 +10,7 @@
 
 #include <fatfs/ff.h>
 #include <libcart/cart.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "utils/fs.h"
 #include "utils/utils.h"

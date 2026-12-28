@@ -3,7 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "host.h"
 #include "surface.h"

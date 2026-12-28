@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "read_ahead.h"
 #include "utils/config_names.h"

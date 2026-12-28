@@ -6,7 +6,7 @@
 
 #include <math.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "screensaver_mystify.h"
 #include "screensaver_random.h"

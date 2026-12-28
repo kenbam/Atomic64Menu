@@ -4,7 +4,7 @@
  * @ingroup menu
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "flashcart/flashcart.h"
 #include "player_start.h"

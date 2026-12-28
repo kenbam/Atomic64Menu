@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../actions.h"
 #include "../cart_load.h"

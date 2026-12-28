@@ -9,7 +9,7 @@
 
 #ifdef FEATURE_PERF_TRACE
 
-#include <libdragon.h>
+#include <rdk.h>
 
 /** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator but without the stick, or draw all/changes.
  *

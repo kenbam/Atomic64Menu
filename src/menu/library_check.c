@@ -11,7 +11,7 @@
 #include <strings.h>
 
 #include <fatfs/ff.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "card_walk.h"
 #include "discover_shelves.h"

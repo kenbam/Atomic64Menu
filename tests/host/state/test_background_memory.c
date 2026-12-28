@@ -2,7 +2,7 @@
 #include <unistd.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/damage.h"
 #include "menu/own_background.h"
 

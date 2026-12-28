@@ -4,7 +4,7 @@
 
 #include "change_from_menu.h"
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "load_pak.h"
 #include "menu/pak_backup.h"
 #include "menu/virtual_pak.h"

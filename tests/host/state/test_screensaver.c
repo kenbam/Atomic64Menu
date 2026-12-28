@@ -1,7 +1,7 @@
 #include <stdint.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 
 /* When the screensaver starts. The screensavers themselves do nothing here. */
 #define ACTIONS_H__

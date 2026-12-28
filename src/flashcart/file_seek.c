@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "file_seek.h"
 #include "flashcart_utils.h"

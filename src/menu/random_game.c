@@ -4,7 +4,7 @@
  * @ingroup menu
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <stdlib.h>
 #include <sys/param.h>
 

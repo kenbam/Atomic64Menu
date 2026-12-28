@@ -10,7 +10,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "browser_grid.h"
 #include "cover_pack.h"

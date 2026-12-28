@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "background_load.h"
 #include "file_seek.h"

@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "canvas.h"
 #include "clip_player.h"

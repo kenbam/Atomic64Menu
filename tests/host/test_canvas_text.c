@@ -10,7 +10,7 @@
 #define TEXT_COMMANDS_H__
 #define STRIPS_H__
 #define REMOTE_H__
-#include "libdragon.h"
+#include "rdk.h"
 #include "surface.h"
 
 #define assertf(condition, ...)         assert(condition)

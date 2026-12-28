@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 /**
  * @brief Font type enumeration.

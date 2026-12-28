@@ -1,5 +1,5 @@
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "utils/memory.h"
 
 /* libdragon stops the console if there is no memory for a layout. Here that fails the test. */

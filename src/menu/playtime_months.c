@@ -10,7 +10,7 @@
 #include <string.h>
 #include <time.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "playtime_months.h"
 #include "utils/safe_file.h"

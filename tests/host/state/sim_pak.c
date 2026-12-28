@@ -1,5 +1,5 @@
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "sim_pak.h"
 
 sim_pak_t sim[4];

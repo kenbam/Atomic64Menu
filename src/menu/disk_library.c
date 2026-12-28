@@ -9,7 +9,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "card_walk.h"
 #include "disk_library.h"

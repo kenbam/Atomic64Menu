@@ -6,7 +6,7 @@
 
 #include <string.h>
 #include <sys/stat.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include "cart_load.h"
 #include "disk_match.h"
 #include "emulator_save.h"

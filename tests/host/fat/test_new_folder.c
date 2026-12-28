@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <sys/mman.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 

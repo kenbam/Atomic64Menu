@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "actions.h"
 #include "canvas.h"

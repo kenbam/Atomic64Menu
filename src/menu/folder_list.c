@@ -9,7 +9,7 @@
 #include <string.h>
 #include <strings.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "cart_load.h"
 #include "folder_list.h"

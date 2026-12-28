@@ -1,5 +1,5 @@
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/path.h"
 #include "menu/game_type.h"
 

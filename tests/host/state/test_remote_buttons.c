@@ -2,7 +2,7 @@
 
 #include "host.h"
 
-#include "libdragon.h"
+#include "rdk.h"
 
 #define REMOTE_BUTTONS_H__
 typedef union {

@@ -8,7 +8,7 @@
 #include <string.h>
 #include <fatfs/ff.h>
 #include <libcart/cart.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <usb.h>
 
 #include "utils/blank_save.h"

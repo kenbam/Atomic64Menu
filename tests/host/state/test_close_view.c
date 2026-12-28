@@ -1,7 +1,7 @@
 #include <math.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/box_scans.h"
 #include "menu/manual_file.h"
 

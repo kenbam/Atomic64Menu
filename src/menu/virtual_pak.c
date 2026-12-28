@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "menu_paths.h"
 #include "pak_backup.h"

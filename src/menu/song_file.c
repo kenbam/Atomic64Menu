@@ -12,7 +12,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <system.h>
 
 #include "song_file.h"

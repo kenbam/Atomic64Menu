@@ -4,7 +4,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 

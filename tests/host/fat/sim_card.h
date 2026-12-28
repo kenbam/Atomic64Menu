@@ -6,7 +6,7 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 

@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>     // Needs the types of ff.h
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "fs.h"
 #include "../menu/path.h"

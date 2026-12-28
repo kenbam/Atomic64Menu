@@ -7,7 +7,7 @@
 #include <ctype.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "look.h"
 #include "name_keyboard.h"

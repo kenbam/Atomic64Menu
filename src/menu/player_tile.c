@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "canvas.h"
 #include "look.h"

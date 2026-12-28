@@ -36,7 +36,7 @@
 #include <strings.h>
 #include <time.h>
 #include <sys/stat.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../browser_grid.h"
 #include "../clip_player.h"

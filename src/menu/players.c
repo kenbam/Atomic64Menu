@@ -10,7 +10,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "menu_paths.h"
 #include "players.h"

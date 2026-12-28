@@ -12,7 +12,7 @@
 #ifndef LOOK_H__
 #define LOOK_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "damage.h"
 #include "game_type.h"

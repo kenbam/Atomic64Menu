@@ -4,7 +4,7 @@
 
 #include "flashcart/flashcart.h"
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/playtime.h"
 #include "utils/file_printf.h"
 

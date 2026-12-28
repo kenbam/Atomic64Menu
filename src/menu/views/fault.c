@@ -1,4 +1,4 @@
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "flashcart/sector_cache.h"
 #include "../browser_history.h"

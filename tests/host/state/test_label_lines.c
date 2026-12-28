@@ -1,7 +1,7 @@
 #include <stdint.h>
 
 #include "host.h"
-#include "libdragon.h"
+#include "rdk.h"
 
 /* The lines of a label, with letters that are all 7 pixels wide, or 3 for the narrow ones. */
 #define LOOK_DRAW_H__

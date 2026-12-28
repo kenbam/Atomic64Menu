@@ -3,7 +3,7 @@
  * @brief Puts the test game into the memory of the SC64 and starts it like the menu does, with the boot code of the menu
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "boot/boot.h"
 

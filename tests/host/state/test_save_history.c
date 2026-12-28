@@ -5,7 +5,7 @@
 
 #include "host.h"
 #include "utils/fs.h"
-#include "libdragon.h"
+#include "rdk.h"
 #include "menu/save_history.h"
 
 #define NOW     (1782655380)    // 2026-06-28 14:03 UTC
