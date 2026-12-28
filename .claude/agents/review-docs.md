@@ -11,4 +11,5 @@ Report anything below that does not hold.
 - Pictures and clips show no box art and no private paths.
 - The project speaks as itself. Its owner gets no credit, thanks or name anywhere, and is only in links and addresses.
 - A new page is in `docs/00_index.md`, and its links and anchors work.
-- Only the SummerCart64 is supported. No page promises another flashcart.
+- The menu is untested on flashcarts other than the SummerCart64. The text says that, never that it works or doesn't work there.
+- No "we", "our" or "us", and nothing about what other menus do or don't do.
