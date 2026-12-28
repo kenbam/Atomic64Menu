@@ -21,7 +21,23 @@ static const char *emu_gameboy_color_rom_extensions[] = { "gbc", NULL };
 static const char *emu_sega_8bit_rom_extensions[] = { "sms", "gg", "sg", NULL };
 static const char *emu_fairchild_channelf_rom_extensions[] = { "chf", NULL };
 
+#define LOAD_SLICE_MS   (8)     // Per frame
+
+/** What the page reads from the card, in this order. */
+typedef enum {
+    STEP_GAME,
+    STEP_PROBLEM,
+    STEP_SAVE_HINT,
+    STEP_BOXART,
+    STEP_SAVES,
+    STEP_OLDER_SAVES,
+    STEP_DONE,
+} step_t;
+
+static step_t step = STEP_DONE;
+static int boxart_place;                // One of BOXART_PLACES
 static cart_load_emu_type_t emu_type;
+static emulated_game_t game;
 static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool saves;               // The emulator
@@ -62,17 +78,65 @@ static void write_played (menu_t *menu, const char *path) {
     }
 }
 
-/** neon64 saves only if the header of the game says that it has a battery. */
-static bool has_nes_battery (const char *path) {
-    uint8_t header[8];
-    FILE *f = emu_type == CART_LOAD_EMU_TYPE_NES ? fopen(path, "rb") : NULL;
-    if (!f) {
-        return false;
+/** Returns true if it needs another step of the same kind. */
+static bool run_step (menu_t *menu) {
+    char *path = path_get(menu->load.emulated_path);
+    switch (step) {
+        case STEP_GAME:
+            if (!cart_load_read_emulated_game(menu, &game) && file_is_missing(path)) {
+                menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
+                step = STEP_DONE;
+            }
+            break;
+        case STEP_PROBLEM:
+            can_start = !cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
+            break;
+        case STEP_SAVE_HINT:
+            if (emu_type == CART_LOAD_EMU_TYPE_NES && game.has_nes_battery) {
+                save_hint = cart_load_neon64_has_autosave(menu)
+                    ? "\n\nAfter you save, wait 10 seconds before\nyou press reset or switch off."
+                    : "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or switch off.";
+            }
+            break;
+        case STEP_BOXART:
+            // Each place is another search of a folder
+            boxart = ui_components_boxart_init_file(menu->storage_prefix, path, boxart_place);
+            boxart_place <<= 1;
+            return !boxart && (boxart_place & BOXART_PLACES);
+        case STEP_SAVES:
+            saves = cart_load_get_emulator_save(menu, emu_type, &game, &game_save);
+            break;
+        case STEP_OLDER_SAVES: {
+            save_history_t history;
+            has_older_saves = saves && save_history_list(&game_save, &history);
+            break;
+        }
+        case STEP_DONE:
+            break;
     }
-    setbuf(f, NULL);
-    bool ok = fread(header, 1, sizeof(header), f) == sizeof(header);
-    fclose(f);
-    return ok && memcmp(header, "NES\x1A", 4) == 0 && (header[6] & 2);
+    return false;
+}
+
+static void continue_page (menu_t *menu) {
+    if (step != STEP_DONE && !run_step(menu) && step != STEP_DONE) {
+        step++;
+    }
+}
+
+/** At least one step, and more while they are short. A search in a folder with thousands of games takes 20 ms and more, so each place for a picture gets a frame. */
+static void continue_page_for_frame (menu_t *menu) {
+    uint32_t start = TICKS_READ();
+    do {
+        continue_page(menu);
+    } while (step != STEP_DONE && step != STEP_BOXART && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS));
+}
+
+/** For a button that needs all of the page. Returns false if the game is missing. */
+static bool finish_page (menu_t *menu) {
+    while (step != STEP_DONE) {
+        continue_page(menu);
+    }
+    return menu->next_mode == MENU_MODE_LOAD_EMULATOR;
 }
 
 static void toggle_favorite (menu_t *menu, void *arg) {
@@ -111,6 +175,10 @@ static void open_options (menu_t *menu) {
 
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_menu)) {
+        return;
+    }
+
+    if ((menu->actions.enter || menu->actions.options) && !finish_page(menu)) {
         return;
     }
 
@@ -160,7 +228,7 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "^%02XA: Play\n"
             "^%02XB: Back",
-            can_start ? STL_DEFAULT : STL_GRAY, STL_DEFAULT
+            can_start || step <= STEP_PROBLEM ? STL_DEFAULT : STL_GRAY, STL_DEFAULT
         );
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
         ui_components_context_menu_draw(&options_menu);
@@ -236,10 +304,6 @@ void view_load_emulator_init (menu_t *menu) {
 
     char *path = path_get(menu->load.emulated_path);
 
-    if (file_is_missing(path)) {
-        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
-        return;
-    }
     if (file_has_extensions(path, emu_nes_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_NES;
     } else if (file_has_extensions(path, emu_snes_rom_extensions)) {
@@ -259,20 +323,12 @@ void view_load_emulator_init (menu_t *menu) {
 
     game_name_from_file(file_basename(path), title, sizeof(title));
     write_played(menu, path);
-    can_start = !cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
-    if (has_nes_battery(path)) {
-        save_hint = cart_load_neon64_has_autosave(menu)
-            ? "\n\nAfter you save, wait 10 seconds before\nyou press reset or switch off."
-            : "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or switch off.";
-    }
-
-    save_history_t history;
-    boxart = ui_components_boxart_init_file(menu->storage_prefix, path, BOXART_PLACES);
-    saves = cart_load_get_emulator_save(menu, emu_type, &game_save);
-    has_older_saves = saves && save_history_list(&game_save, &history);
+    boxart_place = 1;
+    step = STEP_GAME;
 }
 
 void view_load_emulator_display (menu_t *menu, surface_t *display) {
+    continue_page_for_frame(menu);
     process(menu);
 
     draw(menu, display);
