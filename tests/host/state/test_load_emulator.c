@@ -17,6 +17,7 @@
 #define BOOT_H__
 #define SECTOR_CACHE_H__
 #define UTILS_FS_H__
+#define LOOK_H__
 
 typedef enum { MENU_MODE_HISTORY, MENU_MODE_LOAD_EMULATOR, MENU_MODE_ERROR, MENU_MODE_BOOT, MENU_MODE_OLDER_SAVES } menu_mode_t;
 typedef enum {
@@ -25,7 +26,7 @@ typedef enum {
 } cart_load_emu_type_t;
 typedef enum { CART_LOAD_OK, CART_LOAD_ERR_EMU_NOT_FOUND } cart_load_err_t;
 typedef enum { PAK_OK } pak_err_t;
-typedef struct { char id[40]; bool has_nes_battery; } emulated_game_t;
+typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; } emulated_game_t;
 typedef struct { int size; } game_save_t;
 typedef struct { int count; } save_history_t;
 typedef struct { void *image; } component_boxart_t;
@@ -35,7 +36,7 @@ typedef struct {
     const char *storage_prefix;
     int64_t current_time;
     int playtime;
-    struct { bool enter, back, options; } actions;
+    struct { bool enter, back, options, go_up, go_down; } actions;
     struct { bool emulator_file; } load_pending;
     struct { path_t *emulated_path; menu_mode_t back_mode; } load;
     struct { int device_type, tv_type; bool detect_cic_seed; void *cheat_list; } *boot_params;
@@ -46,6 +47,22 @@ typedef struct {
 } component_context_menu_t;
 #define COMPONENT_CONTEXT_MENU_LIST_END { 0 }
 #define GAME_NAME_LENGTH        (128)
+#define PLAYER_NAME_LENGTH      (16)
+#define RGBA32(...)             (0)
+typedef struct { int x0, y0, x1, y1; } area_t;
+typedef enum {
+    LOOK_CARTRIDGE_N64, LOOK_CARTRIDGE_NES, LOOK_CARTRIDGE_SNES, LOOK_CARTRIDGE_GAME_BOY, LOOK_CARTRIDGE_GAME_BOY_COLOR,
+    LOOK_CARTRIDGE_MASTER_SYSTEM, LOOK_CARTRIDGE_GAME_GEAR,
+} look_cartridge_t;
+typedef struct {
+    int game;
+    const char *title, *genre, *played, *chosen, *problem, *keys, *text;
+    bool is_favorite, is_emulated;
+    look_cartridge_t cartridge;
+    void *art;
+    const char *const *buttons;
+    int button_count, button_selected;
+} look_game_t;
 #define surface_t               int
 #define ERROR_TEXT_GAME_MISSING "missing"
 #define LAUNCH_RECORD_PROBLEM   "problem"
@@ -66,12 +83,16 @@ static char shown[1024];                // The text of the last frame
 static bool options_shown, was_loaded;
 static int rows;
 static component_boxart_t picture;
+static bool has_look, was_older;
+static look_game_t page;
+static char page_text[200], first_button[20];
 
 static void search (void) { frame_searches++; now += search_ms; }
 
+static const char *missing_chip;
 static bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
     search();
-    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there };
+    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there, .missing_chip = missing_chip };
     return is_there;
 }
 static bool file_is_missing (const char *path) { search(); return !is_there; }
@@ -104,14 +125,19 @@ static bool file_has_extensions (const char *path, const char *extensions[]) { r
 #define time_text_duration(...)                 ((void)0)
 #define favorites_has(...)                      (false)
 #define favorites_toggle(...)                   ((void)0)
-#define older_saves_open(...)                   ((void)0)
+#define older_saves_open(...)                   ((void)(was_older = true))
+#define look_is_active()                        (has_look)
+#define look_begin_screen(screen)               ((void)0)
+#define look_draw_actions(...)                  ((void)0)
+#define look_cartridge_height(cartridge)        (1.0f)
+#define look_draw_cartridge(cartridge, x, bottom, width, ...) ((void)(width), (area_t) { 0 })
 #define take_save_open(...)                     ((void)0)
 #define take_save_is_possible(...)              (false)
 #define cart_load_get_emulator_save_path        (0)
 #define cart_load_get_emulator_file(type)       ("")
 #define cart_load_convert_error_message(err)    ("")
 #define cart_load_draw_end()                    ((void)0)
-#define players_shown_name()                    (NULL)
+#define players_shown_name()                    ((const char *)NULL)
 #define player_get_problem()                    (NULL)
 #define virtual_pak_finish_before_launch(...)   (PAK_OK)
 #define pak_error_text(err)                     ("")
@@ -139,6 +165,12 @@ static void ui_components_context_menu_show (component_context_menu_t *menu) {
     for (rows = 0; menu->list[rows].text; rows++);
 }
 
+static void look_draw_game (const look_game_t *game) {
+    page = *game;
+    snprintf(page_text, sizeof(page_text), "%s", game->text);
+    snprintf(first_button, sizeof(first_button), "%s", game->button_count ? game->buttons[0] : "");
+}
+
 #include "menu/views/load_emulator.c"
 
 static menu_t menu;
@@ -147,7 +179,7 @@ static void open_page (const char *file) {
     path_free(menu.load.emulated_path);
     menu.load.emulated_path = path_create(file);
     menu.mode = menu.next_mode = MENU_MODE_LOAD_EMULATOR;
-    was_loaded = options_shown = false;
+    was_loaded = options_shown = was_older = false;
     frame_searches = 0;
     view_load_emulator_init(&menu);
     CHECK(frame_searches == 0);     // The first picture doesn't wait for the card
@@ -202,6 +234,49 @@ int main (void) {
     menu.actions.enter = true;
     frame();
     CHECK(!was_loaded && strstr(shown, "NO EMULATOR") && !strstr(shown, "wait 10 seconds"));
+
+    // The page of a look has no Play then, and says why.
+    has_look = true;
+    open_page("game.nes");
+    while (step != STEP_DONE) frame();
+    frame();
+    CHECK(page.problem && strstr(page_text, "NO EMULATOR") && page.button_count == 1 && strcmp(first_button, "Older saves") == 0 && page.button_selected == 0);
+    menu.actions.enter = true;
+    frame();
+    CHECK(was_older && !was_loaded);
+
+    // Down goes to the older saves, and Play stays the first one.
+    has_emulator = true;
+    open_page("game.sfc");
+    while (step != STEP_DONE) {
+        frame();
+        CHECK(!page.problem && (!page_text[0] || step > STEP_SAVE_HINT));
+    }
+    frame();
+    CHECK(page.button_count == 2 && strcmp(first_button, "Play") == 0 && page.cartridge == LOOK_CARTRIDGE_SNES && strstr(page_text, "RESET"));
+    menu.actions.go_down = true;
+    frame();
+    CHECK(page.button_selected == 1);
+    menu.actions.enter = true;
+    frame();
+    CHECK(was_older && !was_loaded);
+    menu.actions.go_up = true;
+    frame();
+    menu.actions.enter = true;
+    frame();
+    CHECK(was_loaded);
+
+    // A chip that the emulator doesn't have
+    missing_chip = "SA-1";
+    for (int i = 0; i < 2; i++, has_look = !has_look) {
+        open_page("game.sfc");
+        menu.actions.enter = true;
+        frame();
+        frame();
+        CHECK(!was_loaded && !can_start && strstr(i ? shown : page_text, "SA-1"));
+    }
+    missing_chip = NULL;
+    has_look = has_emulator = false;
 
     // The game is gone.
     is_there = false;

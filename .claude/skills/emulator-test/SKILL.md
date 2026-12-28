@@ -159,6 +159,9 @@ libdragon's validator then reads every command. The log must have the line `RDP_
 the console. One check is that the scissor begins at 0 in copy mode: with a left edge of 5, a copy hung a console at once. Other edges weren't measured.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+After a change to `mp3_filter.c` or `rsp_mp3.S`, build with `FLAGS="-DFEATURE_PERF_TRACE -DMP3_CHECK"` and play songs in mono and stereo, with 32, 44.1 and 48 kHz, for example
+the `l3-*.bit` files in `src/libs/minimp3/vectors`, renamed to `.mp3`. Every sample of the RSP is compared with minimp3 then. The menu stops at a difference of more than 4, and the log
+has a line `MP3 check` for every 500 pieces. The host suite only tests the window and the values, because it can't run RSP code.
 The emulator accepts commands and memory that a console hangs on. To check them, with a build that has `-DTEST_NO_START` in `FLAGS`:
 
     tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR $(tools/emulator/rdp_vars.sh build/menu.elf)

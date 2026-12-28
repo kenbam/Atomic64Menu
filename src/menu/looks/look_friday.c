@@ -313,6 +313,13 @@ static void draw_case (const look_art_t *a) {
     look_text_block(&type, STL_DARK, label.x0 + 1, label.y0 + 2, label.x1 - label.x0 - 2, label.y1 - label.y0 - 2, a->name);
 }
 
+static void draw_other_cartridge (const look_art_t *a) {
+    static const type_t type = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER, .spacing = -3);
+    area_t label = look_draw_cartridge(a->cartridge, a->x, a->y, fminf(a->w * 0.98f, 220 / look_cartridge_height(a->cartridge)), RGBA32(0, 0, 0, 0), paper);
+    int width = label.x1 - label.x0 - 8, height = look_text_block(&type, STL_DARK, -1, 0, width, label.y1 - label.y0 - 8, a->name);
+    look_text_block(&type, STL_DARK, label.x0 + 4, (label.y0 + label.y1 - height) / 2, width, height + 8, a->name);
+}
+
 /** Up to three of its games, the best one in front */
 static void draw_pile (const look_art_t *a) {
     static const float x[] = { 0.06f, -0.16f, 0.18f }, y[] = { 0.0f, 0.16f, 0.24f }, roll[] = { -0.04f, 0.10f, -0.16f };
@@ -350,7 +357,7 @@ static void art (const look_art_t *a, look_screen_t screen) {
         return;
     }
     if (!a->cover) {
-        draw_case(a);
+        (a->cartridge ? draw_other_cartridge : draw_case)(a);
         return;
     }
     float h = a->w * a->cover->height / a->cover->width;
@@ -579,7 +586,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_started = "Not rented yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {

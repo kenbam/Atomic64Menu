@@ -20,6 +20,7 @@
 #define RGBA32(r, g, b, a) (0)
 #include "menu/mp3_player.h"
 typedef uint32_t color_t;
+typedef struct { int x0, y0, x1, y1; } area_t;
 enum { STL_DEFAULT, STL_GRAY, STL_YELLOW };
 enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
 enum { VALIGN_TOP };
@@ -130,6 +131,9 @@ static color_t ui_components_get_progress_color (void) { return 0; }
 static void canvas_begin (surface_t *display) { }
 static void canvas_show (void) { }
 static void canvas_fill (int x0, int y0, int x1, int y1, color_t color) { }
+static void canvas_custom (area_t area, void (*draw) (const void *, const area_t *), const void *data, size_t size) { draw(data, &area); }
+static void rdpq_set_mode_fill (color_t color) { }
+static void rdpq_fill_rectangle (int x0, int y0, int x1, int y1) { CHECK(x0 < x1 && y0 < y1); }
 static void canvas_text (const rdpq_textparms_t *parms, int x, int y, const char *text, int length) { }
 static void ui_components_background_draw (void) { }
 static void ui_components_layout_draw (void) { }

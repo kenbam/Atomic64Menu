@@ -41,6 +41,7 @@ SRCS = \
 	boot/cheats.c \
 	boot/cic.c \
 	boot/reboot.S \
+	menu/rsp_mp3.S \
 	flashcart/64drive/64drive_ll.c \
 	flashcart/64drive/64drive.c \
 	flashcart/async_file.c \
@@ -115,6 +116,7 @@ SRCS = \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \
+	menu/looks/look_cartridge.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_hue.c \
@@ -137,6 +139,8 @@ SRCS = \
 	menu/name_blocks.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
+	menu/mp3_decoder.c \
+	menu/mp3_filter.c \
 	menu/mp3_player.c \
 	menu/name_keyboard.c \
 	menu/name_match.c \
@@ -173,6 +177,7 @@ SRCS = \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/song_file.c \
+	menu/snes_header.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
@@ -369,58 +374,89 @@ MEMORY_LIMIT = 1610000
 # Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves 400 bytes or more.
 SMALL_SRCS = \
 	boot/cheats.c \
+	boot/cic.c \
 	libs/mini.c/src/mini.c \
+	libs/miniz/miniz_zip.c \
 	menu/bookkeeping.c \
+	menu/box_scans.c \
+	menu/browser_search.c \
 	menu/card_space.c \
 	menu/card_tasks.c \
 	menu/card_walk.c \
-	menu/box_scans.c \
-	menu/browser_search.c \
+	menu/cart_load.c \
+	menu/cartridge_model.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
 	menu/console_model.c \
+	menu/console_parts.c \
 	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
+	menu/disk_model.c \
 	menu/disk_pairs.c \
 	menu/drive_model.c \
+	menu/game_check.c \
+	menu/game_model.c \
 	menu/game_viewer.c \
 	menu/launch_scene.c \
 	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_maker.c \
 	menu/library_roll.c \
+	menu/looks/look_cartridge.c \
+	menu/manual_file.c \
+	menu/name_keyboard.c \
 	menu/pak_backup.c \
 	menu/pak_banks.c \
 	menu/pak_image.c \
+	menu/pak_io.c \
+	menu/player_start.c \
 	menu/players.c \
 	menu/playtime.c \
 	menu/playtime_months.c \
 	menu/rom_byte_order.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
+	menu/rom_mod.c \
 	menu/save_history.c \
+	menu/screensaver_attract.c \
+	menu/screensaver_dvd.c \
+	menu/screensaver_gradient.c \
+	menu/screensaver_mystify.c \
+	menu/screensaver_pipes.c \
 	menu/settings.c \
+	menu/time_text.c \
 	menu/ui_components/launch.c \
 	menu/views/background_picker.c \
 	menu/views/browser.c \
 	menu/views/cheats.c \
+	menu/views/controller_pak.c \
 	menu/views/discover.c \
+	menu/views/file_info.c \
+	menu/views/flashcart_info.c \
 	menu/views/history_favorites.c \
 	menu/views/load_disk.c \
+	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
+	menu/views/manual_viewer.c \
+	menu/views/music_player.c \
 	menu/views/older_saves.c \
+	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
+	menu/views/pak_ui.c \
 	menu/views/players.c \
+	menu/views/rtc.c \
 	menu/views/settings_editor.c \
 	menu/views/take_save.c \
+	menu/views/text_viewer.c \
+	menu/views/virtual_paks.c \
 	menu/virtual_pak.c \
 	utils/fs.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
 # Copies of functions in their callers and gaps for the instruction cache only pay off where most of the time goes.
 # Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because libdragon finds functions by the gaps when it has no symbols.
 FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
-	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
+	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_decoder.o menu/mp3_filter.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
 $(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions -falign-functions=4 -falign-loops=1 -falign-jumps=1 -falign-labels=1
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second

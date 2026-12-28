@@ -145,6 +145,8 @@ static const char *describe_folder (void) {
     return text;
 }
 
+static look_cartridge_t cartridge;          // Of the game that is drawn
+
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
@@ -154,7 +156,7 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     cover = cover ? cover : own;
     float width = art_width(place, cover);
     look_art_t it = {
-        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
+        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .cartridge = cartridge, .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
     };
     int pile = 0;
@@ -930,6 +932,41 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
 }
 
 /** The last play sessions, at the end of the box. Returns their height. */
+/** Its buttons and how to save, because there is nothing else to say about it. */
+static void draw_about_emulated (const box_t *box, const look_game_t *game) {
+    const look_t *look = look_active;
+    int y = box->y, bottom = box->y + box->h;
+    if (!look->game_title.w) {
+        const type_t *type = look_text_width(&look->big_title, game->title) > box->w ? &look->title : &look->big_title;
+        y += look_text_block(type, look->big_title.color, box->x, y, box->w, box->h / 3, game->title) + look->fact_gap;
+    }
+    if (game->problem) {
+        look_text_block(&look->body, look->fact.color, box->x, y + look->body_gap, box->w, bottom - y, game->problem);
+        return;
+    }
+    const char *never = look->never_started ? look->never_started : look->never_played;
+    y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 48, game->played[0] ? game->played : never);
+    int keys = game->keys ? look_draw_key_table(game->keys, 0, 0, box->w, 0, true) : 0;
+    box_t note = look->game_note;
+    if (game->chosen[0] && bottom - y - keys > (note.w ? 24 : 96)) {
+        y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 30, game->chosen);
+    }
+    if (look->session_height) {
+        look_rect((area_t) { box->x, y + 3, box->x + box->w, y + 5 }, look->colors[look->session.color]);
+        y += 8;
+    }
+    if (keys) {
+        look_draw_key_table(game->keys, box->x, y + 2, box->w, look->big_title.color, false);
+        y += keys + 2;
+    }
+    if (note.w) {
+        note.y = look->buttons.y + (game->button_count * (BUTTONS_HEIGHT / BUTTONS_MAX)) + 6;
+    } else {
+        note = (box_t) { box->x, y + look->body_gap, box->w, bottom - y - look->body_gap };
+    }
+    look_text_block(&look->body, look->body.color, note.x, note.y, note.w, note.h, game->text);
+}
+
 static int draw_sessions (const box_t *box, const char *sessions) {
     const look_t *look = look_active;
     if (!sessions) {
@@ -994,6 +1031,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
     }
     component_rect_t photo = { 0 };
     surface_t cropped;
+    cartridge = game->cartridge;
     if (game->is_photo && game->art && !look->game_name) {
         photo = draw_photo(&look->game_art, game->art);
     } else if (game->is_photo && game->art) {
@@ -1003,7 +1041,15 @@ component_rect_t look_draw_game (const look_game_t *game) {
     } else {
         draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     }
-    draw_about_panel(&look->game_about);
+    cartridge = LOOK_CARTRIDGE_N64;
+    box_t about = look->game_about, buttons = look->buttons;
+    int step = MIN(buttons.h, BUTTONS_HEIGHT / BUTTONS_MAX);    // One can appear while the page is open
+    if (game->is_emulated && !look->game_note.w) {
+        // It has two buttons at most, and more text.
+        about.h += 2 * step;
+        buttons.y += 2 * step;
+    }
+    draw_about_panel(&about);
     const box_t *big = &look->game_title;
     if (look->game_name) {
         look->game_name(game);
@@ -1014,22 +1060,23 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text_block(fits, STL_DARK, big->x + 3, y + 3, big->w, big->h, game->title);
         look_text_block(fits, look->big_title.color, big->x, y, big->w, big->h, game->title);
     }
-    box_t about = look->game_about;
     int sessions = draw_sessions(&about, game->sessions);
     about.h -= sessions;
     played = sessions ? "" : played;
-    draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
+    if (game->is_emulated) {
+        draw_about_emulated(&about, game);
+    } else {
+        draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
+    }
 
-    const box_t *b = &look->buttons;
-    int step = MIN(b->h, BUTTONS_HEIGHT / BUTTONS_MAX);     // One can appear while the page is open
     for (int i = 0; i < game->button_count; i++) {
         bool on = i == game->button_selected;
-        area_t area = look_area(b->x, b->y + (i * step), b->w, step - 5);
+        area_t area = look_area(buttons.x, buttons.y + (i * step), buttons.w, step - 5);
         if (look->button) {
             look->button(area, on);
         }
         int color = on ? look->button_selected_color : look->button_text.color;
-        look_text(&look->button_text, color, b->x + 8, area.y0 + ((step - 5) / 2) + look->row_base, b->w - 16, game->buttons[i]);
+        look_text(&look->button_text, color, buttons.x + 8, area.y0 + ((step - 5) / 2) + look->row_base, buttons.w - 16, game->buttons[i]);
     }
 
     if (photo.width) {

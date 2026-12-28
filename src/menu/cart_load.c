@@ -14,6 +14,7 @@
 #include "player_start.h"
 #include "players.h"
 #include "rom_mod.h"
+#include "snes_header.h"
 #include "sound.h"
 #include "flashcart/sector_cache.h"
 #include "utils/fs.h"
@@ -443,6 +444,10 @@ bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
             snprintf(game->id, sizeof(game->id), "%lld-%016llX", (long long)info.st_size, (unsigned long long)fnv1a64_buf(start, length));
         }
         game->has_nes_battery = length >= 8 && memcmp(start, "NES\x1A", 4) == 0 && (start[6] & 2);
+        static const char *snes[] = { "sfc", "smc", NULL };
+        if (game->id[0] && file_has_extensions(path_get(menu->load.emulated_path), snes)) {
+            game->missing_chip = snes_header_get_missing_chip(f, info.st_size);
+        }
         fclose(f);
     }
     free(start);

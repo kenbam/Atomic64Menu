@@ -663,6 +663,28 @@ int look_draw_keys (const char *text, int x, int y, int width, bool measure) {
     return all;
 }
 
+int look_draw_key_table (const char *text, int x, int y, int width, int text_color, bool measure) {
+    enum { ROW = KEY_HEIGHT + 4 };
+    int height = 0;
+    for (; *text; height += ROW) {
+        size_t line = strcspn(text, "\n");
+        for (const char *at = text, *end = text + line; at < end;) {
+            const char *gap = strstr(at, "  ");
+            size_t length = (gap && gap < end ? gap : end) - at;
+            char plain[ACTION_CHARS + 12];
+            action_t key = { 0 };
+            snprintf(plain, sizeof(plain), "%.*s", (int)length, at);
+            if (!measure && parse_action(&key, plain)) {
+                draw_action(&key, x + (at == text ? 0 : width / 2), y + height, text_color, false);
+            }
+            at += length;
+            at += strspn(at, " ");
+        }
+        text += line + (text[line] == '\n');
+    }
+    return height;
+}
+
 /** The order of the keys is the same on all screens. */
 static void add_action (const char *text, size_t length) {
     static const char *keys[] = { "A", "B", "Start", "R", "Z", "L" };

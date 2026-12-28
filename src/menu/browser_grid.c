@@ -736,7 +736,7 @@ static void draw_caption(const browser_grid_list_t *list, const list_row_t *row)
     canvas_line(row->style, ALIGN_LEFT, GRID_X, CAPTION_Y, width, row->text, row->note);
 }
 
-/** What a game without a cover is for: "NES" */
+/** What a game without a cover is for: "SNES" */
 static void get_kind(const browser_grid_list_t *list, int index, char *kind, size_t size) {
     char path[512];
     kind[0] = '\0';
@@ -747,7 +747,8 @@ static void get_kind(const browser_grid_list_t *list, int index, char *kind, siz
     if (game_type_is_disk(path)) {
         snprintf(kind, size, "64DD");
     } else if (extension && game_type_is_emulated(path)) {
-        snprintf(kind, size, "%s", extension + 1);
+        bool is_snes = strcasecmp(extension, ".sfc") == 0 || strcasecmp(extension, ".smc") == 0;
+        snprintf(kind, size, "%s", is_snes ? "SNES" : extension + 1);
         strupr(kind);
     }
 }

@@ -47,7 +47,7 @@ A frame has 16.7 ms for the CPU and as much for the RDP. Everything on the scree
 
 | Work | Cost |
 | --- | --- |
-| Decoding MP3 | about 40% of the CPU |
+| Decoding and mixing an MP3 | about 20% of the CPU |
 | One command to the card, however small | 0.7 ms, and now and then 20 to 30 ms |
 | Filling the screen | 1.1 ms of the RDP |
 | Copying a picture over the whole screen | 8 ms of the RDP |

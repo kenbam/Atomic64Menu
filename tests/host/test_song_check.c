@@ -1,4 +1,4 @@
-/* The menu checks a file that somebody wants as menu music, while another song plays. */
+/* The menu checks a file that somebody wants as menu music, while another song plays. That one keeps its half frame too. */
 
 #include <assert.h>
 #include <stdbool.h>
@@ -51,6 +51,16 @@ void sound_music_fade_out (void) {}
 bool sound_music_take_failure (void) { return false; }
 bool file_has_extensions (char *path, const char *extensions[]) { return false; }
 
+/** The RSP can't run here, and this is enough to hear a difference. */
+void mp3_filter_init (void) {}
+void mp3_filter_reset (void) {}
+void mp3_filter_run (const float *bands, int channels, int16_t *out, int out_channels) {
+    for (int i = 0; out && i < 576 * out_channels; i++) {
+        out[i] = bands[i % (576 * channels)] * 1000;
+    }
+}
+
+#include "mp3_decoder.c"
 #include "mp3_player.c"
 
 #define SONG        "src/libs/minimp3/vectors/l3-he_mode.bit"

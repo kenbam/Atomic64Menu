@@ -383,6 +383,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     row->game = game->game;
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
+    game_type_add_system(game->path, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
         time_text_duration(game->playtime->total_seconds, row->detail, sizeof(row->detail));
         row->detail_style = STL_DEFAULT;
