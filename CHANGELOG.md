@@ -29,6 +29,7 @@
 	- Controller Paks: large ones no longer need much free memory, and playing a virtual pak keeps the other paks in a file with four.
 	- When the memory runs out, the menu no longer calls a save damaged or a list too long.
 	- Games start with the video settings of a console that was just switched on.
+	- Discover and the search no longer change under your selection while the menu still looks for games.
 	- With a slow card, the music had gaps in the first seconds.
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
 
