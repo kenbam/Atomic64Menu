@@ -431,7 +431,6 @@ SMALL_SRCS = \
 	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
-	menu/disk_match.c \
 	menu/disk_pairs.c \
 	menu/drive_model.c \
 	menu/game_check.c \
