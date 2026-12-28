@@ -34,6 +34,9 @@
 #define NATIVE_SIDECAR          ".nimg"
 
 #define IMAGE_CACHE_SIZE        (8)
+#define KEEP_FREE               (48 * 1024)     // libdragon stops the console when it gets no memory
+#define PICTURE_BYTES           (BOXART_WIDTH_MAX * BOXART_HEIGHT_MAX * 2)
+#define DECODER_BYTES           (56 * 1024)     // While it reads a PNG
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
 #define SCAN_FREE_BYTES         (512 * 1024)    // With less, the 3D box stays with the small images
 #define READ_PART_SIZE          (BACKGROUND_READ_COPY_SIZE / 2)     // Larger reads than the background can take stop the menu
@@ -495,11 +498,19 @@ void ui_components_boxart_poll (void) {
             b->try_again = false;
             return;
         }
+        if (memory_left() < KEEP_FREE + PICTURE_BYTES) {
+            finish_first(NULL, PNG_ERR_OUT_OF_MEM);
+            return;
+        }
         if (open_native_image(b)) {
             return;
         }
     }
 
+    if (!b->is_packed && memory_left() < KEEP_FREE + PICTURE_BYTES + DECODER_BYTES) {
+        finish_first(NULL, PNG_ERR_OUT_OF_MEM);
+        return;
+    }
     png_err_t err = b->is_packed ? PNG_ERR_BAD_FILE : png_decoder_start(b->path, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, png_callback, NULL);
     if (err == PNG_OK) {
         decoding = true;

@@ -67,6 +67,8 @@ path_t *rom_metadata_own_directory(const char *prefix, uint64_t check_code);
 
 path_t *rom_metadata_own_directory(const char *prefix, uint64_t check_code) { return NULL; }
 bool memory_is_free(size_t size) { return true; }
+static size_t free_memory = 1 << 20;
+size_t memory_left(void) { return free_memory; }
 bool file_exists(char *path) { return false; }
 bool directory_create(char *path) { return false; }
 bool file_rename(const char *from, const char *to) { return true; }
@@ -103,6 +105,19 @@ static bool has_image(const char *code, const char *title) {
 }
 
 enum { NOWHERE, LOOSE, PACKED, PACKED_SCAN };
+
+/** Without memory a picture is missing for now, and nothing is allocated for it. */
+static void test_no_memory(void) {
+    image_on_card = "sd:/menu/metadata/homebrew/Game/boxart_front.png";
+    component_boxart_t *image = ui_components_boxart_init("sd:/", 0, "NEDE", "Game", IMAGE_BOXART_FRONT);
+    assert(image && image->loading);
+    free_memory = KEEP_FREE + PICTURE_BYTES - 1;
+    ui_components_boxart_poll();
+    assert(!image->loading && !image->image && image->try_again && !native_file && !decoding);
+    ui_components_boxart_free(image);
+    image_on_card = "";
+    free_memory = 1 << 20;
+}
 
 static int find_side(file_image_type_t side) {
     looks = pack_looks = 0;
@@ -187,6 +202,7 @@ int main(void) {
     assert(!has_image("NACE", "") && ui_components_boxart_try_later());
 
     test_pack();
+    test_no_memory();
 
     // A file that is too short is broken for good.
     assert(open_native(0) == NATIVE_IMAGE_ERR_INVALID_HEADER);
