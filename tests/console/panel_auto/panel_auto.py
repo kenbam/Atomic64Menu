@@ -184,6 +184,9 @@ class Test:
         used = self.console.get_settings_used()
         if used is not None:
             self.check('the counter of the play time in the SC64 is not touched', [f'{len(used)} commands, first: {used[0]}'] if used else [])
+        paks = self.console.get_pak_faults(game.asks_for_paks)
+        if paks is not None:
+            self.check('the Controller Paks are as before', paks)
         return self.finish(part.not_shown)
 
     def test_memory(self):
@@ -224,8 +227,9 @@ class Test:
         options, name, goes_on = self.options, f'session {self.session}: ', self.session > 1
         console = self.console
         number = random.SystemRandom().randrange(1, 2 ** 31)
+        copies = 0 if options.console else plan.PAKS_ARE_COPIES
         path = os.path.join(options.out, 'cart.bin')
-        contents = make_cart_file(path, options.menu, number, plan.make_plan(number, FOLDER + game.file + '.z64', [(plan.MUST_GO_ON, [])] if goes_on else part.runs))
+        contents = make_cart_file(path, options.menu, number, plan.make_plan(number, FOLDER + game.file + '.z64', [(flags | copies, steps) for flags, steps in ([(plan.MUST_GO_ON, [])] if goes_on else part.runs)]))
         console.stop()
         if goes_on and options.between:
             tamper(options.between, self)
@@ -307,6 +311,7 @@ def main():
     parser.add_argument('--menu', required=True)
     parser.add_argument('--card', help='image for the emulator')
     parser.add_argument('--console', action='store_true')
+    parser.add_argument('--paks', nargs='+', choices=['none', 'rumble', 'pak'], default=['none'], help='what is in each controller of the emulator, 1 to 4')
     parser.add_argument('--limit', type=int, default=100, help='seconds without any news before the test gives up')
     parser.add_argument('--pak-writes', action='store_true', help='the menu is built with AUTO_FAULT=3')
     parser.add_argument('--between', choices=KINDS, help='damage the state on the card of the emulator, to see that the test fails')
@@ -317,7 +322,11 @@ def main():
         parser.error('either --console or --card')
     if options.console and options.between:
         parser.error('--between only works with --card')
-    console = Console(options.out) if options.console else Emulator(options.out, options.menu, os.path.abspath(options.card))
+    if options.console and options.part != '5' and plan.GAMES[options.game].asks_for_paks:
+        parser.error('this game uses Controller Paks. There may be saves on the ones in the console.')
+    if len(options.paks) > 4 or (options.console and options.paks != ['none']):
+        parser.error('--paks is for the emulator, with up to 4 controllers')
+    console = Console(options.out) if options.console else Emulator(options.out, options.menu, os.path.abspath(options.card), options.paks)
     test = Test(options, console)
     sys.exit(0 if (test.test_memory() if options.part == '5' else test.go()) else 1)
 

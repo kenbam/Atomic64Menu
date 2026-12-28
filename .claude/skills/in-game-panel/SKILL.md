@@ -86,7 +86,10 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
 - It has its own copy of the state, and compares checksums of the 8 MB and the registers after the game went on. `auto.h` says where everything is.
 - The code in the game is at `AUTO_RAM_ADDRESS`. A pattern behind it shows whether the game uses that memory. A new game in `plan.py` needs a run where it stays.
 - If the game reads or writes a Controller Pak in any port, the code presses nothing any more and writes a note, because there may be a pak with
-  saves. So take the paks out for a game that uses them. Answering "no pak" instead isn't safe: libultra writes to a pak without asking first.
+  saves. But the first command has reached the pak then. So before a game runs on a console, run it with `--paks pak pak pak pak` in the emulator. It fails if the
+  game sends any command to a pak. Such a game has `asks_for_paks = True` in `plan.py` and never runs on a console.
+  Answering "no pak" instead isn't safe: libultra writes to a pak without asking first.
+- `--paks` has what is in each controller, and so how many there are: `none`, `rumble` or `pak`. Run each game with 1, 2 and 4, each without paks and with one in each.
 - A step can wait for a value in the memory of the game. Prefer that to a fixed time.
 - The sound of every game is checked after each time it goes on. In the emulator there may be at most one gap per second, or 5 in all. On both, 3 seconds after the
   panel closes a game may have at most 0.75 buffers more sound ahead than before the panel opened the first time, and at least a quarter of it.
@@ -101,7 +104,7 @@ It can't hear the sound, see the TV, or press the reset button. It says so at th
 `suspendable_games` in `src/suspend/tested_games.c` has the games that offer Suspend. A game gets in after parts 1 and 3 of
 `tests/console/panel_auto` passed in the emulator with 1, 2 and 4 controllers, with and without paks, and then on a console.
 Never start a game in an automatic test on a console if it sends any pak command in the emulator with paks in all four ports. Ogre Battle 64
-rewrites the file table of a pak 5 seconds after it starts, and somebody's saves may be on it. The test code only stops after the first command. A menu built with `SUSPEND_ANY_GAME=1` offers it in all games, also for
+rewrites the file table of a pak after Start on its title, and somebody's saves may be on it. The test code only stops after the first command. A menu built with `SUSPEND_ANY_GAME=1` offers it in all games, also for
 `suspend_test.py`. Add the game to `docs/25_menu_in_the_game.md` too.
 
 `tested_games` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of

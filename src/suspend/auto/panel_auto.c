@@ -148,6 +148,7 @@ void panel_auto_stage (bool goes_on) {
     // A game that goes on gets its own back with its memory, and only watches until then
     if (!goes_on && run->first_step + run->steps <= plan.steps) {
         ram->steps = run->steps;
+        ram->paks_are_copies = run->flags & AUTO_PAKS_ARE_COPIES;
         memcpy(ram->list, &plan.step[run->first_step], run->steps * sizeof(auto_step_t));
     }
     note(AUTO_MENU_STARTS_GAME, number, goes_on);

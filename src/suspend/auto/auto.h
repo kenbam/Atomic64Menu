@@ -58,7 +58,7 @@
 #define AUTO_MENU_IDLE          6       /* nothing left to start: view */
 #define AUTO_REFUSED            10      /* the panel stays shut, because the game saves */
 #define AUTO_READS              14      /* the first read of a controller */
-#define AUTO_ASKED_PAK          15      /* port from 1, the command. The code presses nothing from here on. */
+#define AUTO_ASKED_PAK          15      /* port from 1, the command. The code presses nothing from here on, except with AUTO_PAKS_ARE_COPIES. */
 #define AUTO_NOT_OPENED         16      /* status of the RSP and the RDP, of the interrupts and the PI. The buttons were held long enough. */
 #define AUTO_OPENED             11      /* picture, or 0xFFFFFFFF, whether it is empty */
 #define AUTO_CLOSED             12      /* whether it could draw, buttons of the real controller */
@@ -74,6 +74,7 @@
 /* Of a run */
 #define AUTO_MUST_GO_ON         (1 << 0)    /* the page has to offer the place, or else it must not */
 #define AUTO_NEW_SAVE           (1 << 1)    /* delete the save first. Only in AUTO_FOLDER. */
+#define AUTO_PAKS_ARE_COPIES    (1 << 2)    /* only in the emulator: the code goes on pressing buttons after the game asked for a pak */
 #define AUTO_FOLDER             "/Panel test/"
 
 /** @brief In auto_counts_t.missed: the game asked for a Controller Pak, so the steps ended. */
@@ -175,6 +176,7 @@ typedef struct {
     uint32_t knows_opened;
     uint32_t looks, pause;      /**< Again after an empty picture, and the time until then */
     uint32_t noted_reads;
+    uint32_t paks_are_copies;
     uint32_t last_picture;
     uint32_t last_answer;       /**< What the game got */
     auto_counts_t counts;

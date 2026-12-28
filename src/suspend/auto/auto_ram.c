@@ -200,7 +200,7 @@ static void look_at_transfer (void) {
     if (!port && (address >= ADDRESS_ADDED)) {
         port = get_pak_port(address - ADDRESS_ADDED, &pak_command);
     }
-    if (port) {
+    if (port && !auto_ram.paks_are_copies) {
         // There may be a pak with real saves in the controller. Never press anything again.
         auto_ram.steps = 0;
         if (!(auto_ram.counts.missed & AUTO_MISSED_PAK) && note_in_game(AUTO_ASKED_PAK, port, pak_command)) {

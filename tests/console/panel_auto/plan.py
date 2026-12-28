@@ -24,7 +24,7 @@ FAILURES = (STUCK, CANNOT_LEAVE, SUSPEND_ENDED, CANNOT_GO_ON, GAVE_UP, ASKED_PAK
 
 A, B, Z, START = 0x8000, 0x4000, 0x2000, 0x1000
 CONTINUE, SUSPEND, EXIT = 0, 1, 2
-MUST_GO_ON, NEW_SAVE = 1, 2       # Of a run
+MUST_GO_ON, NEW_SAVE, PAKS_ARE_COPIES = 1, 2, 4       # Of a run
 
 
 def press(seconds, buttons=0, x=0, y=0):
@@ -47,6 +47,7 @@ def tap_until(buttons, address, mask, value, limit):
 class Mario:
     """Super Mario 64 (USA). A new save, from the title to the castle grounds."""
     file = 'Super Mario 64 (USA)'
+    asks_for_paks = False
     level, action = 0x8032DDF8, 0x8033B17C
     start = [
         tap_until(START, level, 0xFFFF0000, 0x00100000, 120),
@@ -64,6 +65,7 @@ MASH = [press(0.1, START), wait(2.5), press(0.1, A), wait(2.5)]
 
 class AnyGame:
     """Presses buttons until something plays. The game doesn't save, so there is no part 4."""
+    asks_for_paks = False       # In the emulator, with a pak in each port. A game with True never runs on a console.
     start = MASH * 10
     play = [wait(1), press(0.1, A), wait(3), press(0.1, A), wait(2)]
     save_address, save_size = 0x3FE0000, 0x20000
@@ -83,6 +85,7 @@ class MischiefMakers(AnyGame):
 
 class OgreBattle(AnyGame):
     file = 'Ogre Battle 64 - Person of Lordly Caliber (USA) (Rev 1)'
+    asks_for_paks = True        # After Start on the title it writes the table of files again
     start = AnyGame.start + AnyGame.play        # Before that, the screen is black between two scenes
 
 

@@ -1,7 +1,9 @@
 """The N64 with the SC64, and the emulator with the same commands."""
 import os
 import re
+import shutil
 import subprocess
+import sys
 import time
 
 from plan import CART_FILE_SIZE
@@ -47,6 +49,9 @@ class Console:
     def get_gaps(self, session):
         return []       # Only the emulator has a list
 
+    def get_pak_faults(self, asks_for_paks):
+        return None     # Only the emulator knows
+
     def get_settings_used(self):
         return None     # Only the emulator sees the commands
 
@@ -60,11 +65,20 @@ class Console:
 class Emulator:
     slowness = 12       # On a busy machine
 
-    def __init__(self, out, menu, card):
-        self.out, self.menu, self.card = out, menu, card
+    def __init__(self, out, menu, card, paks):
+        """paks: for each controller none, rumble, or pak for one with saves of other games."""
+        self.out, self.menu, self.card, self.paks = out, menu, card, paks
+        for port, kind in enumerate(paks, 1):
+            if kind == 'pak':
+                subprocess.run([sys.executable, '-B', os.path.join(HERE, '../../../tools/emulator/make_pak.py'), self.get_pak(0, port), '--banks', '1',
+                                '--seed', str(port), 'MARIO KART 64:60', f'QUAKE:{10 * port}'], check=True, stdout=subprocess.DEVNULL)
         self.changes = os.path.join(out, 'card.state')
         self.sessions = 0
         self.process = None
+
+    def get_pak(self, session, port):
+        """What is on the pak after a session, or before the first one. The emulator writes the file when it ends."""
+        return os.path.join(self.out, f'emulator-{session}', f'pak{port}.bin') if session else os.path.join(self.out, f'before{port}.pak')
 
     def start(self, cart_file, from_card=True):
         self.cart_file = cart_file
@@ -75,13 +89,17 @@ class Emulator:
         os.makedirs(self.folder, exist_ok=True)
         script = os.path.join(self.out, 'keys.txt')
         with open(script, 'w') as f:
+            for port, kind in enumerate(self.paks, 1):
+                if kind == 'pak':
+                    shutil.copy(self.get_pak(self.sessions - 1, port), os.path.join(self.folder, f'in{port}.pak'))
+                f.write(f'pak {port} {f"in{port}.pak" if kind == "pak" else kind}\n')
             f.write('draw 1\nwait 99999999\nquit\n')
         run = os.environ.get('RIG_RUN') or os.path.join(HERE, '../../../tools/emulator/run.sh')
         environment = dict(os.environ, RIG_TIMEOUT='3300', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
         self.log = open(os.path.join(self.folder, 'run.txt'), 'w')
         self.process = subprocess.Popen(
             ['bash', run, self.cart_file, self.card, script, self.folder, 'RIG_REAL_MEMSIZE=1', 'RIG_SD_READ_US=1', 'RIG_SD_READ_SECTOR_NS=0',
-             f'RIG_MENU={self.menu}', f'RIG_CARD_STATE={self.changes}'], env=environment, stdout=self.log, stderr=self.log)
+             f'RIG_CONTROLLERS={len(self.paks)}', f'RIG_MENU={self.menu}', f'RIG_CARD_STATE={self.changes}'], env=environment, stdout=self.log, stderr=self.log)
 
     def go_home(self):
         pass
@@ -93,6 +111,27 @@ class Emulator:
             with open(os.path.join(self.out, f'emulator-{i}', 'events.log'), encoding='utf8', errors='replace') as f:
                 lines += [line.strip() for line in f if line.startswith('SC64 setting ')]
         return lines
+
+    def get_pak_faults(self, asks_for_paks):
+        """Commands of the game and not of the menu, and bytes that are different after all sessions."""
+        faults, commands = [], {}
+        for session in range(1, self.sessions + 1):
+            with open(os.path.join(self.out, f'emulator-{session}', 'events.log'), encoding='utf8', errors='replace') as f:
+                for line in f:
+                    if line.startswith('PAK game '):
+                        what = ' '.join(line.split()[2:4])
+                        commands[what] = commands.get(what, 0) + 1
+        if commands:
+            print('      Controller Paks: ' + ', '.join(f'{what} {count} times' for what, count in sorted(commands.items())))
+        if commands and not asks_for_paks:
+            faults.append('the game uses them, so it must not run on a console')
+        for port, kind in enumerate(self.paks, 1):
+            if kind == 'pak':
+                with open(self.get_pak(0, port), 'rb') as before, open(self.get_pak(self.sessions, port), 'rb') as after:
+                    before, after = before.read(), after.read()
+                if before != after:
+                    faults.append(f'port {port} has {sum(a != b for a, b in zip(before, after))} other bytes')
+        return faults
 
     def get_gaps(self, session):
         """Seconds and gaps in the sound, for each time a game went on. The log ends with the emulator."""
