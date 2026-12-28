@@ -71,7 +71,7 @@ static void update_levels (void) {
 
 /** The sound of the last two seconds, moving to the left. */
 static void draw_levels (void) {
-    color_t color = look_is_active() ? ui_components_get_progress_color() : PROGRESSBAR_DONE_COLOR;
+    color_t color = ui_components_get_progress_color();
     for (int i = 0; i < LEVELS; i++) {
         int height = 2 + (int)(levels[i] * LEVEL_HEIGHT);
         height = height > LEVEL_HEIGHT ? LEVEL_HEIGHT : height;
