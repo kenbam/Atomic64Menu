@@ -27,7 +27,7 @@ from make_cover_pack import DITHER, read_png     # noqa: E402
 from project import EXTRAS_PAGE, HOME_PAGE, NAME     # noqa: E402
 
 REPOSITORY = os.path.normpath(os.path.join(game_data.HERE, '..', '..'))
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 BOX_ART = 'box-art-1'           # The release in the other project for setup_card.py
 ABOUT = 'menu/about'            # The menu does not show the folder "menu"
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
@@ -53,6 +53,7 @@ Licenses and where the pictures come from: {ABOUT}
 NES:  https://github.com/kenbam/neon64v2, from neon64 by Adam Gashlin (hcs)
 SNES: https://github.com/kenbam/n64-snes, from sodium64 by Hydr8gon and ironangelo
 Sega: https://github.com/kenbam/smsPlus64, from smsPlus64 by Frank Hoedemakers
+Genesis: https://github.com/kenbam/Atomic64Genesis
 """
 
 

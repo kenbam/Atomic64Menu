@@ -1,7 +1,7 @@
 [Back to the index](./00_index.md)
 # NES, SNES, Game Boy and other systems
 
-Open a game for one of these systems like an N64 game. The menu starts it in an emulator that runs on the N64. The emulators are the work of other people.
+Open a game for one of these systems like an N64 game. The menu starts it in an emulator that runs on the N64. Most of the emulators are the work of other people.
 
 | Games | Emulator | How to get it |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | in the download, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | the same | Atomic64 Game Boy, a new emulator of this project | not in the download yet. Its file is `atomic-gb.z64`, for both |
-| **Genesis** `.md`, `.gen`, `.smd` | [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), a new emulator of this project and a work in progress | not in the download yet. Its file is `atomic64genesis.z64` |
+| **Genesis** `.md`, `.gen`, `.smd` | [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), a new emulator of this project and a work in progress | in the download |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64), this project's version of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers | in the download |
 
 The page of a game shows the buttons that are different from the console it was made for, and how to leave it. `RESET` on the console brings you back to the menu from every emulator. After you save in a game, wait 10 seconds before you press it.
@@ -32,7 +32,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 
 ### SNES
 - The `C` buttons are A, B, X and Y as on the SNES. `A` is Start, `B` is Select, and `Start` opens the settings of the emulator.
-- Many games are playable, and busy scenes are slower than on a SNES. The author measured about 43 frames a second in races of Super Mario Kart and F-Zero on an N64 with an Expansion Pak.
+- Many games are playable, and busy scenes are slower than on a SNES. On an N64 with an Expansion Pak, Super Mario World, A Link to the Past and Super Metroid run at full speed or within 1 % of it, Donkey Kong Country between 97 and 99 %, and F-Zero, Super Mario Kart and Pilotwings at about 90 %.
 - Games with a Super FX, SA-1, S-DD1 or Cx4 chip do not run, such as Star Fox, Yoshi's Island, Super Mario RPG, Kirby Super Star, Star Ocean and Mega Man X2. The page of the game says so, and **Start anyway** tries it.
 - The game saves by itself.
 

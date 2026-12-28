@@ -69,7 +69,7 @@ Hold it closer with `R`, until you can read the small print on the back of the b
 
 <p align="center"><img src="docs/images/disk-start.webp" width="640" alt="A Mario Artist disk goes into a 64DD under an N64."></p>
 
-**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The download has all but the one for Game Boy, which you add yourself. Genesis games start in [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), a work in progress that is not in the download yet. [Which ones](docs/18_emulators.md)
+**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear, Genesis and Channel F games start in emulators that run on the N64. The download has all but the one for Game Boy, which you add yourself. The one for Genesis, [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), is new and a work in progress. [Which ones](docs/18_emulators.md)
 
 ## Change it
 

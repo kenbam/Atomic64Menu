@@ -4,11 +4,9 @@
 
 - **Games for other systems**
 	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
-	- Genesis games (`.md`, `.gen`, `.smd`) start in Atomic64 Genesis, a work in progress, with the file `atomic64genesis.z64` in `/menu/emulators`. Games of more than 2 MB don't start. They don't save.
-
-- **Two emulators for the Game Boy**
-	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
-	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
+	- Genesis games (`.md`, `.gen`, `.smd`) start in Atomic64 Genesis, a new emulator that is a work in progress. Games of more than 2 MB don't start, and games don't save.
+	- SNES games show transparent layers and mosaic with an Expansion Pak, and skip pictures more evenly when they are slow.
+	- NES games that change colors, scrolling or tiles in the middle of a line look right in more places.
 
 - **Suspend a game**
 	- Super Mario 64 (USA) can be suspended, so that you can switch the console off and go on later in the same place. Turn on `Menu in the game` on its page, and hold `R`, `Z` and `Start` while you play. More games follow when they have been tested.
@@ -23,6 +21,7 @@
 	- The menu is built with the Reality Development Kit, the successor of libdragon. Nothing changes on the screen.
 
 - **Fixed**
+	- The setup tool can copy the Sega emulator to the card.
 	- The menu no longer writes to a formatted Controller Pak when it starts or when you put one in. It used to change the first 32 bytes for a moment and put them back.
 	- A virtual pak no longer starts on a Controller Pak that has less memory than its label says. Your own saves could not be put back after that.
 	- Your own saves also come back after a virtual pak if a game or RESET left another part of a large Controller Pak selected.
