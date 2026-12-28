@@ -1,4 +1,5 @@
-/* The menu checks a file that somebody wants as menu music, while another song plays. That one keeps its half frame too. */
+/* The menu checks a file that somebody wants as menu music, while another song plays. That one keeps its half frame too.
+   And a song starts whenever the mixer has the memory for it, or keeps enough of the last one. */
 
 #include <assert.h>
 #include <stdbool.h>
@@ -17,13 +18,14 @@
 typedef struct samplebuffer_s samplebuffer_t;
 typedef struct {
     const char *name;
-    int bits, channels, len, loop_len, append_units;
+    int format, bits, channels, len, loop_len, append_units;
     float frequency;
     bool rsp_written;
     void (*read) (void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking);
     void *ctx;
 } waveform_t;
-typedef struct { waveform_t wave; } wav64_t;
+enum { WAVEFORM_FORMAT_PCM, WAVEFORM_FORMAT_VADPCM };
+typedef struct { waveform_t wave; int frame_bytes; } wav64_t;
 struct samplebuffer_s { int16_t samples[2 * 48000 * 4]; int used, channels; };
 
 static void *samplebuffer_append (samplebuffer_t *sbuf, int samples) {
@@ -40,9 +42,57 @@ static mp3player_err_t song_file_open (wav64_t *wav64, const char *path) { retur
 static bool song_file_has_failed (void) { return false; }
 static void wav64_close (wav64_t *wav64) {}
 static void wav64_set_loop (wav64_t *wav64, bool loop) {}
-static void wav64_play (wav64_t *wav64, int channel) {}
 static void mixer_ch_set_limits (int channel, int bits, float frequency, int size) {}
-static void mixer_ch_play (int channel, waveform_t *wave) {}
+static int wav64_get_bitrate (wav64_t *wav64) { return wav64->wave.frequency * wav64->wave.channels * wav64->frame_bytes * 8 / 16; }
+
+static bool no_memory;
+static int started;
+static size_t asked;
+bool memory_is_free (size_t bytes) {
+    asked = bytes;
+    return !no_memory;
+}
+
+/** The buffers of libdragon's mixer: when it keeps them, and how much a new one takes. */
+static struct { int bytes, second, state; bool is_pair, for_stereo; } mixer;
+
+/** Returns false where the real one stops the console: when the memory that it just freed is not enough and there is no other. */
+static bool mixer_can_play (const waveform_t *wave, int frame_bytes) {
+    bool pair = frame_bytes && wave->channels == 2;
+    int samples = frame_bytes ? 83 : 1324;
+    int unit = frame_bytes ? frame_bytes : 2 * wave->channels;
+    int append = wave->append_units > 128 ? wave->append_units : 0;
+    int bytes = ((samples + 256 + append + (append ? append : 128)) * unit + 15) / 16 * 16;
+    int state = frame_bytes ? 48 : 0, freed = 0;
+    if (pair != mixer.is_pair) {
+        freed = pair ? mixer.bytes + mixer.state : 0;
+        mixer.bytes = pair ? 0 : mixer.bytes;
+        mixer.second = 0;
+    }
+    if (!pair && wave->channels == 2 && !mixer.for_stereo) {
+        freed = mixer.bytes + mixer.state;
+        mixer.bytes = 0;
+    }
+    if (mixer.bytes < bytes || mixer.state < state) {
+        freed = mixer.bytes ? mixer.bytes + mixer.state : freed;
+        // malloc() proves a chunk of 11 bytes more, in steps of 8. memalign() needs 48 more for each buffer.
+        assert((bytes + state) * (pair ? 2 : 1) <= freed || (asked + 11) / 8 * 8 >= (size_t)(bytes + state + 48) + (pair ? bytes + 16 : 0));
+        if (no_memory && (bytes + state) * (pair ? 2 : 1) > freed) {
+            return false;
+        }
+        mixer.bytes = bytes;
+        mixer.state = state;
+        mixer.second = pair ? bytes : 0;
+    }
+    mixer.for_stereo |= wave->channels == 2;
+    mixer.is_pair = pair;
+    started++;
+    return true;
+}
+static void mixer_ch_play (int channel, waveform_t *wave) { assert(mixer_can_play(wave, 0)); }
+static void wav64_play (wav64_t *wav64, int channel) {
+    assert(mixer_can_play(&wav64->wave, wav64->wave.format == WAVEFORM_FORMAT_VADPCM ? wav64->frame_bytes : 0));
+}
 static void mixer_ch_stop (int channel) {}
 static void mixer_ch_set_vol (int channel, float left, float right) {}
 static bool mixer_ch_playing (int channel) { return false; }
@@ -88,6 +138,47 @@ static void play (samplebuffer_t *out, bool check) {
     mp3player_deinit();
 }
 
+/** Any order of songs, with and without memory. */
+static void test_memory (void) {
+    assert(mp3player_init() == MP3PLAYER_OK && mp3player_load(SONG) == MP3PLAYER_OK);
+    no_memory = true;
+    assert(mp3player_play() == MP3PLAYER_ERR_OUT_OF_MEM && started == 0);
+    no_memory = false;
+    assert(mp3player_play() == MP3PLAYER_OK && started == 1);
+    no_memory = true;
+    assert(mp3player_load(SONG) == MP3PLAYER_OK && mp3player_play() == MP3PLAYER_OK && started == 2);
+
+    int refused = 0;
+    srand(1);
+    for (int i = 0; i < 100000; i++) {
+        if (i % 20 == 0) {
+            mp3player_mixer_init();
+            memset(&mixer, 0, sizeof(mixer));
+        }
+        no_memory = rand() % 3 > 0;
+        int channels = 1 + rand() % 2, frame_bytes = 5 + 2 * (rand() % 3);
+        p->is_wav64 = rand() % 2;
+        p->wave.channels = channels;
+        p->wav64.wave = (waveform_t) { .format = rand() % 4 > 0, .channels = channels, .frequency = rand() % 2 ? 32000 : 44100 };
+        p->wav64.frame_bytes = frame_bytes;
+        int before = started;
+        asked = 0;
+        if (mp3player_play() == MP3PLAYER_OK) {
+            assert(started == before + 1);
+            continue;
+        }
+        // Not without a reason
+        assert(no_memory && started == before);
+        assert(!mixer_can_play(p->is_wav64 ? &p->wav64.wave : &p->wave, p->is_wav64 && p->wav64.wave.format ? frame_bytes : 0));
+        memset(&kept, 0, sizeof(kept));
+        memset(&mixer, 0, sizeof(mixer));
+        refused++;
+    }
+    assert(refused > 1000);
+    p->is_wav64 = false;
+    mp3player_deinit();
+}
+
 int main (void) {
     // More than the buffer, without a frame in it
     FILE *f = fopen(NO_SONG, "wb");
@@ -101,6 +192,8 @@ int main (void) {
     assert(alone.used > READS * 200 && alone.used == checked.used);
     assert(memcmp(alone.samples, checked.samples, sizeof(alone.samples)) == 0);
     remove(NO_SONG);
+
+    test_memory();
     printf("%d samples\n", alone.used);
     return 0;
 }
