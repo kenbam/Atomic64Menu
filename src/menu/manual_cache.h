@@ -38,6 +38,9 @@ int manual_cache_band_height (const manual_picture_t *picture);
 /** @brief Start the list for this frame. */
 void manual_cache_begin (void);
 
+/** @brief The last frame is drawn again as it was, so its bands are still in use. Call it after manual_cache_begin(). */
+void manual_cache_draw_again (void);
+
 /** @brief Add some lines of a picture. Returns true if all of them are there. */
 bool manual_cache_want (int sheet, manual_part_t part, int first_line, int last_line, manual_want_t want);
 

@@ -1,0 +1,18 @@
+wait 400
+press R 3 60
+press D 3 20
+press D 3 20
+press D 3 20
+press A 3 260
+press Z 3 100
+press Z 3 100
+record label 4 quality 30 fade 8 first 25
+wait 20
+press RT 3 60
+press RT 3 50
+press Y-80 90 5
+press X80 60 50
+press LT 3 50
+press B 3 70
+record -
+quit

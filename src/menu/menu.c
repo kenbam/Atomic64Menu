@@ -26,6 +26,7 @@
 #include "game_texts.h"
 #include "library_check.h"
 #include "library_index.h"
+#include "list_view.h"
 #include "look.h"
 #include "menu_files.h"
 #include "menu_paths.h"
@@ -222,8 +223,9 @@ static void menu_init (boot_params_t *boot_params) {
         font_error = NULL;      // Nobody knows if there is a font, and the menu tells about the folder
     }
 #ifdef TEST_LOOK
-    menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
+    menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab, in the grid
     menu->settings.start_on = START_ON_FILES;
+    menu->settings.list_view = LIST_VIEW_GRID;
 #endif
     if (!use_look(menu)) {
         menu->settings.look = 0;

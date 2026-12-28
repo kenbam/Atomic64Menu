@@ -376,11 +376,14 @@ SMALL_SRCS = \
 	menu/browser_search.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
+	menu/console_model.c \
 	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
 	menu/disk_pairs.c \
+	menu/drive_model.c \
 	menu/game_viewer.c \
+	menu/launch_scene.c \
 	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_maker.c \
@@ -411,10 +414,11 @@ SMALL_SRCS = \
 	menu/virtual_pak.c \
 	utils/fs.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
-# Copies of functions in their callers only pay off where most of the time goes.
+# Copies of functions in their callers and gaps for the instruction cache only pay off where most of the time goes.
+# Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because libdragon finds functions by the gaps when it has no symbols.
 FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
 	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
-$(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions
+$(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions -falign-functions=4 -falign-loops=1 -falign-jumps=1 -falign-labels=1
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
