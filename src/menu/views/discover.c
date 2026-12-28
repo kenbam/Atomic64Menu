@@ -690,6 +690,8 @@ static void draw_look (menu_t *menu) {
         shelf->games = row->shelf.games;
         shelf->count = row->shelf.count;
         shelf->selected = row->selected;
+        shelf->nothing[0] = '\0';
+        shelf->nothing_more = "";
         if (shelf->count == 0) {
             format_nothing(shelf->nothing, sizeof(shelf->nothing), &shelf->nothing_more);
         }

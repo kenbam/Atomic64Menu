@@ -859,11 +859,8 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         look->shelves(shelves, count, first, selected);
         return;
     }
-    int game = -1;
-    if (selected >= first && selected < first + count && shelves[selected - first].count > 0) {
-        const look_shelf_t *now = &shelves[selected - first];
-        game = now->games[now->selected];
-    }
+    const look_shelf_t *now = selected >= first && selected < first + count ? &shelves[selected - first] : NULL;
+    int game = now && now->count > 0 ? now->games[now->selected] : -1;
     look_cover(game);
     step_motion(game, 1);
     for (int i = 0; i < count; i++) {
@@ -901,9 +898,9 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         if (look_text_width(&look->body, hook) <= room) {
             look_text(&look->body, look->body.color, about->x, about->y + 36, room, hook);
         }
-    } else {
-        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, shelves[0].nothing);
-        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, shelves[0].nothing_more);
+    } else if (now) {
+        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, now->nothing);
+        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, now->nothing_more);
     }
 }
 
