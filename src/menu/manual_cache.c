@@ -16,6 +16,8 @@
 #define BAND_BYTES_4MB      (MANUAL_STRIP_BYTES_MAX)
 #define BAND_BYTES_OLD      (16 * 1024)                         // The same for an older manual, one strip of a wide page
 #define BAND_BYTES_WIDE     (MANUAL_STRIP_BYTES_WIDE)           // The scan of a box needs the Expansion Pak, but gets what is left of it
+#define WIDE_PIECE          (BAND_BYTES_WIDE + 128)             // With what malloc adds
+#define SCENE_PIECES        (5)                                 // One of them for a scan that moves
 #define BUFFERS_MAX         (MANUAL_BANDS_MAX)
 #define WANTS_MAX           (128)
 #define TRIES_MAX           (3)
@@ -238,6 +240,10 @@ static bool reserve_page (void) {
     int needed = 0;
     for (int i = 0; i < want_count; i++) {
         needed += wants[i].want == MANUAL_NEEDED;
+    }
+    // The 3D view around a scan needs memory in every frame, in pieces of about this size. Without it the frames take twice as long.
+    if (manual_file_is_wide() && !look_has_made_room() && !memory_is_free_in_pieces((needed + SCENE_PIECES) * WIDE_PIECE, WIDE_PIECE)) {
+        look_make_room();
     }
     while (buffer_count < needed) {
         if (add_buffer(true) < 0 && !look_make_room()) {
