@@ -38,19 +38,13 @@ const char *pak_backup_get_folder (int index, bool *of_notes);
 pak_err_t pak_file_save (const char *path, const uint8_t *data, size_t size);
 
 /**
- * @brief Load the contents of a whole pak.
+ * @brief List the saves in a file of a whole pak, without loading all of it.
  *
  * @param path A dump of one or more banks. Of a file with four paks, as emulators make, this is the first.
- * @param data Set to the contents, to free after use.
+ * @param contents Filled in.
  * @param banks Set to the number of banks.
  */
-pak_err_t pak_file_load (const char *path, uint8_t **data, int *banks);
-
-/** @brief List the saves in the same kind of file without loading it. */
 pak_err_t pak_file_check (const char *path, pak_contents_t *contents, int *banks);
-
-/** @brief The same as pak_file_load() for any file with full banks, even if a game would call the pak broken. */
-pak_err_t pak_file_load_raw (const char *path, uint8_t **data, int *banks);
 
 /**
  * @brief Load a copy of a single save.
@@ -70,16 +64,6 @@ pak_err_t pak_note_file_load (const char *path, uint8_t **note, size_t *size);
  * @param path Set to the full path.
  */
 bool pak_backup_new_path (const pak_contents_t *contents, const char *reason, time_t now, char path[PAK_BACKUP_PATH_LENGTH]);
-
-/**
- * @brief Read a whole pak.
- *
- * @param port Controller, from 0.
- * @param at_least Fail if the pak has fewer banks, and read at least these.
- * @param data Set to the contents, to free after use.
- * @param banks Set to the number of banks.
- */
-pak_err_t pak_read_all (int port, int at_least, uint8_t **data, int *banks, pak_progress_t progress, const char *message);
 
 /** @brief Copy a whole pak to a new file. The path of it goes to path. */
 pak_err_t pak_backup_create (int port, time_t now, char path[PAK_BACKUP_PATH_LENGTH], pak_progress_t progress);

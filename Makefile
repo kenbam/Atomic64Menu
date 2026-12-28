@@ -179,6 +179,7 @@ SRCS = \
 	menu/text_commands.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
+	menu/pak_banks.c \
 	menu/pak_file_name.c \
 	menu/pak_image.c \
 	menu/pak_io.c \
@@ -389,6 +390,7 @@ SMALL_SRCS = \
 	menu/library_maker.c \
 	menu/library_roll.c \
 	menu/pak_backup.c \
+	menu/pak_banks.c \
 	menu/pak_image.c \
 	menu/players.c \
 	menu/playtime.c \

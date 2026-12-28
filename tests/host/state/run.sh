@@ -33,7 +33,7 @@ run test_save_history src/menu/save_history.c
 run test_save_path src/menu/save_path.c src/menu/path.c
 run test_pak_file_name src/menu/pak_file_name.c
 run test_pak_image src/menu/pak_image.c
-pak="tests/host/state/sim_pak.c src/menu/pak_image.c src/menu/pak_io.c src/menu/pak_backup.c src/menu/virtual_pak.c src/menu/path.c"
+pak="tests/host/state/sim_pak.c src/menu/pak_image.c src/menu/pak_io.c src/menu/pak_backup.c src/menu/pak_banks.c src/menu/virtual_pak.c src/menu/path.c"
 run test_pak_io $pak
 run test_pak_backup $pak -Wl,--wrap=fopen,--wrap=fread,--wrap=fclose,--wrap=malloc,--wrap=calloc
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak

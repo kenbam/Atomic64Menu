@@ -2,6 +2,7 @@
 
 #include "host.h"
 #include "libdragon.h"
+#include "load_pak.h"
 #include "menu/pak_backup.h"
 #include "menu/virtual_pak.h"
 #include "put_note.h"
@@ -62,7 +63,7 @@ static void play (int port) {
 static bool slot_is_played (const char *path) {
     uint8_t *data;
     int banks;
-    CHECK(pak_file_load(path, &data, &banks) == PAK_OK);
+    CHECK(load_pak(path, &data, &banks) == PAK_OK);
     bool same = memcmp(data + 32, played + 32, BANK - 32) == 0;
     free(data);
     return same;
@@ -128,6 +129,167 @@ static void test_power_cuts (void) {
         CHECK(is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
     }
     CHECK(cuts > 1000);
+}
+
+static bool file_has_own (const char *path, int banks) {
+    static uint8_t data[(4 * BANK) + 1];
+    FILE *f = fopen(path, "rb");
+    size_t size = f ? fread(data, 1, sizeof(data), f) : 0;
+    if (f) {
+        fclose(f);
+    }
+    return size == (size_t)banks * BANK && memcmp(data, own, size) == 0;
+}
+
+static bool slot_has_banks (const char *path, int banks) {
+    uint8_t *data;
+    int count;
+    CHECK(load_pak(path, &data, &count) == PAK_OK);
+    bool same = count == banks && memcmp(data + 32, played + 32, (banks * BANK) - 32) == 0;
+    free(data);
+    return same;
+}
+
+static int count_own_backups (int banks) {
+    int kept = 0;
+    directory_t info;
+    for (directory_result_t result = directory_first(&info, "./menu/pak_backups"); result == DIRECTORY_MORE; result = directory_next(&info)) {
+        char path[600];
+        snprintf(path, sizeof(path), "./menu/pak_backups/%s", info.name);
+        kept += strstr(info.name, "own saves") && file_has_own(path, banks);
+    }
+    return kept;
+}
+
+/** A virtual pak with more banks can only come from a file that the player put there. */
+static void start_over_with (int own_banks, int virtual_banks) {
+    start_over(virtual_banks);
+    CHECK(pak_file_save(SLOT_1, own, virtual_banks * BANK) == PAK_OK);
+    insert_own_pak(0, own_banks);
+}
+
+// Part of the address sanitizer, but its header is missing on some systems
+int __sanitizer_install_malloc_and_free_hooks (void (*on_malloc) (const volatile void *, size_t), void (*on_free) (const volatile void *));
+
+static size_t largest;
+
+// host.c loads small files with 1 MB.
+static void note_size (const volatile void *data, size_t size) { largest = size > largest && size != 1024 * 1024 ? size : largest; }
+static void note_free (const volatile void *data) {}
+static void remove_pak (void) { sim[0].type = JOYPAD_ACCESSORY_TYPE_NONE; }
+
+static void test_banks (int own_banks, int virtual_banks) {
+    start_over_with(own_banks, virtual_banks);
+    largest = 0;
+    CHECK(launch() == PAK_OK && file_has_own(BACKUP, own_banks));
+    play(0);
+    CHECK(finish() == PAK_OK && largest <= BANK);
+    CHECK(is_own(0) && slot_has_banks(SLOT_1, virtual_banks) && file_is_missing(BACKUP));
+    // Nothing new: the file stays, and so does the pak.
+    CHECK(launch() == PAK_OK && finish() == PAK_OK && is_own(0) && slot_has_banks(SLOT_1, virtual_banks));
+
+    // The power goes now and then, and once more while the menu puts things right.
+    for (int at = 0;; at += own_banks == 1 ? 53 : 211) {
+        start_over_with(own_banks, virtual_banks);
+        memcpy(played, sim[0].data, sizeof(played));
+        volatile bool in_game = false;
+        sim_cut_after = at;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(launch() == PAK_OK);
+            in_game = true;
+            play(0);
+            CHECK(finish() == PAK_OK);
+            break;
+        }
+        sim_cut_after = at % 700;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(finish() == PAK_OK);
+        }
+        sim_cut_after = -1;
+        CHECK(finish() == PAK_OK && is_own(0) && !virtual_pak_is_pending(NULL));
+        CHECK(!in_game || slot_has_banks(SLOT_1, virtual_banks));
+    }
+    sim_cut_after = -1;
+}
+
+/** Until the player's own saves are back, no other virtual pak starts, and the only copy of them stays. */
+static void check_way_back_is_kept (int banks) {
+    CHECK(virtual_pak_is_pending(NULL) && file_has_own(BACKUP, banks));
+    sim_pak_t before = sim[0];
+    for (int slot = 1; slot <= 2; slot++) {
+        menu.load.rom_info.settings.virtual_pak_slot = slot;
+        sim[0].type = JOYPAD_ACCESSORY_TYPE_NONE;
+        CHECK(launch() == PAK_ERR_WAITING);
+        uint8_t mine[4 * BANK];
+        memcpy(mine, own, sizeof(mine));
+        insert_own_pak(0, banks);       // of someone else
+        CHECK(launch() == PAK_ERR_WAITING && is_own(0));
+        memcpy(own, mine, sizeof(mine));
+        sim[0] = before;
+    }
+    menu.load.rom_info.settings.virtual_pak_slot = 1;
+    CHECK(file_is_missing(SLOT_2) && virtual_pak_is_pending(NULL) && file_has_own(BACKUP, banks));
+}
+
+/** The game ran with the virtual pak, and then something fails on the way back. */
+static void test_way_back_fails (int banks) {
+    // The pak goes away at any time.
+    int all = 0;
+    for (int at = 5; all == 0 || at < all; at += all == 0 ? 0 : all / 29) {
+        start_over_with(banks, banks);
+        CHECK(launch() == PAK_OK);
+        play(0);
+        if (all == 0) {
+            int start = sim_commands;
+            CHECK(finish() == PAK_OK);
+            all = sim_commands - start;
+            continue;
+        }
+        sim_action = remove_pak;
+        sim_action_at = at;
+        CHECK(finish() == PAK_ERR_MISSING);
+        sim_action_at = -1;
+        sim[0].type = JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
+        if (!file_is_missing(BACKUP)) {
+            check_way_back_is_kept(banks);
+        }
+        CHECK(finish() == PAK_OK && is_own(0) && slot_has_banks(SLOT_1, banks) && !virtual_pak_is_pending(NULL));
+    }
+
+    // The card takes no virtual pak, or no session.
+    const char *files[] = { SLOT_1, SESSION };
+    for (int i = 0; i < 2; i++) {
+        start_over_with(banks, banks);
+        CHECK(launch() == PAK_OK);
+        play(0);
+        fill_card(files[i]);
+        CHECK(finish() == PAK_ERR_FILE_WRITE && memcmp(sim[0].data, played, banks * BANK) == 0);
+        check_way_back_is_kept(banks);
+        remove(SLOT_1 ".tmp");
+        remove(SESSION ".tmp");
+        CHECK(finish() == PAK_OK && is_own(0) && slot_has_banks(SLOT_1, banks));
+    }
+
+    // The player stops waiting. The next virtual pak leaves that copy alone.
+    start_over_with(banks, banks);
+    CHECK(launch() == PAK_OK);
+    char path[256];
+    CHECK(virtual_pak_give_up(0, path, sizeof(path)) == PAK_OK && file_has_own(path, banks));
+    uint8_t mine[4 * BANK];
+    memcpy(mine, own, sizeof(mine));
+    insert_own_pak(0, banks);
+    CHECK(launch() == PAK_OK && finish() == PAK_OK && is_own(0));
+    memcpy(own, mine, sizeof(mine));
+    CHECK(file_has_own(path, banks));
+
+    // The session is gone as well, but the copy is still there.
+    start_over_with(banks, banks);
+    CHECK(launch() == PAK_OK && remove(SESSION) == 0);
+    memcpy(mine, own, sizeof(mine));
+    insert_own_pak(0, banks);
+    CHECK(launch() == PAK_OK);
+    memcpy(own, mine, sizeof(mine));
+    CHECK(count_own_backups(banks) == 1 && finish() == PAK_OK && count_own_backups(banks) == 1);
 }
 
 static void test_other_paks (void) {
@@ -216,29 +378,13 @@ static void test_give_up (void) {
     CHECK(virtual_pak_give_up(0, path, sizeof(path)) == PAK_OK && !virtual_pak_is_pending(NULL));
     uint8_t *data;
     int banks;
-    CHECK(pak_file_load(path, &data, &banks) == PAK_OK && memcmp(data, own, BANK) == 0);
+    CHECK(load_pak(path, &data, &banks) == PAK_OK && memcmp(data, own, BANK) == 0);
     free(data);
     // The next virtual pak doesn't touch that file.
     sim_pak_t kept = sim[0];
     CHECK(launch() == PAK_OK && finish() == PAK_OK && memcmp(sim[0].data, kept.data, BANK) == 0);
-    CHECK(pak_file_load(path, &data, &banks) == PAK_OK && memcmp(data, own, BANK) == 0);
+    CHECK(load_pak(path, &data, &banks) == PAK_OK && memcmp(data, own, BANK) == 0);
     free(data);
-}
-
-static int count_own_backups (void) {
-    int kept = 0;
-    directory_t info;
-    for (directory_result_t result = directory_first(&info, "./menu/pak_backups"); result == DIRECTORY_MORE; result = directory_next(&info)) {
-        char path[600];
-        uint8_t *data;
-        int banks;
-        snprintf(path, sizeof(path), "./menu/pak_backups/%s", info.name);
-        if (strstr(info.name, "own saves") && pak_file_load(path, &data, &banks) == PAK_OK) {
-            kept += memcmp(data, own, BANK) == 0;
-            free(data);
-        }
-    }
-    return kept;
 }
 
 static void test_lost_session (void) {
@@ -270,7 +416,7 @@ static void test_lost_session (void) {
     CHECK(launch() == PAK_OK && remove(SESSION) == 0);
     remove("./menu/pak_backups/Pak own saves.pak");
     CHECK(launch() == PAK_OK);
-    CHECK(count_own_backups() > 0 && finish() == PAK_OK);
+    CHECK(count_own_backups(1) > 0 && finish() == PAK_OK);
 
     // The same with another pak in the controller, which has no marker.
     start_over(1);
@@ -279,10 +425,10 @@ static void test_lost_session (void) {
     memcpy(first, own, BANK);
     insert_own_pak(0, 1);
     memcpy(own, first, BANK);
-    int before = count_own_backups();
-    CHECK(launch() == PAK_OK && count_own_backups() == before + 1 && finish() == PAK_OK);
+    int before = count_own_backups(1);
+    CHECK(launch() == PAK_OK && count_own_backups(1) == before + 1 && finish() == PAK_OK);
     // After that the backup was put back, so it is not needed any more.
-    CHECK(file_is_missing(BACKUP) && launch() == PAK_OK && finish() == PAK_OK && count_own_backups() == before + 1);
+    CHECK(file_is_missing(BACKUP) && launch() == PAK_OK && finish() == PAK_OK && count_own_backups(1) == before + 1);
 
     // An empty session file is not the same as no session.
     start_over(1);
@@ -303,7 +449,7 @@ static void test_old_session (void) {
     CHECK(launch() == PAK_OK && finish() == PAK_OK);
     uint8_t *data;
     int banks;
-    CHECK(pak_file_load(SLOT_1, &data, &banks) == PAK_OK);
+    CHECK(load_pak(SLOT_1, &data, &banks) == PAK_OK);
     memcpy(sim[0].data, data, BANK);
     free(data);
     play(0);
@@ -384,6 +530,13 @@ int main (void) {
     test_lost_session();
     test_old_session();
     test_list();
+    __sanitizer_install_malloc_and_free_hooks(note_size, note_free);
+    for (int own_banks = 1; own_banks <= 4; own_banks *= 2) {
+        for (int virtual_banks = 1; virtual_banks <= own_banks; virtual_banks *= 2) {
+            test_banks(own_banks, virtual_banks);
+        }
+        test_way_back_fails(own_banks);
+    }
     path_free(menu.load.rom_path);
     return 0;
 }

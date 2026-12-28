@@ -5,6 +5,7 @@
 
 #include "host.h"
 #include "libdragon.h"
+#include "load_pak.h"
 #include "menu/pak_backup.h"
 #include "menu/rom_info.h"
 #include "menu/virtual_pak.h"
@@ -117,7 +118,7 @@ static void test_files (void) {
     sim_reset();
     insert_with_saves(0, 1, 2);
     CHECK(pak_file_save("good.pak", sim[0].data, BANK) == PAK_OK);
-    CHECK(pak_file_load("good.pak", &data, &banks) == PAK_OK && banks == 1 && memcmp(data, sim[0].data, BANK) == 0);
+    CHECK(load_pak("good.pak", &data, &banks) == PAK_OK && banks == 1 && memcmp(data, sim[0].data, BANK) == 0);
     free(data);
 
     // An emulator stores four paks in one file.
@@ -125,23 +126,23 @@ static void test_files (void) {
     memset(four, 0xFF, sizeof(four));
     memcpy(four, sim[0].data, BANK);
     CHECK(pak_file_save("four.mpk", four, sizeof(four)) == PAK_OK);
-    CHECK(pak_file_load("four.mpk", &data, &banks) == PAK_OK && banks == 1);
+    CHECK(load_pak("four.mpk", &data, &banks) == PAK_OK && banks == 1);
     free(data);
 
     // Cut short, garbage, empty, missing, unreadable.
     CHECK(pak_file_save("short.pak", sim[0].data, BANK - 1) == PAK_OK);
-    CHECK(pak_file_load("short.pak", &data, &banks) == PAK_ERR_FILE_DAMAGED && !data);
+    CHECK(load_pak("short.pak", &data, &banks) == PAK_ERR_FILE_DAMAGED && !data);
     memset(four, 0x5A, sizeof(four));
     CHECK(pak_file_save("garbage.pak", four, BANK) == PAK_OK);
-    CHECK(pak_file_load("garbage.pak", &data, &banks) == PAK_ERR_FILE_DAMAGED && !data);
+    CHECK(load_pak("garbage.pak", &data, &banks) == PAK_ERR_FILE_DAMAGED && !data);
     write_file("empty.pak", "");
-    CHECK(pak_file_load("empty.pak", &data, &banks) == PAK_ERR_FILE_DAMAGED);
-    CHECK(pak_file_load("missing.pak", &data, &banks) == PAK_ERR_FILE_READ);
+    CHECK(load_pak("empty.pak", &data, &banks) == PAK_ERR_FILE_DAMAGED);
+    CHECK(load_pak("missing.pak", &data, &banks) == PAK_ERR_FILE_READ);
     break_file("broken.pak");
-    CHECK(pak_file_load("broken.pak", &data, &banks) == PAK_ERR_FILE_READ);
+    CHECK(load_pak("broken.pak", &data, &banks) == PAK_ERR_FILE_READ);
     // Power was lost just before the new file got its name.
     CHECK(rename("good.pak", "good.pak.tmp") == 0);
-    CHECK(pak_file_load("good.pak", &data, &banks) == PAK_OK);
+    CHECK(load_pak("good.pak", &data, &banks) == PAK_OK);
     free(data);
 
     // A file of an older version, and the same with a name that doesn't say what it is.

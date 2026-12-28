@@ -332,27 +332,6 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
     return finish(&t, err);
 }
 
-/** Both are in memory as a whole. */
-typedef struct {
-    const uint8_t *const *pages;
-    const uint8_t *current;
-} loaded_t;
-
-static const uint8_t *get_loaded (void *context, int bank) {
-    return ((loaded_t *)context)->current + (bank * PAK_BANK_SIZE);
-}
-
-static pak_err_t get_loaded_pages (void *context, int bank, const uint8_t *current, const uint8_t **pages) {
-    memcpy(pages, ((loaded_t *)context)->pages + (bank * PAK_BANK_PAGES), PAK_BANK_PAGES * sizeof(*pages));
-    return PAK_OK;
-}
-
-pak_err_t pak_io_write (int port, const uint8_t *const *pages, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message) {
-    loaded_t loaded = { .pages = pages, .current = current };
-    pak_banks_t source = { .get_current = get_loaded, .get_wanted = get_loaded_pages, .context = &loaded };
-    return pak_io_write_banks(port, current, banks, &source, order, progress, message);
-}
-
 pak_err_t pak_io_count_banks (int port, int *banks) {
     *banks = 1;
     transfer_t t = start(port, 1, NULL, NULL);
