@@ -159,7 +159,7 @@ static void start_walk (void) {
     forget_failures();
     found_count = 0;
     first_new = library_index_all_count();
-    for (int i = 0; i < LIBRARY_GAMES_MAX; i++) {
+    for (int i = 0; i < library_index_max_count(); i++) {
         states[i] &= ~STATE_FOUND;
     }
     library_maker_start(prefix);
@@ -210,7 +210,7 @@ static bool poll (bool slowly) {
         return true;
     }
     if (!states) {
-        states = library_index_does_not_fit() ? NULL : calloc(LIBRARY_GAMES_MAX, 1);
+        states = library_index_does_not_fit() ? NULL : calloc(library_index_max_count(), 1);
         if (!states) {
             // The file on the card is good, or may be. A new list would be the poorer one.
             leaves_out = true;
@@ -337,7 +337,8 @@ const char *library_check_why_empty (void) {
     if (library_index_count() > 0) {
         return NULL;
     }
-    return leaves_out ? "There is not enough memory for the list of your games.\n\nTurn off the music or the background picture, then turn the N64 off and on."
+    return library_index_does_not_fit() ? "The list of your games is too large without an Expansion Pak.\n\nDelete library.idx in the folder menu, and the menu makes a shorter one. Your games still start from Files."
+        : leaves_out ? "There is not enough memory for the list of your games.\n\nTurn off the music or the background picture, then turn the N64 off and on."
         : check == CHECK_STOPPED || (check == CHECK_DONE && failed_count > 0) ? "The SD card couldn't be read.\n\nTurn the N64 off and on to look for your games again."
         : NULL;
 }

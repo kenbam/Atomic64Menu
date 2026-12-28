@@ -233,6 +233,14 @@ static int get_buffer (int want) {
     return buffer;
 }
 
+int manual_cache_reserve (int lines) {
+    int count = (lines + BLOCK_IMAGE_SIZE - 1) / BLOCK_IMAGE_SIZE;
+    free_buffers();
+    while (look_make_room());
+    while (buffer_count < count && add_buffer(true) >= 0);
+    return buffer_count * BLOCK_IMAGE_SIZE;
+}
+
 /** Get the memory for all of the first page before its first read, or it is read again in smaller bands. Returns false after a change to those. */
 static bool reserve_page (void) {
     int needed = 0;
@@ -243,10 +251,6 @@ static bool reserve_page (void) {
         if (add_buffer(true) < 0 && !look_make_room()) {
             return !use_smaller_bands();
         }
-    }
-    // A page that moves shows a part of one more. Later there may be no room for it.
-    if (!is_memory_expanded()) {
-        add_buffer(true);
     }
     return true;
 }

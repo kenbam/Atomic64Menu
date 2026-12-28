@@ -614,8 +614,9 @@ void look_draw_empty (const char *text) {
     type.align = ALIGN_CENTER;
     const box_t *list = &look->list;
     int y = list->y + (list->h / 3);
-    y += look_text_block(&type, type.color, list->x + 24, y, list->w - 48, 90, first) + 10;
+    y += look_text_block(&type, look->body.color, list->x + 24, y, list->w - 48, 90, first) + 10;
     type.font = look->fact.font;
+    type.spacing = 0;
     look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
 }
 
@@ -676,6 +677,13 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     const list_row_t *now = &rows[selected % LIST_WINDOW_ROWS];
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
+    // While the button is held, the selected row glides with the list, until it is at its place again.
+    static bool glides = false;
+    bool did_glide = glides;
+    glides = look->bar_stiffness > 0.0f && !look->bar_over_text && (is_rushing || (glides && fabsf(bar.value - (selected * height)) >= 1.0f));
+    if (glides && !did_glide && abs(selected - last_selected) == 1) {
+        bar.value = last_selected * height;     // Where it was drawn last
+    }
     last_selected = selected;
     look_covers_wait(is_rushing);
 
@@ -721,14 +729,14 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     frames_without_list = 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
     for (int i = first; i <= last + !look->bar_over_text; i++) {
-        if (i == selected && !look->bar_over_text) {
+        if (i == selected && !look->bar_over_text && (!glides || fabsf(bar.value - (selected * height)) < height / 2)) {
             continue;
         }
         int index = i <= last ? i : selected;
         const list_row_t *text = &rows[index % LIST_WINDOW_ROWS];
-        bool on = index == selected, is_name = abs(index - selected) > details;
+        bool on = index == selected && (look->bar_over_text || i > last), is_name = abs(index - selected) > details;
         float away = on ? 0.0f : fmaxf(-1.0f, fminf(1.0f, index - (bar.value / height)));
-        float y = (index * height) - from + (away * (look->row_spread + (grow / 2)));
+        float y = (on && glides ? bar.value : index * height) - from + (away * (look->row_spread + (grow / 2)));
         if (y + height < 4 || y > list->h - 4) {
             continue;
         }

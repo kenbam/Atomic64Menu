@@ -404,7 +404,7 @@ static void draw(menu_t *menu, surface_t *display) {
     static const char *empty[TAB_COUNT] = {
         "Games you start appear here.",
         "No favorites yet.\n\nPress R on a game to add it.",
-        "Games you have played appear here, the most played first.",
+        "Your most played games appear here.",
     };
 
     canvas_begin(display);

@@ -32,6 +32,9 @@ bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t
  */
 bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, name_block_t **names, int32_t *count);
 
+/** @brief Whether the last folder_list_read() failed because of the memory, or because there are too many files. */
+bool folder_list_had_no_memory (void);
+
 /** @brief How many files a folder had when it was read last. -1 if that was too long ago, or never. */
 int32_t folder_list_get_count (const char *path);
 

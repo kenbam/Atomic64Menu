@@ -1,6 +1,7 @@
 #!/bin/bash
 # memory_test.sh ROM CARD_IMAGE OUT_DIR: does the menu have enough memory without an Expansion Pak?
-# Needs a build with FLAGS=-DFEATURE_PERF_TRACE, a new folder for OUT_DIR, and a card for scripts/grid.txt, manual.txt and tour.txt.
+# Needs a build with FLAGS=-DFEATURE_PERF_TRACE, a new folder for OUT_DIR, and a card for scripts/grid.txt, manual.txt and tour.txt,
+# with a list of games and menu/music/menu.mp3. The test uses a copy with the longest list that loads. Needs mtools.
 # RUN="farm emu" uses another program than run.sh to start the emulator.
 here=$(cd "$(dirname "$0")" && pwd)
 rom=$1 card=$2 out=$3 failed=
@@ -49,6 +50,16 @@ check() {
 }
 
 mkdir -p "$out/pak"
+export MTOOLS_SKIP_CHECK=1
+if ! mdir -b -i "$card" ::/menu/music/menu.mp3 > /dev/null 2>&1 || ! mcopy -n -i "$card" ::/menu/library.idx "$out/library.idx"; then
+    echo "The card needs menu/music/menu.mp3 and menu/library.idx"
+    exit 2
+fi
+cp --sparse=always "$card" "$out/card.img"
+card="$out/card.img"
+# What FEATURE_PERF_TRACE takes, from the `end` of both menu.elf. The list is shorter by that, so there is as much memory as in a release.
+test_build=34
+python3 "$here/make_long_list.py" "$out/library.idx" "$out/long.idx" $test_build && mcopy -o -i "$card" "$out/long.idx" ::/menu/library.idx || exit 2
 python3 "$here/make_pak.py" "$out/pak/a.pak" --seed 1 "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
 python3 "$here/make_pak.py" "$out/pak/b.pak" --seed 2 --banks 4 "QUAKE:150" "GAUNTLET:9"
 
@@ -56,6 +67,7 @@ check grid grid.txt "" "GRID cover of .*" 60
 check manual manual.txt "" "MANUAL sheet [0-9]+" 5
 check tour tour.txt "" "DISCOVER cover of .*" 16 "MANUAL sheet [0-9]+" 4
 check pak pak.txt RIG_CONTROLLERS=2 "PAK change [0-9] gave 0" 3
+rm "$card"
 if [ -n "$failed" ]; then
     echo "MEMORY TEST FAILED:$failed"
     exit 1
