@@ -217,7 +217,6 @@ static void handle_result (directory_result_t result) {
         debugf("CARD folder %s failed after %d files\n", folder.path, (int)folder.count);
         free_entries();
         folder.state = FAILED;
-        no_memory = errno == ENOMEM;
     }
 }
 
@@ -239,7 +238,9 @@ static void start (const char *path, const settings_t *settings) {
     folder.names = config_names_start(path);
     folder.state = READING;
     errno = 0;
-    handle_result(directory_first(&folder.directory, path));
+    directory_result_t result = directory_first(&folder.directory, path);
+    no_memory = result == DIRECTORY_ERROR && errno == ENOMEM;
+    handle_result(result);
 }
 
 bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t us) {
