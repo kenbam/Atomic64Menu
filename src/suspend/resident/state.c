@@ -18,6 +18,7 @@
 #include "rcp_state.h"
 #include "screen.h"
 #include "state_format.h"
+#include "suspend/auto/auto_game.h"
 
 #define MEMORY                  (0x80000000)
 #define STATE_CART(offset)      (STATE_CART_ADDRESS + (offset))
@@ -64,8 +65,12 @@ _Static_assert(sizeof(scratch_t) == SCRATCH_SIZE, "scratch");
 
 /** For functions that only run after load_more_code(). */
 #define MORE                    __attribute__((section(".more"), noinline))
+#define MORE_INLINE             __attribute__((section(".more"), always_inline)) inline
 
 static bool shows_message;
+#ifdef PANEL_AUTO
+static uint32_t auto_reached, auto_picture;
+#endif
 
 
 #define CACHE_LINES(operation, start, size) \
@@ -169,23 +174,8 @@ MORE static state_checksum_t get_save_checksum (void) {
     return checksum;
 }
 
-MORE static void fill_header (const uint64_t *registers, const clock_state_t *clock) {
-    state_header_t *header = &scratch->header;
-    memset(scratch->header_space, 0, sizeof(scratch->header_space));
-    header->magic = STATE_MAGIC;
-    header->version = STATE_VERSION;
-    header->purpose = STATE_IS_NEW;
-    header->size = STATE_SIZE;
-    header->memory_size = STATE_MEMORY_SIZE;
-    static const uint8_t rom_offsets[] = { 0x10, 0x14, 0x38, 0x3C };
-    for (size_t i = 0; i < sizeof(rom_offsets); i++) {
-        header->rom[i] = cart_read(ROM_CART_BASE + rom_offsets[i]);
-    }
-    for (size_t i = 0; i < sizeof(state_origin_t); i += sizeof(uint32_t)) {
-        ((uint32_t *) (&header->origin))[i / sizeof(uint32_t)] = cart_read(ORIGIN_CART_ADDRESS + i);
-    }
-    header->save = get_save_checksum();
-
+/** Of the game that stands still. */
+MORE_INLINE static void fill_registers (state_header_t *header, const uint64_t *registers, const clock_state_t *clock) {
     header->status = READ_C0(C0_STATUS);
     header->epc = READ_C0(C0_EPC);
     header->count = clock->count;
@@ -205,6 +195,25 @@ MORE static void fill_header (const uint64_t *registers, const clock_state_t *cl
     rcp_save(header);
 }
 
+MORE static void fill_header (const uint64_t *registers, const clock_state_t *clock) {
+    state_header_t *header = &scratch->header;
+    memset(scratch->header_space, 0, sizeof(scratch->header_space));
+    header->magic = STATE_MAGIC;
+    header->version = STATE_VERSION;
+    header->purpose = STATE_IS_NEW;
+    header->size = STATE_SIZE;
+    header->memory_size = STATE_MEMORY_SIZE;
+    static const uint8_t rom_offsets[] = { 0x10, 0x14, 0x38, 0x3C };
+    for (size_t i = 0; i < sizeof(rom_offsets); i++) {
+        header->rom[i] = cart_read(ROM_CART_BASE + rom_offsets[i]);
+    }
+    for (size_t i = 0; i < sizeof(state_origin_t); i += sizeof(uint32_t)) {
+        ((uint32_t *) (&header->origin))[i / sizeof(uint32_t)] = cart_read(ORIGIN_CART_ADDRESS + i);
+    }
+    header->save = get_save_checksum();
+    fill_registers(header, registers, clock);
+}
+
 /** Stores everything, the header last. SCRATCH_ADDRESS is already stored, and so is the picture under the message. */
 MORE static bool store_state (const uint64_t *registers, const clock_state_t *clock) {
     uint32_t kept_start = 0, kept_end = 0;
@@ -212,6 +221,7 @@ MORE static bool store_state (const uint64_t *registers, const clock_state_t *cl
         screen_get_kept(&kept_start, &kept_end);
     }
     fill_header(registers, clock);
+    AUTO_REACHED(3);
 
     for (size_t i = 0; i < STATE_RSP_SIZE / sizeof(uint32_t); i++) {
         scratch->buffer[i % (BUFFER_SIZE / sizeof(uint32_t))] = cpu_io_read((io32_t *) (SP_MEM_BASE + i * sizeof(uint32_t)));
@@ -226,17 +236,20 @@ MORE static bool store_state (const uint64_t *registers, const clock_state_t *cl
         return false;
     }
 
+    AUTO_REACHED(4);
     data_cache_empty();
     if (!cart_store(MEMORY, STATE_MEMORY_CART(0), kept_start)
         || !cart_store(kept_end, STATE_MEMORY_CART(kept_end), PHYSICAL_ADDRESS(SCRATCH_ADDRESS) - kept_end)) {
         return false;
     }
 
+    AUTO_REACHED(5);
     state_header_t *header = &scratch->header;
     header->body = (state_checksum_t) { 0, 0 };
     if (!check_body(&header->body, kept_start, kept_end, true)) {
         return false;
     }
+    AUTO_REACHED(6);
     header->header = state_header_checksum(header);
     if (!store_buffer(header, STATE_CART(0), STATE_HEADER_SIZE) || !load_buffer(scratch->buffer, STATE_CART(0), STATE_HEADER_SIZE)) {
         return false;
@@ -254,8 +267,12 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock) {
         cart_write(FAILURE_CART_ADDRESS, FAILURE_SUSPENDING);
         shows_message = screen_open(true);
         show_message("SUSPENDING THE GAME.", "KEEP THE POWER ON.", "");
+        AUTO_NOTE(AUTO_SUSPENDS, suspend_tries, shows_message, true);
+        AUTO_REACHED(1);
         if (!cart_is_saving() && cart_store(SCRATCH_ADDRESS, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
+            AUTO_REACHED(2);
             failed = !load_more_code() || !store_state(registers, clock);
+            AUTO_NOTE(AUTO_SUSPENDED, failed, auto_reached, true);
             if (cart_set_writable(false) && !failed && cart_select_menu()) {
                 menu_start(config.tv_type);
             }
@@ -267,6 +284,7 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock) {
         }
     }
     cart_set_writable(false);
+    AUTO_NOTE(AUTO_SUSPEND_ENDED, failed, auto_reached, false);
     show_not_now();
 }
 
@@ -304,6 +322,37 @@ MORE static void load_low_code (const state_header_t *header) {
     saved_t2 = header->t2;
 }
 
+#ifdef PANEL_AUTO
+/** Before the sound chip gets something to play, because this takes a second. With AUTO_FAULT the test has to fail. */
+MORE static void auto_look_at_memory (uint64_t *registers) {
+    (void) registers;
+#if AUTO_FAULT == 1
+    registers[16]++;
+#elif AUTO_FAULT == 2
+    // As if a part had not been put back
+    data_cache_empty();
+    cart_load(0x80300000, ROM_CART_BASE, 0x1000);
+#endif
+    if (cart_set_writable(true)) {
+        AUTO(sum_memory());
+        auto_picture = (auto_ram->magic == AUTO_RAM_MAGIC) ? auto_ram->picture() : (uint32_t) (~0);
+    }
+    cart_set_writable(false);
+}
+
+/** What is in the registers now, for the PC to compare with the state. */
+MORE static void auto_store_registers (const uint64_t *registers, const clock_state_t *clock) {
+    state_header_t *now = (state_header_t *) (scratch->buffer);
+    memset(scratch->buffer, 0, BUFFER_SIZE);
+    now->magic = STATE_MAGIC;
+    fill_registers(now, registers, clock);
+    if (cart_set_writable(true)) {
+        store_buffer(now, AUTO_REGISTERS_ADDRESS, BUFFER_SIZE);
+    }
+    cart_set_writable(false);
+}
+#endif
+
 /** From the first line on there is no way back into the game that runs now. All that is missing afterwards is SCRATCH_ADDRESS. */
 MORE static bool replace_game (uint64_t *registers, clock_state_t *clock) {
     data_cache_empty();
@@ -328,16 +377,35 @@ MORE static bool replace_game (uint64_t *registers, clock_state_t *clock) {
     fpu_load(header->fpu, header->fpu_status, header->status);
     WRITE_C0(C0_WIRED, header->wired);
     tlb_load(header->tlb, header->entry_hi);
+#ifdef PANEL_AUTO
+    auto_look_at_memory(registers);
+#endif
     rcp_load(header);
+#ifdef PANEL_AUTO
+    auto_store_registers(registers, clock);
+#endif
     return true;
 }
+
+#ifdef PANEL_AUTO
+/** Everything is back except for the memory that this code is in. */
+static void auto_say_went_on (void) {
+    if (cart_set_writable(true)) {
+        AUTO(sum_rest());
+        AUTO_NOTE(AUTO_WENT_ON, auto_picture, 0, true);
+    }
+    cart_set_writable(false);
+}
+#endif
 
 static void go_on (uint64_t *registers, clock_state_t *clock) {
     bool stored = cart_set_writable(true) && cart_store(SCRATCH_ADDRESS, SCRATCH_CART_ADDRESS, SCRATCH_SIZE);
     shows_message = stored && screen_open(false);
     show_message("GOING ON WHERE YOU", "SUSPENDED THE GAME.", "");
+    AUTO_NOTE(AUTO_GOES_ON, suspend_tries, stored, true);
     if (cart_set_writable(false) && stored) {
         if (load_more_code() && check_state()) {
+            AUTO_REACHED(1);
             if (!replace_game(registers, clock) || !load_buffer(scratch, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
                 // Half of each. The state is still on the SD card.
                 if (cart_set_writable(true)) {
@@ -346,16 +414,21 @@ static void go_on (uint64_t *registers, clock_state_t *clock) {
                 cart_select_menu();
                 menu_start(config.tv_type);
             }
+#ifdef PANEL_AUTO
+            auto_say_went_on();
+#endif
             return;
         }
         load_buffer(scratch, SCRATCH_CART_ADDRESS, SCRATCH_SIZE);
     }
+    AUTO_NOTE(AUTO_CANNOT_GO_ON, auto_reached, stored, false);
     show_cannot_go_on();
 }
 
 /** There was no clean moment. */
 static void give_up (bool suspending) {
     shows_message = false;
+    AUTO_NOTE(AUTO_GAVE_UP, suspend_mode, suspending, false);
     if (suspending) {
         show_not_now();
     } else {

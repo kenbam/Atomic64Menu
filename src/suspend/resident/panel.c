@@ -13,6 +13,7 @@
 #include "hardware.h"
 #include "menu_start.h"
 #include "screen.h"
+#include "suspend/auto/auto_game.h"
 
 #define POLL_MS                 (16)
 #define SUSPEND_TRIES           (120)       // Frames, 2 seconds
@@ -70,6 +71,7 @@ static bool can_leave (void) {
 /** Only returns if the game has to stay. */
 static void try_to_exit (void) {
     if (!can_leave()) {
+        AUTO_NOTE(AUTO_CANNOT_LEAVE, ROW_EXIT, 0, false);
         return;
     }
     if (!cart_select_menu()) {
@@ -122,6 +124,11 @@ void panel_main (void) {
 
     // In the middle of a save, leaving would keep half of it. The stub tries again while the buttons are held.
     if (!cart_is_saving()) {
+#ifdef PANEL_AUTO
+        if (cart_set_writable(true)) {
+            AUTO(opened());
+        }
+#endif
         bool opened = cart_set_writable(true) && screen_open(false);
         // Also after a failure, the answer may have come too late
         if (cart_set_writable(false) && opened) {
@@ -131,6 +138,9 @@ void panel_main (void) {
             screen_close();
             controller_wait_for_release();
         }
+        AUTO_NOTE(AUTO_CLOSED, opened, controller_real_buttons, false);
+    } else {
+        AUTO_NOTE(AUTO_REFUSED, 0, 0, false);
     }
 
     clock_go_on(&clock);

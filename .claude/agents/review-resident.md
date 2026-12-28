@@ -25,5 +25,7 @@ The in-game-panel skill says where everything is.
   If the game goes on after all, no state may stay in cartridge memory, or the menu keeps it over an older one at its next start.
   A new file in the folder of the places has a name with 16 to 30 letters, and `f_write` from cartridge memory never lets the CPU read it.
 - **Off means off.** A game without the panel starts with the same code path and the same memory as before.
+- **The test without a person.** Everything of `src/suspend/auto` is behind `PANEL_AUTO`. Without it `state.panel`, `state.more` and the other parts in
+  `build/resident` are the same bytes as before. The test may not change what the panel does to the game, or it tests something else.
 - **Tested list.** A new entry needs a run on a console, said in the commit.
 - **Origin.** No code from the save state fork without a note. No checked-in machine code.

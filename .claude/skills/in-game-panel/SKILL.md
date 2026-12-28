@@ -61,6 +61,27 @@ The emulator can't show wrong cache handling, reads during a cartridge transfer,
 `console-test.md` is a list for the owner that takes 35 minutes. It includes `tests/console/cart_memory`, a ROM without a game that
 fills the 8 MB for a suspended game, restarts and compares.
 
+### Without a person at the controller
+
+`make sc64 PANEL_AUTO=1` builds a menu that starts games by itself, and code in the game that presses the buttons and writes down what happens.
+Never give it to anybody: it deletes saves in the folder `Panel test` and starts games. It keeps its own things in `/ptst` on the card, not in `/menu`.
+Without the switch the panel is the same, byte for byte. The code is in `src/suspend/auto`, the scripts are in `tests/console/panel_auto`:
+
+    python3 tests/console/panel_auto/panel_auto.py PART GAME OUT_DIR --menu MENU --card IMAGE     in the emulator, needs RIG_RUN or tools/emulator/run.sh
+    python3 tests/console/panel_auto/panel_auto.py PART GAME OUT_DIR --menu MENU --console        with SC64_DEPLOYER and CONSOLE_POWER
+
+`PART` is a number of `console-test.md`: 1, 3, 4, and 5 with `cart_memory.z64` built with `AUTO=1` as `MENU`. `short` suspends once.
+On a console the same menu has to be `sc64menu.n64` on the card, because the bootloader of the SC64 loads it from there after Suspend and Exit.
+`ROM.z64` with `ROM.ini` is in `Panel test` on the card.
+
+- The PC fills the memory of the SC64 with other bytes while the N64 is off, because it keeps its contents on USB power. So a state can only come from the card.
+- It has its own copy of the state, and compares checksums of the 8 MB and the registers after the game went on. `auto.h` says where everything is.
+- The code in the game is at `AUTO_RAM_ADDRESS`. A pattern behind it shows whether the game uses that memory. A new game in `plan.py` needs a run where it stays.
+- A step can wait for a value in the memory of the game. Prefer that to a fixed time.
+- After any change here, run the tests that have to fail: `--between byte`, `fixed`, `register`, `cut` and `older`, and builds with `AUTO_FAULT=1` and `2`.
+
+It can't hear the sound, see the TV, or press the reset button. It says so at the end.
+
 ## The tested list
 
 `src/suspend/tested_games.c` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of

@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""panel_auto.py PART GAME OUT_DIR --menu sc64menu.n64 [--console | --card IMAGE]
+
+Tests the in-game panel and suspending without a person at the controller, on a console over USB or in the emulator.
+The menu is built with PANEL_AUTO=1. See .claude/skills/console-test. Ends with 0 only if every point passed.
+"""
+import argparse
+import hashlib
+import os
+import random
+import struct
+import sys
+import time
+
+import evidence as ev
+import plan
+from consoles import Console, Emulator
+from tamper import KINDS, tamper
+
+FOLDER = '/Panel test/'
+SCRUB_SEED = 0x50414E45
+KEPT_STEP = 1       # src/menu/views/suspended.c
+
+
+# tests/console/cart_memory/main.c
+NOTE, NOTE_MAGIC, ROUNDS_DONE = 0x3F0F000, 0x4D454D31, 99
+
+
+def get_pattern(offset, number):
+    value = (offset + number * 0x01000193) * 0x9E3779B1 & 0xFFFFFFFF
+    return value ^ (value >> 15)
+
+
+def make_cart_file(path, menu, number, plan_data):
+    """The menu, and behind it nothing that a run before could have left: other bytes for each session."""
+    with open(menu, 'rb') as f:
+        data = bytearray(f.read())
+    noise = random.Random(SCRUB_SEED ^ number).randbytes(0x10000)
+    size = plan.CART_FILE_SIZE
+    data += (noise * (size // len(noise) + 1))[:size - len(data)]
+    data[plan.PLAN:plan.PLAN + len(plan_data)] = plan_data
+    data[plan.STATUS:plan.STATUS + 64] = bytes(64)
+    with open(path, 'wb') as f:
+        f.write(data)
+    return data
+
+
+class Test:
+    def __init__(self, options, console):
+        self.options, self.console = options, console
+        self.points = []
+        self.state = None
+
+    def check(self, name, faults):
+        faults = [faults] if isinstance(faults, str) else list(faults or [])
+        self.points.append((name, not faults))
+        print(('PASS  ' if not faults else 'FAIL  ') + name + (': ' + '; '.join(faults[:6]) + (f' and {len(faults) - 6} more' if len(faults) > 6 else '') if faults else ''),
+              flush=True)
+
+    def save_picture(self, name, address, size, control, width):
+        path = os.path.join(self.options.out, name + '.png')
+        return ev.save_picture(path, self.console.read(address, size), control, width)
+
+    def follow(self, evidence, limit):
+        """Waits until the menu parks, a failure, or nothing happens any more."""
+        limit *= self.console.slowness
+        since, last_alive = time.monotonic(), None
+        while time.monotonic() - since < limit:
+            for note in evidence.read_new_notes():
+                since = time.monotonic()
+                print('      ' + str(note), flush=True)
+                if note.what in (plan.OPENED, plan.WENT_ON) and note.a < 10:
+                    name = f's{self.session}-{note.number:03}-' + ('opens' if note.what == plan.OPENED else 'is-back')
+                    if not self.save_picture(name, plan.PICTURES + note.a * plan.PICTURE_SIZE, plan.PICTURE_SIZE, note.vi[0], note.vi[2] & 0xFFF):
+                        self.black.append(name)
+                if note.what in (plan.OPENED, plan.STARTS_GAME):
+                    game = plan.GAMES[self.options.game]
+                    self.saves[note.number] = self.console.read(game.save_address, game.save_size)
+                if note.what in (plan.KEPT, plan.IDLE, plan.STUCK):
+                    # 640 pixels of 16 bit, unless the menu ever changes that
+                    self.save_picture(f's{self.session}-{note.number:03}-menu', plan.MENU_PICTURE, plan.MENU_PICTURE_SIZE, 2, 640)
+                    return note
+                if note.what in (plan.CANNOT_GO_ON, plan.GAVE_UP):
+                    return note
+            time.sleep(0.5)
+        return None
+
+    def check_game(self, notes, was_back):
+        """What every stay in a game has to show."""
+        name = f'session {self.session}: '
+        in_game = [note for note in notes if note.what >= 10]
+        self.check(name + 'nobody touched a controller',
+                   [f'buttons {note.real_buttons | (note.b if note.what == plan.CLOSED else 0):X}' for note in in_game
+                    if note.real_buttons or (note.what == plan.CLOSED and note.b)][:1])
+        self.check(name + 'the game left the place of the test code alone', [f'{note.pattern} words changed' for note in in_game if note.pattern][:1])
+        self.check(name + 'each step got what it waited for', [f'{note.missed} did not' for note in in_game if note.missed][-1:])
+        # Between two notes of the game itself
+        slow = []
+        for before, after in zip(in_game, in_game[1:]):
+            if before.what in (plan.CLOSED, plan.WENT_ON) and after.what in (plan.OPENED, plan.REFUSED):
+                reads = after.reads - before.reads
+                if reads < 20 or after.pictures - before.pictures < reads // 8:
+                    slow.append(f'{after.pictures - before.pictures} pictures in {reads} reads after note {before.number}')
+                if after.silent - before.silent > max(5, reads // 10):
+                    slow.append(f'no sound in {after.silent - before.silent} of {reads} reads after note {before.number}')
+        self.check(name + 'the game draws and plays sound between the panels', slow)
+
+    def go(self):
+        options, part = self.options, plan.get_part(self.options.part, plan.GAMES[self.options.game])
+        print(f'Part {options.part}, {options.game}: {part.about}. Menu {hashlib.sha256(open(options.menu, "rb").read()).hexdigest()}', flush=True)
+        game = plan.GAMES[options.game]
+        try:
+            for self.session in range(1, part.sessions + 1):
+                self.black, self.saves = [], {}
+                if not self.run_session(part, game):
+                    self.check(f'session {self.session}: the test got to its end', 'it stopped before')
+                    break
+        finally:
+            self.console.stop()
+        return self.finish(part.not_shown)
+
+    def test_memory(self):
+        """cart_memory.z64 with AUTO=1. No menu, no game, no SD card."""
+        console, options = self.console, self.options
+        print(f'Part 5: does the memory of the SC64 survive restarts. {hashlib.sha256(open(options.menu, "rb").read()).hexdigest()}', flush=True)
+        path, rounds, done = os.path.join(options.out, 'cart.bin'), [], False
+        make_cart_file(path, options.menu, 1, b'')
+        try:
+            console.stop()
+            console.start(path, from_card=False)
+            console.switch_on()
+            since = time.monotonic()
+            while not done and time.monotonic() - since < 60 * console.slowness:
+                magic, number, wrong, total = struct.unpack('>4I', console.read(NOTE, 16))
+                if magic == NOTE_MAGIC and total == (magic + number + wrong) & 0xFFFFFFFF and number not in rounds:
+                    rounds.append(number)
+                    since, done = time.monotonic(), number == ROUNDS_DONE
+                    print(f'      round {number}, {wrong} wrong words so far', flush=True)
+                time.sleep(0.2)
+            self.check('it restarted 5 times', [] if rounds == [1, 2, 3, 4, 5, ROUNDS_DONE] else f'rounds {rounds}')
+            if done:
+                self.check('the N64 found no wrong word', [] if not wrong else f'{wrong} wrong words')
+                words = ev.get_words(console.read(plan.STATE, ev.STATE_SIZE))
+                bad = [i * 4 for i, word in enumerate(words) if word != get_pattern(i * 4, 5)]
+                self.check('the PC found no wrong word', [] if not bad else f'{len(bad)} from {bad[0]:X}')
+        finally:
+            console.stop()
+            console.go_home()
+        return self.finish('a suspended game, part 1 does')
+
+    def finish(self, not_shown):
+        passed = bool(self.points) and all(ok for _, ok in self.points)
+        print(f'{"PASS" if passed else "FAIL"}: {sum(ok for _, ok in self.points)} of {len(self.points)} points. This does not show {not_shown}.')
+        return passed
+
+    def run_session(self, part, game):
+        options, name, goes_on = self.options, f'session {self.session}: ', self.session > 1
+        console = self.console
+        number = random.SystemRandom().randrange(1, 2 ** 31)
+        path = os.path.join(options.out, 'cart.bin')
+        contents = make_cart_file(path, options.menu, number, plan.make_plan(number, FOLDER + game.file + '.z64', [(plan.MUST_GO_ON, [])] if goes_on else part.runs))
+        console.stop()
+        if goes_on and options.between:
+            tamper(options.between, self)
+        console.start(path)
+        if isinstance(console, Console):
+            # What was in there is gone, so the state can only come from the SD card
+            left = console.read(plan.STATE, ev.STATE_SIZE)
+            self.check(name + 'nothing of the state is left in the memory of the SC64', [] if left == contents[plan.STATE:plan.STATE + ev.STATE_SIZE] else 'other bytes than those of the PC')
+        console.switch_on()
+        evidence = ev.Evidence(console, number)
+        last = self.follow(evidence, options.limit)
+        notes = evidence.notes
+        if last is None:
+            self.check(name + 'it goes on', f'nothing new for {options.limit} s after: {notes[-1] if notes else "nothing at all"}')
+
+        started = evidence.find(plan.MENU_STARTED)
+        self.check(name + 'the menu knows of no failure', [f'failure {note.b}' for note in started if note.b and not note.a])
+        if goes_on:
+            self.check_went_on(evidence, name)
+        self.check(name + 'the panel opens and shows a picture of the game', [f'{len(self.black)} pictures are empty: {", ".join(self.black)}'] if self.black
+                   else [] if evidence.find(plan.OPENED) else 'it never opened')
+        self.check_game(notes, goes_on)
+
+        if self.session < part.sessions:
+            return self.check_suspended(evidence, name, last)
+        opened = len(evidence.find(plan.OPENED))
+        if not goes_on:
+            self.check(name + f'the panel opened {part.opens} times', [] if opened == part.opens else f'{opened} times')
+        runs = 1 if goes_on else len(part.runs)
+        self.check(name + 'exit leads to the menu', [] if last and last.what == plan.IDLE and len(started) == runs + 1 else f'last: {last}')
+        if options.part == '4':
+            self.check_save(evidence, name)
+        return True
+
+    def check_save(self, evidence, name):
+        refused, opened, starts = (evidence.find(kind) for kind in (plan.REFUSED, plan.OPENED, plan.STARTS_GAME))
+        self.check(name + 'the panel stays shut during the save, then opens',
+                   [] if refused and opened and refused[0].number < opened[0].number else 'it was not refused before it opened')
+        before, after = self.saves.get(opened[0].number if opened else 0), self.saves.get(starts[1].number if len(starts) > 1 else 0)
+        if not before or not after:
+            self.check(name + 'the save is still there after exit', 'it was not read')
+            return
+        self.check(name + 'the game wrote a save', 'it is empty' if len(set(before)) < 3 else [])
+        self.check(name + 'the save is still there after exit', [] if before == after else f'{sum(a != b for a, b in zip(before, after))} bytes differ')
+
+    def check_suspended(self, evidence, name, last):
+        stored = evidence.find(plan.SUSPENDED)
+        self.check(name + 'the panel stores the state', [] if stored and not stored[-1].a else f'got to {stored[-1].b}' if stored else 'never')
+        kept = last is not None and last.what == plan.KEPT
+        self.check(name + 'the menu keeps the state on the SD card', [] if kept and last.a == KEPT_STEP and last.b == 0 else str(last))
+        if not kept:
+            return False
+        # The menu overwrites the first word when the state is on the card
+        self.state = ev.STATE_MAGIC + self.console.read(plan.STATE, ev.STATE_SIZE)[4:]
+        with open(os.path.join(self.options.out, f's{self.session}.state'), 'wb') as f:
+            f.write(self.state)
+        faults = ev.check_state(self.state)
+        self.check(name + 'the PC has a complete copy of the state', faults)
+        return not faults
+
+    def check_went_on(self, evidence, name):
+        page, back = evidence.find(plan.PAGE), evidence.find(plan.WENT_ON)
+        self.check(name + 'the page offers the place', [] if page and page[0].a & 2 else 'it does not')
+        self.check(name + 'the game is back', [] if back else 'no')
+        if not back:
+            return
+        self.check(name + 'all 8 MB are as the PC saw them before', ev.compare_memory(self.state, self.console.read(plan.SUMS, 66 * 8)))
+        self.check(name + 'the registers are as the PC saw them before', ev.compare_registers(self.state, self.console.read(plan.REGISTERS, ev.HEADER_SIZE)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('part')
+    parser.add_argument('game', choices=plan.GAMES)
+    parser.add_argument('out')
+    parser.add_argument('--menu', required=True)
+    parser.add_argument('--card', help='image for the emulator')
+    parser.add_argument('--console', action='store_true')
+    parser.add_argument('--limit', type=int, default=100, help='seconds without any news before the test gives up')
+    parser.add_argument('--between', choices=KINDS, help='damage the state on the card of the emulator, to see that the test fails')
+    options = parser.parse_args()
+    os.makedirs(options.out, exist_ok=True)
+    options.out, options.menu = os.path.abspath(options.out), os.path.abspath(options.menu)
+    if options.console == bool(options.card):
+        parser.error('either --console or --card')
+    if options.console and options.between:
+        parser.error('--between only works with --card')
+    console = Console(options.out) if options.console else Emulator(options.out, options.menu, os.path.abspath(options.card))
+    test = Test(options, console)
+    sys.exit(0 if (test.test_memory() if options.part == '5' else test.go()) else 1)
+
+
+if __name__ == '__main__':
+    main()

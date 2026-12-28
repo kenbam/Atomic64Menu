@@ -15,6 +15,10 @@
 #define BUTTON_DOWN             (1 << 10)
 #define BUTTON_ANY              (0xFF3F)
 
+#ifdef PANEL_AUTO
+extern uint32_t controller_real_buttons;
+#endif
+
 /** @brief Read the buttons that are down. The stick counts as up and down of the d-pad. */
 uint32_t controller_read(void);
 

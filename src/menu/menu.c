@@ -48,11 +48,14 @@
 #include "pak_backup.h"
 #include "suspend/suspend.h"
 #include "suspended_game.h"
+#ifdef PANEL_AUTO
+#include "suspend/auto/panel_auto.h"
+#endif
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
 
-#define MENU_DIRECTORY              "/menu"
+#define MENU_DIRECTORY              "/" MENU_DIR
 #define MENU_SETTINGS_FILE          "config.ini"
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
@@ -180,6 +183,9 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
+#ifdef PANEL_AUTO
+    menu->settings.first_run = false;
+#endif
     path_pop(path);
 
     path_push(path, MENU_DISK_PAIRS_FILE);
@@ -274,6 +280,10 @@ static void menu_init (boot_params_t *boot_params) {
     if ((menu->game_waits || menu->suspend_failure) && menu->next_mode == MENU_MODE_STARTUP) {
         menu->next_mode = MENU_MODE_SUSPENDED;
     }
+
+#ifdef PANEL_AUTO
+    panel_auto_init(menu);
+#endif
 
     debugf("%s starts\n", MENU_NAME);
 }
@@ -452,6 +462,9 @@ void menu_run (boot_params_t *boot_params) {
             frames_without_time++;
             ui_clock_update();
             actions_update(menu);
+#ifdef PANEL_AUTO
+            panel_auto_poll(menu);
+#endif
             bool was_asleep = screensaver_is_active();
             screensaver_update_state(menu);
             if (was_asleep && !screensaver_is_active()) {

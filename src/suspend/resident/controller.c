@@ -9,6 +9,7 @@
 
 #include "controller.h"
 #include "hardware.h"
+#include "suspend/auto/auto_game.h"
 
 #define SI_DRAM_ADDR            ((io32_t *) 0x04800000)
 #define SI_PIF_ADDR_READ        ((io32_t *) 0x04800004)
@@ -36,7 +37,11 @@ static bool si_wait (void) {
     return true;
 }
 
+#ifdef PANEL_AUTO
+static uint32_t read_controller (void) {
+#else
 uint32_t controller_read (void) {
+#endif
     if (!si_wait()) {
         return 0;
     }
@@ -56,6 +61,18 @@ uint32_t controller_read (void) {
     }
     return buttons;
 }
+
+#ifdef PANEL_AUTO
+uint32_t controller_real_buttons;
+
+/** The plan presses the buttons, but the real controller is read too. */
+uint32_t controller_read (void) {
+    static uint32_t reads = 0;
+    uint32_t buttons = read_controller();
+    controller_real_buttons |= buttons;
+    return (auto_ram->magic == AUTO_RAM_MAGIC) ? auto_ram->buttons(reads++) : buttons;
+}
+#endif
 
 void controller_wait_for_release (void) {
     uint32_t start = ticks();

@@ -455,6 +455,32 @@ $(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_N
 $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 RESIDENT_FLAGS = -march=vr4300 -mtune=vr4300 -mabi=o64 -msoft-float -G0 -g -MMD -MP -iquote $(SOURCE_DIR) -iquote $(SOURCE_DIR)/suspend/resident
+
+# PANEL_AUTO=1 builds a menu that tests the panel without a person, see tests/console/panel_auto. Never for a release:
+# it starts games by itself. AUTO_FAULT=1 or 2 puts a game back with a mistake, which the test has to find.
+ifdef PANEL_AUTO
+ifneq ($(findstring NDEBUG,$(FLAGS)),)
+$(error PANEL_AUTO is not for a release)
+endif
+AUTO_FLAGS = -DPANEL_AUTO -DAUTO_FAULT=$(or $(AUTO_FAULT),0)
+N64_CFLAGS += $(AUTO_FLAGS)
+RESIDENT_FLAGS += $(AUTO_FLAGS)
+OBJS += $(BUILD_DIR)/suspend/auto/panel_auto.o $(BUILD_DIR)/suspend/auto/auto_blob.o
+AUTO_OBJS = $(call resident_objs,suspend/auto/auto_entry.S suspend/auto/auto_ram.c suspend/resident/cart.c)
+DEPS += $(AUTO_OBJS:.o=.d)
+
+$(RESIDENT_DIR)/auto_ram.ld: $(SOURCE_DIR)/suspend/auto/auto_ram.ld $(SOURCE_DIR)/suspend/auto/auto.h
+	@mkdir -p $(dir $@)
+	@$(N64_CC) -E -P -x c -Umips -D__ASSEMBLER__ -iquote $(SOURCE_DIR) -o $@ $<
+$(RESIDENT_DIR)/auto_ram.elf: $(RESIDENT_DIR)/auto_ram.ld $(AUTO_OBJS)
+	@echo "    [LD] $@"
+	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^)
+$(RESIDENT_DIR)/auto_ram.bin: $(RESIDENT_DIR)/auto_ram.elf
+	@$(N64_OBJCOPY) -O binary -j .auto --set-section-flags .auto=alloc,load,contents $< $@
+$(BUILD_DIR)/suspend/auto/auto_blob.o: $(RESIDENT_DIR)/auto_ram.bin
+$(BUILD_DIR)/suspend/auto/auto_blob.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
+endif
+
 RESIDENT_CFLAGS = $(RESIDENT_FLAGS) -std=gnu17 -Os -ffreestanding -fno-tree-loop-distribute-patterns -ffunction-sections -Wall -Wextra -Werror
 
 $(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.c
@@ -511,7 +537,7 @@ $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@[ $$(wc -c < $<) -le 4194304 ] || { echo "The menu is larger than 4 MB"; rm $<; exit 1; }
 	@used=$$($(N64_SIZE) $(BUILD_DIR)/$(PROJECT_NAME).elf | awk 'NR == 2 { print $$4 }'); \
 	echo "    [SIZE] $$used of $(MEMORY_LIMIT) bytes"; \
-	[ -n "$(FLAGS)$(RDP_CHECK)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
+	[ -n "$(FLAGS)$(RDP_CHECK)$(AUTO_FLAGS)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
 	@# A game keeps 64-bit values in registers. cheat_early is where the handler of the game goes later.
 	@! command -v python3 > /dev/null || python3 -B tools/check_handlers.py $(BUILD_DIR)/$(PROJECT_NAME).elf \
 		0x800001A8 cheat_stub=0x80000190:cheat_stub_end cheat_early=0x80000120:cheat_early_end --leave 0x80000120 --jumps-leave || { rm $<; exit 1; }

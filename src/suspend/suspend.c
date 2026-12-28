@@ -17,6 +17,9 @@
 #include "resident/config.h"
 #include "resident/layout.h"
 #include "resident/state_format.h"
+#ifdef PANEL_AUTO
+#include "auto/panel_auto.h"
+#endif
 #include "suspend.h"
 #include "tested_games.h"
 
@@ -116,11 +119,19 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const sta
         .save_size = save_size,
         .has_place = has_place,
     };
+    const uint32_t *stub = suspend_stub;
+#ifdef PANEL_AUTO
+    static uint32_t changed_stub[STUB_MAX_SIZE / sizeof(uint32_t)] __attribute__((aligned(16)));
+    memcpy(changed_stub, stub, STUB_MAX_SIZE);
+    panel_auto_lead(changed_stub);
+    data_cache_hit_writeback(changed_stub, STUB_MAX_SIZE);
+    stub = changed_stub;
+#endif
 
     pi_dma_write_data((void *) (suspend_guard), (void *) (GUARD_CART_ADDRESS), GUARD_MAX_SIZE);
     pi_dma_write_data((void *) (suspend_transfer), (void *) (TRANSFER_COPY_ADDRESS), TRANSFER_MAX_SIZE);
     pi_dma_write_data((void *) (suspend_watch), (void *) (WATCH_COPY_ADDRESS), WATCH_MAX_SIZE);
-    pi_dma_write_data((void *) (suspend_stub), (void *) (STUB_COPY_ADDRESS), STUB_MAX_SIZE);
+    pi_dma_write_data((void *) (stub), (void *) (STUB_COPY_ADDRESS), STUB_MAX_SIZE);
     pi_dma_write_data(panel_file->panel, (void *) (PANEL_CART_ADDRESS), PANEL_SIZE);
     pi_dma_write_data(panel_file->state, (void *) (STATE_CODE_CART_ADDRESS), PANEL_SIZE);
     pi_dma_write_data(panel_file->state_more, (void *) (STATE_MORE_CART_ADDRESS), STATE_MORE_SIZE);
@@ -159,6 +170,10 @@ bool suspend_install (cic_type_t cic_type, bool go_on) {
     size_t patcher_words = cheat_patcher_end - cheat_patcher;
     memcpy(patcher, cheat_patcher, patcher_words * sizeof(uint32_t));
     memcpy(patcher + (cheat_stub - cheat_patcher), suspend_stub, STUB_MAX_SIZE);
+#ifdef PANEL_AUTO
+    panel_auto_lead(patcher + (cheat_stub - cheat_patcher));
+    panel_auto_install();
+#endif
     memcpy((void *) (CHEAT_ENGINE_SOURCE), suspend_transfer, TRANSFER_MAX_SIZE);
     if (go_on) {
         prepare_to_go_on(patcher + (cheat_stub - cheat_patcher), (uint32_t *) (CHEAT_ENGINE_SOURCE));

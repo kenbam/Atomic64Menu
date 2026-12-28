@@ -2,6 +2,9 @@
 #include "../suspended_game.h"
 #include "flashcart/flashcart.h"
 #include "views.h"
+#ifdef PANEL_AUTO
+#include "suspend/auto/panel_auto.h"
+#endif
 
 /* Opens before anything else after a game was suspended. Its state is only in the memory of the cartridge, which nothing else may use until it is on the SD card.
    Also says what the panel could not say in the game. */
@@ -62,6 +65,13 @@ static void draw (surface_t *d) {
     }
     canvas_show();
 }
+
+#ifdef PANEL_AUTO
+void view_suspended_get_result (uint32_t *out_step, uint32_t *out_err) {
+    *out_step = step;
+    *out_err = err;
+}
+#endif
 
 static void leave (menu_t *menu) {
     state_file_forget_waiting();

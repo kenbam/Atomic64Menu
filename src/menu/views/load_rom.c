@@ -25,6 +25,9 @@
 #include "load_failure.h"
 #include "suspend/suspend.h"
 #include "suspend/tested_games.h"
+#ifdef PANEL_AUTO
+#include "suspend/auto/panel_auto.h"
+#endif
 #include "utils/fs.h"
 #include "utils/memory.h"
 #include "utils/hash.h"
@@ -2221,10 +2224,30 @@ static void load (menu_t *menu) {
     menu->boot_params->in_game_panel = in_game_panel;
     menu->boot_params->go_on = goes_on;
     if (menu->boot_params->in_game_panel) {
+#ifdef PANEL_AUTO
+        panel_auto_stage(goes_on);
+#endif
         need_suspended(menu);
         suspend_stage(rom_size, get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), !goes_on && suspended.exists, &origin);
     }
 }
+
+#ifdef PANEL_AUTO
+uint32_t view_load_rom_get_page (void) {
+    if (page_step != PAGE_DONE || !knows_suspended) {
+        return load_failure_is_shown() ? PANEL_AUTO_PAGE_FAILURE : 0;
+    }
+    return PANEL_AUTO_PAGE_DONE
+        | (goes_on_first() ? PANEL_AUTO_PAGE_GOES_ON : 0)
+        | (suspended.used ? PANEL_AUTO_PAGE_USED : 0)
+        | (suspended.exists ? PANEL_AUTO_PAGE_EXISTS : 0)
+        | (suspended.damaged ? PANEL_AUTO_PAGE_DAMAGED : 0)
+        | ((suspended.other_version || suspended.other_file) ? PANEL_AUTO_PAGE_OTHER : 0)
+        | (suspended.save_changed ? PANEL_AUTO_PAGE_NEWER_SAVE : 0)
+        | (load_failure_is_shown() ? PANEL_AUTO_PAGE_FAILURE : 0)
+        | ((go_on_warning || notice) ? PANEL_AUTO_PAGE_QUESTION : 0);
+}
+#endif
 
 static void close_page (void) {
     path_free(page_rom);
