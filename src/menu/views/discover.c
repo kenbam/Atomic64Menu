@@ -665,6 +665,19 @@ static void draw_actions (void) {
     );
 }
 
+/** What to say when the selected row is empty. On the tab that is always the one for tonight, which leaves out the games of other rows. */
+static void format_nothing (char *out, size_t size, const char **more) {
+    *more = "";
+    if (current_page > 0) {
+        snprintf(out, size, "No games found");
+    } else if (!discover_has_suggestion()) {
+        snprintf(out, size, "No suggestions");
+        *more = "Your games are all in Files.";
+    } else {
+        snprintf(out, size, "No %sgames for %d %s", pages[0].count > 1 ? "other " : "", tonight_players, tonight_players == 1 ? "player" : "players");
+    }
+}
+
 /** In the shapes of the look. */
 static void draw_look (menu_t *menu) {
     static look_shelf_t shelves[ROWS_VISIBLE];
@@ -677,6 +690,7 @@ static void draw_look (menu_t *menu) {
         shelf->games = row->shelf.games;
         shelf->count = row->shelf.count;
         shelf->selected = row->selected;
+        format_nothing(shelf->nothing, sizeof(shelf->nothing), &shelf->nothing_more);
     }
     look_draw_shelves(shelves, count, first, page->selected);
 }
@@ -716,7 +730,11 @@ static void draw (menu_t *menu, surface_t *display) {
     if (selected_game() >= 0) {
         draw_info(menu, selected_game());
     } else {
-        draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH, "No games found");
+        char nothing[32], text[80];
+        const char *more;
+        format_nothing(nothing, sizeof(nothing), &more);
+        snprintf(text, sizeof(text), "%s%s%s", nothing, more[0] ? ". " : "", more);
+        draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH, text);
     }
     draw_actions();
     ui_components_actions_bar_clock_draw(menu->current_time);
