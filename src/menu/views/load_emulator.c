@@ -36,7 +36,7 @@ typedef struct {
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
 #define ATOMIC_KEYS     "Z: Select\nR: Picture size"
-#define GENESIS_KEYS    "Stick, D-pad: Move\nA: C  B: B\nZ, L, R: A\nStart: Start"
+#define GENESIS_KEYS    "Stick/D-pad: Move\nA: Button C  B: Button B\nZ, L, R: Button A\nStart: Start"
 
 static const emulation_t systems[] = {
     { "nes", CART_LOAD_EMU_TYPE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },

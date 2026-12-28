@@ -322,7 +322,7 @@ int main (void) {
         open_page(names[i]);
         while (step != STEP_DONE) frame();
         frame();
-        CHECK(can_start && !problem[0] && strstr(shown, "Sega Genesis game") && strstr(shown, "Stick, D-pad") && strstr(shown, "Z, L, R") && strstr(shown, "Start"));
+        CHECK(can_start && !problem[0] && strstr(shown, "Sega Genesis game") && strstr(shown, "Stick/D-pad") && strstr(shown, "Z, L, R") && strstr(shown, "Start"));
         CHECK(!strstr(shown, "Saving") && !strstr(shown, "save") && !strstr(shown, "RESET"));
         menu.actions.enter = true;
         frame();
