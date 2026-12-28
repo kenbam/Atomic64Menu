@@ -54,6 +54,8 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
 - `RIG_VULKAN` is the Vulkan driver file, set before the command. It is the software renderer by default. A graphics card is faster.
 - `RIG_CONTROLLERS=N` connects N controllers without paks. The script puts the paks in.
+  `controllers N` in a script pulls some out or plugs them in. `events.log` has a line `PAK` for each command to a pak, with who sent it, the game
+  (while the watch of the panel is set) or the menu, and a line `JOYBUS` with the 64 bytes for each new kind of controller transfer.
 - `RIG_MENU=FILE` is what the bootloader loads from the card, if the ROM of the run is not the menu alone. A program can read and write the cartridge memory
   during a run through a file `request`, see `answer_request` in `testrig.rs`.
 - `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.

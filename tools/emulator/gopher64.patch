@@ -209,7 +209,7 @@ index 3994201..a22462d 100644
          } else {
              *device.cart.rom.get(j as usize).unwrap_or(&0)
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..b33828e 100644
+index 3f97169..8839043 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
 @@ -32,17 +32,42 @@ pub struct Sc64 {
@@ -490,10 +490,18 @@ index a1e5633..f937b28 100644
      } else {
          write_mem_flash(device, address, value, mask)
 diff --git a/src/device/controller.rs b/src/device/controller.rs
-index 714ed70..d958ca5 100644
+index 714ed70..e118ab8 100644
 --- a/src/device/controller.rs
 +++ b/src/device/controller.rs
-@@ -45,6 +45,7 @@ pub fn process(
+@@ -38,6 +38,7 @@ pub fn process(
+     rx: &mut [u8],
+ ) -> Result<JoybusAction, JoybusError> {
+     let pak_type = device.pif.channels[channel].pak_type;
++    crate::testrig::pak_command(device, channel, tx);
+     match tx[0] {
+         JCMD_RESET | JCMD_STATUS => {
+             let status = if pak_type == PakType::None {
+@@ -45,6 +46,7 @@ pub fn process(
              } else {
                  CONT_STATUS_PAK_PRESENT
              };
@@ -501,7 +509,7 @@ index 714ed70..d958ca5 100644
              let [lo, hi] = CONT_FLAVOR.to_le_bytes();
              let reply = [lo, hi, status];
              write_reply(rx, &reply);
-@@ -72,6 +73,13 @@ pub fn process(
+@@ -72,6 +74,13 @@ pub fn process(
              let mut reply = [0; PAK_CHUNK_SIZE + 1];
              let data = reply.first_chunk_mut::<PAK_CHUNK_SIZE>().unwrap();
              write_reply(data, rx);
@@ -515,7 +523,7 @@ index 714ed70..d958ca5 100644
              match pak_type {
                  PakType::MemPak => mempak::read(device, channel, address, data),
                  PakType::RumblePak => rumble::read(address, data),
-@@ -90,6 +98,11 @@ pub fn process(
+@@ -90,6 +99,11 @@ pub fn process(
                  return Err(JoybusError::Timeout);
              };
              let address = u16::from_be_bytes([*hi, *lo & 0xe0]);
@@ -1197,10 +1205,29 @@ index dea4bf3..767a634 100644
          handler.read = device::cart::sc64::dma_read;
          handler.write = device::cart::sc64::dma_write;
 diff --git a/src/device/pif.rs b/src/device/pif.rs
-index e4da5cf..22ff5cd 100644
+index e4da5cf..f75b2b1 100644
 --- a/src/device/pif.rs
 +++ b/src/device/pif.rs
-@@ -235,7 +235,9 @@ pub fn process_ram(device: &mut device::Device) {
+@@ -96,6 +96,7 @@ pub fn update_pif_ram(device: &mut device::Device) -> u64 {
+     let mut pak_switch_port = None;
+     // Give handlers only their packet's payloads, separate from device state.
+     let mut ram = device.pif.ram;
++    crate::testrig::pif_commands(&device.pif.channels.map(|channel| channel.header), &ram);
+     // PIF firmware executes channel 4 first, even when reused packets overlap.
+     for (port, channel) in device.pif.channels.into_iter().enumerate().rev() {
+         let Some(header) = channel.header else {
+@@ -119,7 +120,9 @@ pub fn update_pif_ram(device: &mut device::Device) -> u64 {
+             continue;
+         }
+         let (tx, rx) = payload[..tx_len + rx_len].split_at_mut(tx_len);
+-        let result = match channel.process {
++        // A script of the test rig can pull a controller out
++        let pulled = port < 4 && crate::testrig::use_paks() && !crate::testrig::controller_connected(port);
++        let result = match channel.process.filter(|_| !pulled) {
+             Some(process) => process(device, port, tx, rx),
+             None => Err(JoybusError::NoResponse),
+         };
+@@ -235,7 +238,9 @@ pub fn process_ram(device: &mut device::Device) {
  }
  
  fn controller_connected(device: &device::Device, port: usize) -> bool {
@@ -1211,6 +1238,15 @@ index e4da5cf..22ff5cd 100644
          netplay.connected[port]
      } else if let Some(playback) = &device.bk2_playback {
          playback.connected(port)
+@@ -250,7 +255,7 @@ pub fn vru_enabled(device: &device::Device) -> bool {
+ 
+ pub fn connect_pif_channels(device: &mut device::Device) {
+     for i in 0..4 {
+-        if controller_connected(device, i) {
++        if controller_connected(device, i) || crate::testrig::use_paks() {
+             device.pif.channels[i].process = Some(device::controller::process);
+         }
+     }
 diff --git a/src/device/rdp.rs b/src/device/rdp.rs
 index bb062e5..2c4f7be 100644
 --- a/src/device/rdp.rs
@@ -1398,7 +1434,7 @@ index 2e19f1a..530e28a 100644
      device.si.regs[SI_STATUS_REG] |= SI_STATUS_INTERRUPT;
  
 diff --git a/src/device/vi.rs b/src/device/vi.rs
-index 593659b..a098992 100644
+index 593659b..8b9b2c7 100644
 --- a/src/device/vi.rs
 +++ b/src/device/vi.rs
 @@ -137,7 +137,10 @@ pub fn read_regs(

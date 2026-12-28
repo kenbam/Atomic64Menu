@@ -2,6 +2,7 @@
 //! Enabled by setting RIG_SCRIPT. All timestamps are emulated milliseconds.
 use crate::device::{self, cop0::COP0_COUNT_REG};
 use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 #[derive(Default)]
@@ -33,6 +34,7 @@ enum Step {
     Draw(bool),
     Pak(usize, String),
     PakFail(u32),
+    Controllers(u64),
     CardDead(u32),
     CardOut(bool),
     Slow(u32, u32),
@@ -170,6 +172,8 @@ fn parse(text: &str) -> Vec<Step> {
             Some("menu") => out.push(Step::Reset(true)),
             // pak PORT none|rumble|FILE, with FILE in the output folder
             Some("pak") => out.push(Step::Pak(num(1, 1) as usize - 1, t[2..].join(" "))),
+            // controllers N: how many are connected from now on. Needs RIG_CONTROLLERS.
+            Some("controllers") => out.push(Step::Controllers(num(1, 1) as u64)),
             // pakfail N: every Nth pak command has a transfer error, 0 for none
             Some("pakfail") => out.push(Step::PakFail(num(1, 0))),
             // card dead [N]: every command to the card fails, for N fields or until card ok
@@ -449,6 +453,7 @@ pub fn vi_field(device: &mut device::Device) {
             Step::Record(name, every) => (rig.record, rig.record_every, rig.recorded) = (name, every, 0),
             Step::Mark(name) => rig.finish_segment(now, name),
             Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
+            Step::Controllers(number) => CONTROLLERS.store(number, Ordering::Relaxed),
             Step::PakFail(every) => PAKS.lock().unwrap().fail_every = every,
             Step::CardDead(fields) => {
                 let mut slot = SLOT.lock().unwrap();
@@ -1019,8 +1024,31 @@ pub fn use_paks() -> bool {
     *USE_PAKS
 }
 
+static CONTROLLERS: LazyLock<AtomicU64> = LazyLock::new(|| AtomicU64::new(env_u64("RIG_CONTROLLERS", 1)));
+
 pub fn controller_connected(port: usize) -> bool {
-    (port as u64) < env_u64("RIG_CONTROLLERS", 1)
+    (port as u64) < CONTROLLERS.load(Ordering::Relaxed)
+}
+
+/// Who asks for a pak? While a game has the panel, the watch is set. The menu never sets it.
+pub fn pak_command(device: &device::Device, port: usize, tx: &[u8]) {
+    if tx.len() < 3 || !(2..=3).contains(&tx[0]) {
+        return;
+    }
+    let who = if device.cpu.cop0.regs[device::cop0::COP0_WATCHLO_REG] != 0 { "game" } else { "menu" };
+    let what = if tx[0] == 2 { "read" } else { "write" };
+    note(&format!("PAK {who} port={} {what} {:02X}{:02X}", port + 1, tx[1], tx[2] & 0xE0));
+}
+
+/// Every new kind of transfer for the controllers, before the answers are in it.
+pub fn pif_commands(headers: &[Option<usize>], ram: &[u8]) {
+    static SEEN: Mutex<Vec<Vec<(usize, usize, u8)>>> = Mutex::new(Vec::new());
+    let shape = headers.iter().enumerate().filter_map(|(port, header)| header.map(|at| (port, at, *ram.get(at + 2).unwrap_or(&0)))).collect();
+    let mut seen = SEEN.lock().unwrap();
+    if seen.len() < 60 && !seen.contains(&shape) {
+        seen.push(shape);
+        note(&format!("JOYBUS {}", ram.iter().map(|b| format!("{b:02X}")).collect::<String>()));
+    }
 }
 
 fn insert_pak(port: usize, what: &str, out: &std::path::Path) {
