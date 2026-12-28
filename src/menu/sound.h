@@ -76,7 +76,7 @@ void sound_deinit(void);
  */
 void sound_poll(void);
 
-/** @brief Whether less than half of the music that can be mixed ahead is there. */
+/** @brief Whether only about half of the music that can be mixed ahead is there. */
 bool sound_is_low(void);
 
 /**
