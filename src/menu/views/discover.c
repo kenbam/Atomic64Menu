@@ -665,16 +665,16 @@ static void draw_actions (void) {
     );
 }
 
-/** What to say when the selected row is empty. */
+/** What to say when the selected row is empty. On the tab that is always the one for tonight, which leaves out the games of other rows. */
 static void format_nothing (char *out, size_t size, const char **more) {
     *more = "";
-    if (current_page == 0 && pages[0].count > 1) {
-        snprintf(out, size, "No games for %d %s", tonight_players, tonight_players == 1 ? "player" : "players");
-    } else if (current_page == 0) {
+    if (current_page > 0) {
+        snprintf(out, size, "No games found");
+    } else if (!discover_has_suggestion()) {
         snprintf(out, size, "No suggestions");
         *more = "Your games are all in Files.";
     } else {
-        snprintf(out, size, "No games found");
+        snprintf(out, size, "No %sgames for %d %s", pages[0].count > 1 ? "other " : "", tonight_players, tonight_players == 1 ? "player" : "players");
     }
 }
 

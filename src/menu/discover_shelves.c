@@ -174,6 +174,15 @@ static void shelf_add_random (shelf_t *shelf, uint8_t *weights, int games, uint3
     }
 }
 
+bool discover_has_suggestion (void) {
+    for (int i = 0; i < library_index_count(); i++) {
+        if (library_index_get(i)->suggest > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
