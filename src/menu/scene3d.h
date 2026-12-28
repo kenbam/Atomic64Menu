@@ -61,8 +61,9 @@ float scene3d_get_light (vec3_t normal, const material_t *material);
 /** @brief How much a flat side faces the camera: 1 is head on, and below 0 it cannot be seen. */
 float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal);
 
-/** @brief Draw upside down below this height, fading out. As a reflection in a floor. */
-void scene3d_mirror (bool enabled, float floor_y);
+/** @brief Draw upside down below this height, as a reflection in a floor. It fades to the color of the floor, which goes from `far` at `horizon` to `near` at the lower end of the screen. */
+void scene3d_mirror_begin (float floor_y, int horizon, color_t far, color_t near);
+void scene3d_mirror_end (void);
 bool scene3d_is_mirrored (void);
 
 /** @brief Fill the screen with a gradient from `top` to `bottom` between two lines. */
