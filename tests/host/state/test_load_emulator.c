@@ -285,6 +285,7 @@ int main (void) {
         CHECK(was_loaded);
     }
     missing_chip = NULL;
+    has_look = false;
 
     // The buttons and the way to save are those of the emulator that starts.
     for (int i = 0; i < 4; i++) {
@@ -299,8 +300,7 @@ int main (void) {
         CHECK((strstr(shown, "Size of the picture") != NULL) == is_atomic && (strstr(shown, "Press Save") != NULL) == !is_atomic);
         CHECK((strstr(shown, "has its own saves") != NULL) == has_other);
     }
-    is_atomic = has_other = false;
-    has_look = has_emulator = false;
+    is_atomic = has_other = has_emulator = false;
 
     // The game is gone.
     is_there = false;
