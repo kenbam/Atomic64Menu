@@ -222,7 +222,7 @@ void pak_ui_progress (float progress, const char *message) {
     if ((uint32_t)TICKS_SINCE(last_draw) < (uint32_t)TICKS_FROM_MS(PROGRESS_INTERVAL)) {
         return;
     }
-    surface_t *display = display_try_get();
+    surface_t *display = canvas_try_get_display();
     if (display) {
         last_draw = TICKS_READ();
         canvas_begin(display);

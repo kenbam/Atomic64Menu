@@ -15,7 +15,7 @@ static mz_zip_archive_file_stat st;
 
 static size_t mz_zip_file_write_callback(void *pOpaque, mz_uint64 ofs, const void *pBuf, size_t n) {
     float progress = ofs / (float)st.m_uncomp_size;
-    surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
+    surface_t *d = (progress >= 1.0f) ? canvas_get_display() : canvas_try_get_display();
     n = fwrite(pBuf, 1, n, (FILE *)pOpaque);
     sound_poll_if_low();
 

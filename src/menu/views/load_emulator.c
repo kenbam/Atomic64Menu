@@ -370,7 +370,7 @@ static void draw (menu_t *menu, surface_t *d) {
 }
 
 static void draw_progress (float progress) {
-    surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
+    surface_t *d = (progress >= 1.0f) ? canvas_get_display() : canvas_try_get_display();
 
     if (d) {
         canvas_begin(d);

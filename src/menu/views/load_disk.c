@@ -634,7 +634,7 @@ static void draw_progress (float progress) {
     if (!done && (uint32_t)TICKS_SINCE(last_draw) < (uint32_t)TICKS_FROM_MS(50)) {
         return;
     }
-    surface_t *d = done ? display_get() : display_try_get();
+    surface_t *d = done ? canvas_get_display() : canvas_try_get_display();
 
     if (d) {
         last_draw = TICKS_READ();

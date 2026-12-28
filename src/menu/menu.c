@@ -457,7 +457,7 @@ void menu_run (boot_params_t *boot_params) {
         card_tasks_watch(menu);
         perf_trace_poll();
         heartbeat_poll(menu->mode);
-        surface_t *display = display_try_get();
+        surface_t *display = canvas_try_get_display();
         remote_end_step("wait");
 
         if (display != NULL) {

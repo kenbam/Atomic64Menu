@@ -22,6 +22,15 @@
 /** @brief Call it once, before the first frame. With an Expansion Pak it takes the memory for a third framebuffer and the background. */
 void canvas_init (void);
 
+/**
+ * @brief Use these instead of display_try_get and display_get.
+ *
+ * canvas_show() keeps a framebuffer that would only repeat what is on the screen, and it goes to whoever asks next.
+ * libdragon shows them in the order it gave them out, so nothing else would get on the screen before that one.
+ */
+surface_t *canvas_try_get_display (void);
+surface_t *canvas_get_display (void);
+
 /** @brief Use instead of rdpq_attach. */
 void canvas_begin (surface_t *display);
 
