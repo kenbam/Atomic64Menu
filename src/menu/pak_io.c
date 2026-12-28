@@ -200,6 +200,9 @@ static pak_err_t read_bank (transfer_t *t, int bank, uint8_t *data) {
 pak_err_t pak_io_read (int port, int first, int count, uint8_t *data, pak_progress_t progress, const char *message) {
     int blocks = count * PAGE_BLOCKS;
     transfer_t t = start(port, blocks, progress, message);
+    if (first + count <= PAK_BANK_PAGES) {
+        t.switches = false;     // The ID can be wrong about the banks, and then selecting one overwrites the first block
+    }
     pak_err_t err = pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
     for (int i = 0; i < blocks && err == PAK_OK; i++) {
         err = move_block(&t, (first * PAGE_BLOCKS) + i, data + (i * PAK_BLOCK_SIZE), false);
