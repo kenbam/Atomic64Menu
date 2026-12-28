@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #define FILE_BYTES   (4 * 1024 * 1024)
 
 static float before[15 * 64];       // Of the filter
+static float loudest = 0.0f;
 
 void mp3_filter_reset (void) {
     memset(before, 0, sizeof(before));
@@ -21,6 +23,11 @@ void mp3_filter_run (const float *bands, int channels, int16_t *out, int out_cha
     float work[(15 + 18) * 64] = { 0 }, copy[2 * 576];
     memcpy(work, before, sizeof(before));
     memcpy(copy, bands, channels * 576 * sizeof(float));
+    for (int i = 0; i < channels * 576; i++) {
+        // to_fixed() multiplies by 32768. More than 3e38 or a NaN would stop the console.
+        assert(fabsf(bands[i]) < 1e30f);
+        loudest = fmaxf(loudest, fabsf(bands[i]));
+    }
     for (int i = 0; i < 18; i += 2) {
         mp3d_synth(copy + i, out + 32 * channels * i, channels, work + i * 64);
     }
@@ -92,6 +99,6 @@ int main (void) {
     closedir(dir);
     free(song);
     assert(songs > 50 && pieces > 10000);
-    printf("%d songs, %ld frames, %ld pieces\n", songs, frames, pieces);
+    printf("%d songs, %ld frames, %ld pieces, the loudest value is %g\n", songs, frames, pieces, loudest);
     return 0;
 }
