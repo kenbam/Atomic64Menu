@@ -69,3 +69,4 @@ run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c sr
 run test_load_emulator src/menu/path.c src/menu/game_type.c
 run test_snes_header src/menu/snes_header.c
 run test_label_lines
+run test_look_labels -I tests/host/mock

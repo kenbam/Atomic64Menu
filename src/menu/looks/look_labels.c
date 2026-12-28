@@ -27,6 +27,7 @@ static struct {
 
 static uint32_t frame = 1, short_at = 0;
 static int made = 0, without_grid = 0;
+static bool gave_up = false;        // Nothing more to free, and it was not enough. Until the grid is closed.
 
 bool look_label_show (uint32_t key, area_t area) {
     for (int i = 0; i < LABELS; i++) {
@@ -62,7 +63,10 @@ static void free_oldest (void) {
     }
     if (oldest >= 0) {
         free_deferred(&labels[oldest].picture);
+        return;
     }
+    gave_up = true;
+    short_at = 0;
 }
 
 bool look_label_begin (uint32_t key, int width, int height) {
@@ -80,8 +84,10 @@ bool look_label_begin (uint32_t key, int width, int height) {
     if (!picture->buffer) {
         size_t size = width * height * 2;
         if (memory_left() < size + COVERS_KEEP_FREE || !memory_is_free(size + COVER_ROOM)) {
-            short_at = frame;
-            free_oldest();
+            if (!gave_up) {
+                short_at = frame;
+                free_oldest();
+            }
             return false;
         }
         *picture = surface_alloc(FMT_RGBA16, width, height);
@@ -129,6 +135,7 @@ void look_labels_poll (bool is_grid) {
     if (without_grid <= KEEP_FRAMES) {
         return;
     }
+    gave_up = false;
     for (int i = 0, freed = 0; i < LABELS && freed < FREE_PER_FRAME; i++) {
         if (labels[i].picture.buffer) {
             free_deferred(&labels[i].picture);
@@ -142,4 +149,6 @@ void look_labels_free (void) {
         surface_free(&labels[i].picture);
     }
     memset(labels, 0, sizeof(labels));
+    short_at = 0;       // The next look may not call look_labels_poll()
+    gave_up = false;
 }
