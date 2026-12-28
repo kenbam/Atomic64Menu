@@ -112,13 +112,69 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 
 ## Make it yours
 
-**Looks** change the whole menu. **Classic** is the fast, plain one. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. **Poster** prints the names in huge letters on the color of the box. All but Classic need an Expansion Pak. [All settings](docs/32_menu_settings.md)
+**Looks** change the whole menu. **Atomic** is the see-through plastic of the colored consoles. It takes the color of the game you select, and a new card starts with it. **Friday Night** is a video store on a Friday evening. **Poster** prints the names in huge letters on the color of the box. **Classic** is the fast, plain one. All but Classic need an Expansion Pak. [All settings](docs/32_menu_settings.md)
 
-| Friday Night | Atomic | Poster |
+| Atomic | Friday Night | Poster |
 | --- | --- | --- |
-| <img src="docs/images/friday.webp" alt="Friday Night: games on a wooden shelf like videotapes, then Discover."> | <img src="docs/images/atomic.webp" alt="Atomic: a list in see-through plastic that melts from one color to the next with each game, then Discover."> | <img src="docs/images/poster.webp" alt="Poster: huge letters on the color of the box. The whole screen changes with each game, then Discover."> |
-| <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> | <img src="docs/images/poster-game.webp" alt="The page of a game in Poster."> |
-| <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> | <img src="docs/images/poster-discover.webp" alt="Discover in Poster."> |
+| <img src="docs/images/atomic.webp" alt="Atomic: a list in see-through plastic that melts from one color to the next with each game, then Discover."> | <img src="docs/images/friday.webp" alt="Friday Night: games on a wooden shelf like videotapes, then Discover."> | <img src="docs/images/poster.webp" alt="Poster: huge letters on the color of the box. The whole screen changes with each game, then Discover."> |
+| <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> | <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/poster-game.webp" alt="The page of a game in Poster."> |
+| <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> | <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/poster-discover.webp" alt="Discover in Poster."> |
+
+<details>
+<summary>More of Atomic</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/atomic-files.webp" alt="A list of games in Atomic. The frame is blue for Mario Kart 64, with its cover and a short text on the right."> | <img src="docs/images/atomic-covers.webp" alt="A grid of covers in Atomic, with StarCraft 64 selected. The frame is purple."> |
+| <img src="docs/images/atomic-page.webp" alt="The page of Mischief Makers in Atomic. The frame is yellow."> | <img src="docs/images/atomic-options.webp" alt="The options of Paper Mario in Atomic, with the frame in orange."> |
+| <img src="docs/images/atomic-cheats.webp" alt="The cheats of GoldenEye 007 in Atomic, in a red frame."> | <img src="docs/images/atomic-start.webp" alt="The Start menu over a list of games, in a gray frame."> |
+| <img src="docs/images/atomic-playtime.webp" alt="Games sorted by playtime in Atomic, with the hours behind each name."> | <img src="docs/images/atomic-favorites.webp" alt="The favorites in Atomic, with Super Smash Bros. selected."> |
+| <img src="docs/images/atomic-search.webp" alt="The search in Atomic, with the letters M, A and R typed and the Mario games below."> | <img src="docs/images/atomic-settings.webp" alt="The settings in Atomic, in a gray frame. The look is Atomic."> |
+| <img src="docs/images/atomic-music.webp" alt="The music player in Atomic, in a purple frame, with the position in the song."> | <img src="docs/images/atomic-players.webp" alt="Who's playing? Four squares in different colors with a name each, in Atomic."> |
+
+</details>
+
+<details>
+<summary>Atomic in motion</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/atomic-grid.webp" alt="Moving over a grid of covers in Atomic. The color of the frame changes from game to game and ends in gray."> | <img src="docs/images/atomic-picker.webp" alt="Choosing a player in Atomic. The frame takes the color of each player."> |
+
+</details>
+
+<details>
+<summary>More of Friday Night</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/friday-files.webp" alt="A list of games in Friday Night, with Mario Kart 64 selected."> | <img src="docs/images/friday-covers.webp" alt="A grid of covers in Friday Night, with StarCraft 64 selected."> |
+| <img src="docs/images/friday-page.webp" alt="The page of Mischief Makers in Friday Night."> | <img src="docs/images/friday-cheats.webp" alt="The cheats of GoldenEye 007 in Friday Night."> |
+| <img src="docs/images/friday-start.webp" alt="The Start menu over a list of games in Friday Night."> | <img src="docs/images/friday-playtime.webp" alt="Games sorted by playtime in Friday Night, with the hours behind each name."> |
+
+</details>
+
+<details>
+<summary>More of Poster</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/poster-files.webp" alt="A list of games in Poster, with Mario Kart 64 selected."> | <img src="docs/images/poster-covers.webp" alt="A grid of covers in Poster, with StarCraft 64 selected."> |
+| <img src="docs/images/poster-page.webp" alt="The page of Mischief Makers in Poster."> | <img src="docs/images/poster-cheats.webp" alt="The cheats of GoldenEye 007 in Poster."> |
+| <img src="docs/images/poster-start.webp" alt="The Start menu over a list of games in Poster."> | <img src="docs/images/poster-playtime.webp" alt="Games sorted by playtime in Poster, with the hours behind each name."> |
+
+</details>
+
+<details>
+<summary>More of Classic</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/classic-files.webp" alt="A list of games in Classic, with Mario Kart 64 selected."> | <img src="docs/images/classic-covers.webp" alt="A grid of covers in Classic, with StarCraft 64 selected."> |
+| <img src="docs/images/classic-page.webp" alt="The page of Mischief Makers in Classic."> | <img src="docs/images/classic-cheats.webp" alt="The cheats of GoldenEye 007 in Classic."> |
+| <img src="docs/images/classic-start.webp" alt="The Start menu over a list of games in Classic."> | <img src="docs/images/classic-playtime.webp" alt="Games sorted by playtime in Classic, with the hours behind each name."> |
+
+</details>
 
 Classic has 13 color themes and background pictures.
 
