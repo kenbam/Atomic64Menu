@@ -191,6 +191,13 @@ static void frame (void) {
 }
 
 int main (void) {
+    // Lists only show a cartridge for what the page can start.
+    for (size_t i = 0; i < sizeof(systems) / sizeof(systems[0]); i++) {
+        char file[16];
+        snprintf(file, sizeof(file), "game.%s", systems[i].extension);
+        CHECK(game_type_get_system(file));
+    }
+
     search_ms = 23;
 
     // Every search gets a frame of its own, and no line about the save is shown before the page knows that the game can start.
