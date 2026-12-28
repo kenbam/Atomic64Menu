@@ -79,3 +79,4 @@ It leaves the old folders where they are. If a game has both, the menu shows the
 - **"This manual can't be read."** The file is damaged or was not copied completely. Copy it again.
 - **"This page can't be read."** The card had an error at this page. Press `A` to try again. The other pages still work.
 - **"This manual needs the Expansion Pak."** The manual is one of the older folders. Turn it into the new kind.
+- **"There is not enough memory for this manual."** With many games on the card, the console needs an Expansion Pak for manuals. If the memory is just enough, the manual opens, but its pages can't be made larger.
