@@ -306,8 +306,7 @@ typedef enum {
     PAK_IS_OURS,
 } pak_owner_t;
 
-static pak_err_t find_owner (const session_t *session, int port, const uint8_t *backup, pak_owner_t *owner) {
-    uint8_t page[PAK_PAGE_SIZE];
+static pak_err_t find_owner (const session_t *session, int port, const uint8_t *backup, uint8_t page[PAK_PAGE_SIZE], pak_owner_t *owner) {
     *owner = PAK_IS_OTHER;
     pak_err_t err = pak_io_read(port, 0, 1, page, NULL, NULL);
     if (err != PAK_OK) {
@@ -369,11 +368,14 @@ static pak_err_t save_virtual_pak (const session_t *session, open_pak_t *pak, co
     return pak_copy_keep(copy) ? PAK_OK : PAK_ERR_FILE_WRITE;
 }
 
-static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *backup_page, source_t *source, time_t now, pak_progress_t progress) {
+static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *page, const uint8_t *backup_page, source_t *source, time_t now, pak_progress_t progress) {
     open_pak_t pak;
     pak_copy_t copy;
     char damaged_path[PAK_BACKUP_PATH_LENGTH];
     pak_err_t err = open_pak_known(&pak, port, source->wanted_hashes.banks);
+    if (err == PAK_OK && memcmp(pak.header, page, PAK_PAGE_SIZE) != 0) {
+        err = PAK_ERR_CHANGED;
+    }
     if (err == PAK_OK && owner == PAK_IS_RESTORED) {
         // Only the first block may be another one.
         copy = (pak_copy_t) { .label = backup_page, .banks = pak.banks };
@@ -437,12 +439,13 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     for (int i = 0; i < 2 * PORT_COUNT; i++) {
         int port = i % PORT_COUNT;
         pak_owner_t owner;
+        uint8_t page[PAK_PAGE_SIZE];
         if (!pak_io_is_present(port)) {
             continue;
         }
-        err = find_owner(&session, port, backup_page, &owner);
+        err = find_owner(&session, port, backup_page, page, &owner);
         if (err == PAK_OK && owner == order[i / PORT_COUNT]) {
-            err = finish_with_pak(&session, port, owner, backup_page, &source, now, progress);
+            err = finish_with_pak(&session, port, owner, page, backup_page, &source, now, progress);
             if (owner == PAK_IS_OURS || err != PAK_ERR_CHANGED) {
                 result = err;
                 break;

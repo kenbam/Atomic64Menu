@@ -86,6 +86,17 @@ static void test_normal (int banks) {
     CHECK(launch() == PAK_OK && virtual_pak_is_pending(NULL) && !is_own(0));
     CHECK(virtual_pak_owns_label(sim[0].data));
     play(0);
+
+    // Counting the banks would write to the marker, also of a pak that the game broke.
+    sim_pak_t before = sim[0];
+    char path[256];
+    pak_change_t change = { .type = PAK_CHANGE_ERASE, .reason = "before erase" };
+    sim_writes = 0;
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_IN_USE);
+    memset(sim[0].data + 32, 0xFF, BANK / 2);
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_IN_USE && pak_backup_create(0, 0, path, NULL) == PAK_ERR_IN_USE);
+    CHECK(memcmp(sim[0].data, before.data, 32) == 0);
+    sim[0] = before;
     CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
 
     // The next time the progress is there, and in the other pak it isn't.

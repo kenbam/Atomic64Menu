@@ -51,6 +51,8 @@ bool pak_banks_start (const char *path, const pak_hashes_t *hashes, uint8_t *ban
 /** @brief Whether a file has exactly these banks. Reads all of it. */
 bool pak_banks_are_in (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data);
 
+#define PAK_ALL_BANKS   (-1)
+
 /** @brief A pak in a controller, with memory for its header and one bank. */
 typedef struct {
     int port;
@@ -63,7 +65,7 @@ typedef struct {
 /**
  * @brief Read the header of a pak. Call open_pak_close() also after an error.
  *
- * @param at_least Fail if the pak has fewer banks, and use at least these.
+ * @param at_least Fail if the pak has fewer banks, and use at least these. PAK_ALL_BANKS for all that it has.
  */
 pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least);
 

@@ -489,14 +489,8 @@ static pak_err_t get_wanted_bank (void *context, int bank, const uint8_t *curren
 
 pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, char path[PAK_BACKUP_PATH_LENGTH], pak_progress_t progress) {
     path[0] = '\0';
-    int needed = change->type == PAK_CHANGE_REPLACE ? change->banks : 0;
-    if (change->type == PAK_CHANGE_ERASE) {
-        // A large pak that was used as a small one gets its full size back.
-        pak_err_t err = pak_io_count_banks(port, &needed);
-        if (err != PAK_OK) {
-            return err;
-        }
-    }
+    // Erasing gives a large pak that was used as a small one its full size back.
+    int needed = change->type == PAK_CHANGE_ERASE ? PAK_ALL_BANKS : change->type == PAK_CHANGE_REPLACE ? change->banks : 0;
 
     open_pak_t pak;
     wanted_t *wanted = NULL;

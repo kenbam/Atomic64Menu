@@ -423,6 +423,20 @@ static void test_failing_card (int banks, const uint8_t *restored) {
     }
 }
 
+/** The header claims four banks, but there is only one. */
+static void test_erase_wrong_size (void) {
+    clear_backups();
+    sim_reset();
+    sim_insert(0, 1);
+    static uint8_t claims_four[4 * BANK];
+    pak_image_format(claims_four, 4, (uint8_t[24]){1});
+    memcpy(sim[0].data, claims_four, BANK);
+    memcpy(before, sim[0].data, BANK);
+    pak_change_t change = { .type = PAK_CHANGE_ERASE, .reason = "before erase" };
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && file_has(path, before, BANK));
+    CHECK(pak_image_list(sim[0].data, &contents) && contents.banks == 1 && contents.count == 0);
+}
+
 /** Whole paks, in memory for one bank at a time, with an error in the middle of each step. */
 static void test_banks (int banks) {
     static uint8_t restored[4 * BANK], saved[4 * BANK];
@@ -587,5 +601,6 @@ int main (void) {
     for (int banks = 1; banks <= 4; banks *= 2) {
         test_banks(banks);
     }
+    test_erase_wrong_size();
     return 0;
 }

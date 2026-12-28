@@ -12,6 +12,7 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/safe_file.h"
+#include "virtual_pak.h"
 
 
 static void add_hash (pak_hashes_t *hashes, const uint8_t *bank_data) {
@@ -115,7 +116,11 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
     }
     int used = pak_image_banks(first);
     int banks = used > at_least ? used : at_least;
-    if (used == 0 || at_least > used) {
+    if (used == 0 || at_least > used || at_least == PAK_ALL_BANKS) {
+        // Counting changes the label for a moment, and that is how a virtual pak is found.
+        if (virtual_pak_owns_label(first)) {
+            return PAK_ERR_IN_USE;
+        }
         int real;
         err = pak_io_count_banks(port, &real);
         if (err != PAK_OK) {
@@ -124,12 +129,14 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
         if (at_least > real) {
             return PAK_ERR_TOO_SMALL;
         }
-        if (used == 0) {
+        if (used == 0 || at_least == PAK_ALL_BANKS) {
             banks = real;
         }
     }
     err = open_pak_known(pak, port, banks);
-    return err == PAK_OK && pak_image_banks(pak->header) > banks ? PAK_ERR_CHANGED : err;
+    // A broken pak can claim more banks than it has. That one can still be erased.
+    bool has_more = err == PAK_OK && at_least != PAK_ALL_BANKS && pak_image_banks(pak->header) > banks;
+    return has_more ? PAK_ERR_CHANGED : err;
 }
 
 void open_pak_close (open_pak_t *pak) {
