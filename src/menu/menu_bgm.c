@@ -35,6 +35,7 @@ static uint64_t search_at_ms = 0;
 static size_t next_choice = 0;
 static bool read_failed = false;        // During the search
 static bool from_playlist = false;      // The song that is loaded
+static char old_song[64] = "";          // What to do with one that was left out
 
 /** The songs to try, best first. */
 static const char *get_choice (const menu_t *menu, size_t choice) {
@@ -50,6 +51,11 @@ static void start_search (uint32_t delay_ms) {
     search_at_ms = get_ticks_ms() + delay_ms;
     next_choice = 0;
     read_failed = false;
+    old_song[0] = '\0';
+}
+
+const char *menu_bgm_get_old_song (void) {
+    return old_song[0] ? old_song : NULL;
 }
 
 static void close_player (void) {
@@ -86,6 +92,9 @@ static mp3player_err_t load_song (const menu_t *menu, const char *file) {
         return MP3PLAYER_ERR_NO_FILE;
     }
     err = load_file(path);
+    if (err == MP3PLAYER_ERR_OLD_FILE) {
+        snprintf(old_song, sizeof(old_song), "Convert again: %s", file_basename(path));
+    }
     char *extension = strrchr(path, '.');
     if (err != MP3PLAYER_OK && extension && strcasecmp(extension, ".wav64") == 0) {
         // The file it was converted from usually sits next to it.

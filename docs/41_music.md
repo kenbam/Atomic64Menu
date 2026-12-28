@@ -20,7 +20,15 @@ A song that can't be played is left out. If you choose it yourself, the menu say
 Press `R` in the player, or press `Start`, open **Settings**, turn on **Music** and choose the file.
 **Automatic** plays the file `menu` or `bgm` from that folder. A [playlist](./20_playlists.md) can have music of its own.
 
-An MP3 with 32 kHz and 48 to 64 kbps is easy on the console. WAV64 needs less work to play and more space. The menu skips WAV64 files above 48 kHz.
+WAV64 keeps the menu smoother than MP3 and needs more space. This is how fast a cartridge zooms with an Expansion Pak and the look Atomic:
+
+| Song | Frames per second |
+| --- | --- |
+| WAV64, 32 kHz, stereo | 56 to 60 |
+| MP3, 22 kHz, mono, 64 kbps | 54 to 60 |
+| MP3, 32 kHz, stereo, 48 kbps | 48 to 60 |
+
+The menu skips WAV64 files above 48 kHz.
 
 `tools/sc64/menu_assets.sh` prepares music on a computer with `ffmpeg`:
 

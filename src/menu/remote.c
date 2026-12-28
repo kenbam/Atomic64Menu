@@ -76,7 +76,6 @@ static struct {
     uint32_t cpu_us;            // All work of the CPU, with waiting for the RSP and the card
     uint32_t drawing_us;        // The RDP had something to do
     uint32_t pipe_us;           // The RDP was drawing, and not waiting for commands or memory
-    uint32_t underruns;
     struct {
         const char *name;
         uint32_t us;
@@ -98,6 +97,7 @@ static uint32_t part_start = 0;
 /** Lines to send at the next mark. Sending one takes some milliseconds, which would make frames late. */
 static char notes[16 * 1024];
 static int notes_length = 0;
+static uint32_t printed_underruns = 0;    // Also those between two segments belong to one
 
 static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
@@ -158,7 +158,15 @@ void remote_add_step (const char *line) {
     steps[(first + count++) % STEPS_MAX] = step;
 }
 
+/** A picture or the lines of a segment stop the menu for up to half a second. The buffer holds more than that, but only when it is full. */
+static void fill_music (void) {
+    for (int i = 0; i < 64; i++) {
+        sound_poll();
+    }
+}
+
 static void send_picture (const char *name) {
+    fill_music();
     rspq_wait();
     // The register itself is one line further in every other field, because the picture is interlaced.
     uint32_t address = vi_read(VI_ORIGIN) & 0x00FFFFFF;
@@ -223,6 +231,7 @@ static void print_pads (void) {
 static void print_segment (void) {
     // The 32-bit counter only lasts 91 seconds.
     uint32_t ms = get_ticks_ms() - segment.start_ms;
+    fill_music();
     int frames = segment.frames ? segment.frames : 1;
     char views[160] = "";
     for (int i = 0, length = 0; i < VIEWS_MAX && segment.views[i].name && length < (int)sizeof(views); i++) {
@@ -231,7 +240,8 @@ static void print_segment (void) {
     debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu views%s\n", segment.name,
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
-        (unsigned long)(sound_get_underruns() - segment.underruns), views);
+        (unsigned long)(sound_get_underruns() - printed_underruns), views);
+    printed_underruns = sound_get_underruns();
     print_steps(frames);
     print_pads();
     if (song[0]) {
@@ -277,7 +287,6 @@ static void start_segment (const char *name) {
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
     segment.last_frame = frame_start = now;
-    segment.underruns = sound_get_underruns();
     strcpy(segment.name, name);
 }
 
@@ -462,6 +471,7 @@ void remote_update (void) {
         first = (first + 1) % STEPS_MAX;
         if (--count == 0) {
             print_pads();
+            debugf("TOTAL underruns=%lu\n", (unsigned long)sound_get_underruns());
             debugf("REMOTE done\n");
         }
     }

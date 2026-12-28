@@ -61,6 +61,7 @@ static int ranked_entries = 0;
 static int next_candidate = 0;
 static uint64_t found_keys = 0;
 static int next_selected = 0;
+static bool keeps_selected = false;     // The search is for the same letters again
 static int missing_count = 0;           // Of the library, when the search started
 static menu_mode_t return_mode = MENU_MODE_BROWSER;
 static int key_row = 0;
@@ -208,9 +209,9 @@ static bool is_from_this_region(const library_game_t *game) {
 }
 
 /** How well a game matches, 0 if it does not. Even if the name starts with the query. */
-static uint8_t rank_game(int game) {
+static uint8_t rank_game(int game, bool even_if_missing) {
     const library_game_t *info = library_index_get(game);
-    if (library_check_is_missing(game)) {
+    if (library_check_is_missing(game) && !even_if_missing) {
         return 0;
     }
     const char *title = library_index_text(info->title);
@@ -286,6 +287,11 @@ static bool is_one_game(void) {
 /** Sort by rank, the games the player knows first. */
 static void show_results(void) {
     int candidates = ranked_games + ranked_entries;
+    bool keeps = keeps_selected && in_results && selected < result_count;
+    int kept = keeps ? results[selected] : 0;
+    if (keeps && kept >= 0 && kept < ranked_games) {
+        ranks[kept] = rank_game(kept, true);    // Even if it is gone from the card, or A could open the next one
+    }
     free(results);
     result_count = 0;
     results = malloc((candidates + 1) * sizeof(*results));
@@ -309,6 +315,9 @@ static void show_results(void) {
     free(ranks);
     ranks = NULL;
     selected = next_selected < result_count ? next_selected : result_count > 0 ? result_count - 1 : 0;
+    for (int i = 0; keeps && i < result_count; i++) {
+        selected = results[i] == kept ? i : selected;
+    }
     left_at = !in_results && was_typed && is_one_game() ? ui_clock_ticks() : 0;
     in_results = result_count > 0 && (in_results || left_at);
     was_typed = false;
@@ -323,6 +332,7 @@ static void start_search(menu_t *menu, int row) {
     next_candidate = 0;
     found_keys = 0;
     next_selected = row;
+    keeps_selected = false;
     missing_count = library_check_missing_count();
     free(ranks);
     ranks = malloc(ranked_games + ranked_entries + 1);
@@ -335,13 +345,14 @@ static void start_search(menu_t *menu, int row) {
 static void continue_search(menu_t *menu, bool to_the_end) {
     uint64_t start = get_ticks_us();
     if (missing_count != library_check_missing_count() || ranked_entries != menu->browser.entries) {
-        start_search(menu, selected);
+        start_search(menu, ranks ? next_selected : selected);
+        keeps_selected = true;
     }
     while (ranks && (to_the_end || get_ticks_us() - start < SEARCH_US)) {
         int end = next_candidate + 16;
         for (; next_candidate < end && next_candidate < ranked_games + ranked_entries; next_candidate++) {
             if (next_candidate < ranked_games) {
-                ranks[next_candidate] = rank_game(next_candidate);
+                ranks[next_candidate] = rank_game(next_candidate, false);
                 continue;
             }
             // The library has the other games. Folders and files only show up once there is something to look for.
@@ -412,6 +423,9 @@ char *browser_search_get_selected_rom(menu_t *menu) {
 static bool open_result(menu_t *menu) {
     if (results[selected] >= 0) {
         discover_open_game(menu, results[selected]);
+        if (library_check_is_missing(results[selected])) {
+            start_search(menu, selected);   // The player was told, so it can go
+        }
         return true;
     }
     menu->browser.selected = -1 - results[selected];
@@ -484,10 +498,14 @@ bool browser_search_process(menu_t *menu) {
     if (!search_active) {
         return false;
     }
+    bool was_in_results = in_results && selected < result_count;
+    int shown = was_in_results ? results[selected] : 0;
     continue_search(menu, actions_any(menu));
     if (menu->actions.settings) {
         leave(menu);
         sound_play_effect(SFX_EXIT);
+    } else if (was_in_results && (!in_results || results[selected] != shown)) {
+        return true;    // The button was for a game that isn't selected any more
     } else if (in_results) {
         return process_results(menu);
     } else {

@@ -29,8 +29,10 @@
 	- Controller Paks: large ones no longer need much free memory, and playing a virtual pak keeps the other paks in a file with four.
 	- When the memory runs out, the menu no longer calls a save damaged or a list too long.
 	- Games start with the video settings of a console that was just switched on.
+	- Discover and the search no longer change under your selection while the menu still looks for games.
 	- With a slow card, the music had gaps in the first seconds.
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
+	- Mono songs that an older version of audioconv64 made play as menu music again. The settings say when a song has to be converted again.
 
 ## 1.1.0
 
@@ -51,6 +53,7 @@
 
 - **Fixed**
 	- A stuck button on one controller no longer blocks the menu for the others.
+	- In Poster, the texts of empty tabs are shorter, so they fit.
 	- Without an Expansion Pak, a long text file could stop the menu.
 	- When there is not enough memory for a folder, the menu says so. It said that the card needs a check.
 	- The menu could halt the graphics processor in the middle of a jump, and a game would then start wrong. It was shown with a test program, and never seen in a game.

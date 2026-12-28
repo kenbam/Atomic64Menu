@@ -5,6 +5,7 @@
 #include "host.h"
 #include "libdragon.h"
 #include "menu/song_file.h"
+#include "menu/wav64_file.h"
 
 #define SOUND_START 128
 #define SOUND_SIZE  4096
@@ -64,10 +65,30 @@ static void read_and_check (int position, int length, int there) {
     CHECK(out[length] == 0xAA);
 }
 
+static uint8_t old_song[1200];
+static bool is_old_song;
+
+/** An old song: libdragon sees the new header, and after it the sound that comes after the old one. */
+static void read_old_song (void) {
+    uint8_t header[WAV64_NEW_HEADER_SIZE], out[1024];
+    int start = wav64_file_convert_header(old_song, header);
+    int length = sizeof(old_song) - start;
+    CHECK(start > 0 && songs->read(opened, out, 32) == 32 && memcmp(out, header, 32) == 0);
+    CHECK(songs->read(opened, out, sizeof(header) - 32) == sizeof(header) - 32 && memcmp(out, &header[32], sizeof(header) - 32) == 0);
+    CHECK(songs->read(opened, out, length) == length && memcmp(out, &old_song[start], length) == 0);
+    CHECK(songs->lseek(opened, sizeof(header) - 4, SEEK_SET) == sizeof(header) - 4);
+    CHECK(songs->read(opened, out, 8) == 8 && memcmp(out, &header[sizeof(header) - 4], 4) == 0 && memcmp(&out[4], &old_song[start], 4) == 0);
+    CHECK(songs->lseek(opened, 0, SEEK_END) == (int)sizeof(header) + length && !song_file_has_failed());
+}
+
 /** The reads of the real one: the header, a look at what follows, a step back, and all of that. */
 void wav64_open (wav64_t *wav64, const char *path) {
     opened = songs->open((char *)path, O_RDONLY);
     CHECK(opened);
+    if (is_old_song) {
+        read_old_song();
+        return;
+    }
     card_is_dead = card_is_dead || wav64->card_dies_in_open;
     read_and_check(0, 32, 32);
     uint8_t look[12];
@@ -84,6 +105,20 @@ static void write_song (int size) {
     memcpy(&file[24], (uint8_t[]){ 0, 0, 0, SOUND_START }, 4);
     FILE *f = fopen("song.wav64", "wb");
     CHECK(f && fwrite(file, 1, size, f) == (size_t)size && fclose(f) == 0);
+}
+
+static void write_old_song (int version, int size) {
+    int start = version == 4 ? 244 : 252;
+    for (int i = 0; i < (int)sizeof(old_song); i++) {
+        old_song[i] = i < 32 ? 0 : expected(i);
+    }
+    memcpy(old_song, "WV64", 4);
+    memcpy(&old_song[4], (uint8_t[]){ version, 1, 1, 16 }, 4);
+    old_song[23] = start;
+    old_song[28] = 4;
+    old_song[29] = 2;
+    FILE *f = fopen("song.wav64", "wb");
+    CHECK(f && fwrite(old_song, 1, size, f) == (size_t)size && fclose(f) == 0);
 }
 
 static mp3player_err_t open_song (wav64_t *wav64) {
@@ -138,6 +173,25 @@ int main (void) {
     memory_is_full = true;
     CHECK(open_song(&wav64) == MP3PLAYER_ERR_OUT_OF_MEM && open_files == 0);
     memory_is_full = false;
+
+    for (int version = 4; version <= 6; version++) {
+        is_old_song = true;
+        write_old_song(version, sizeof(old_song));
+        CHECK(open_song(&wav64) == MP3PLAYER_OK);
+        CHECK(songs->close(opened) == 0 && open_files == 0);
+        for (int i = 0; i < 2; i++) {
+            reads_left = i;
+            CHECK(open_song(&wav64) == MP3PLAYER_ERR_IO && open_files == 0);
+            card_is_dead = false;
+        }
+        reads_left = -1;
+        memory_is_full = true;
+        CHECK(open_song(&wav64) == MP3PLAYER_ERR_OUT_OF_MEM && open_files == 0);
+        memory_is_full = false;
+        write_old_song(version, 200);
+        CHECK(open_song(&wav64) != MP3PLAYER_OK && open_files == 0);
+        is_old_song = false;
+    }
 
     // Cut off in the header
     write_song(20);

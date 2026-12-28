@@ -62,6 +62,8 @@ static const struct { const char *path, *title; int best; } games[] = {
 
 static int opened = -1;
 static uint32_t ticks = 100;
+static bool missing[GAMES];
+static int missing_games = 0;
 
 static bool browser_entry_is_game(const entry_t *entry) { return false; }
 static int discover_find_game(const char *path, const char *id) { return -1; }
@@ -77,8 +79,8 @@ const library_game_t *library_index_get(int game) {
     return &info[game];
 }
 void library_index_tell_apart(int game, bool in_brackets, char *text, size_t size) { }
-bool library_check_is_missing(int game) { return false; }
-int library_check_missing_count(void) { return 0; }
+bool library_check_is_missing(int game) { return missing[game]; }
+int library_check_missing_count(void) { return missing_games; }
 playtime_entry_t *playtime_get_if_cached(playtime_db_t *db, const char *path) { return NULL; }
 uint32_t ui_clock_ticks(void) { return ticks; }
 bool menu_is_tab(menu_mode_t mode) { return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY; }
@@ -165,6 +167,38 @@ int main(void) {
     CHECK(result_count == 3 && !in_results);
     CHECK(PRESS(options) && in_results);
     CHECK(PRESS(enter) && opened >= 0);
+
+    // Games turn out to be gone while the results are on the screen. The selected one stays, and A opens it.
+    open_search("KA");
+    CHECK(PRESS(options) && PRESS(go_down) && in_results && selected == 1);
+    int before = results[1];
+    missing[results[0]] = true;
+    missing_games = 1;
+    wait(3);
+    CHECK(result_count == 2 && results[selected] == before);
+    missing[before] = true;
+    missing_games = 2;
+    wait(3);
+    CHECK(result_count == 2 && results[selected] == before);
+    CHECK(PRESS(enter) && opened == before);
+    // The menu said that it is gone. A does nothing until the other results are on the screen.
+    opened = -1;
+    CHECK(PRESS(enter) && opened == -1 && in_results);
+    CHECK(result_count == 1 && results[0] != before);
+    CHECK(PRESS(enter) && opened == results[0]);
+
+    // It was the only one, so A must not type a letter either.
+    memset(missing, 0, sizeof(missing));
+    missing_games = 0;
+    open_search("P");
+    wait(20);
+    missing[results[0]] = true;
+    missing_games = 1;
+    CHECK(PRESS(enter) && opened == 3);
+    opened = -1;
+    CHECK(PRESS(enter) && opened == -1 && result_count == 0 && !strcmp(query, "P"));
+    memset(missing, 0, sizeof(missing));
+    missing_games = 0;
 
     // Up, down, left, right, R and B lead from the only game back to the letters.
     for (int i = 0; i < 6; i++) {
