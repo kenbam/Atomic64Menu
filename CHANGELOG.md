@@ -6,7 +6,7 @@
 	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
 
 - **Better**
-	- The grid in Atomic and Poster stays at 60 pictures a second with games that have no cover.
+	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
 
 ## 1.2.0
 
