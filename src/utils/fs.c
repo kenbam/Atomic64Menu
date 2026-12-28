@@ -288,6 +288,7 @@ directory_result_t directory_open_at(directory_t *directory, const char *path, u
     size_t length = strlen(path);
     listing_t *listing = malloc(sizeof(listing_t) + length + 1);
     if (!listing) {
+        errno = ENOMEM;
         return DIRECTORY_ERROR;
     }
     memcpy(listing->path, path, length + 1);

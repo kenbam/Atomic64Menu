@@ -607,5 +607,5 @@ const look_t look_friday = {
     .fact = LOOK_TYPE(BODY, RED_INK), .body = LOOK_TYPE(HAND, INK, .spacing = -5),
     .session = LOOK_TYPE(BODY, RED_INK, .upper = true),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .bar_stiffness = 640, .bar_damping = 33,
+    .bar_stiffness = 1200, .bar_damping = 70,
 };

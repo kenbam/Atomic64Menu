@@ -23,11 +23,13 @@ typedef struct {
 typedef struct { int width, height; } screen_t;
 typedef struct { int x0, y0, x1, y1; } area_t;
 typedef struct { int palette; } rdpq_tileparms_t;
+typedef struct { int style_id, width, height, align, wrap; } rdpq_textparms_t;
 #define surface_t                       screen_t
 #define surface_make(pixels, format, w, h, stride) ((screen_t) { w, h })
 #define PhysicalAddr(pixels)            (pixels)
 #define RGBA32(r, g, b, a)              (0)
 enum { TILE0, TILE4 = 4 };
+enum { STL_DEFAULT, ALIGN_RIGHT, WRAP_ELLIPSES };
 #define rdpq_set_texture_image_raw(...) ((void)0)
 #define rdpq_load_tile(...)             ((void)0)
 #define rdpq_mode_tlut(...)             ((void)0)
@@ -44,7 +46,7 @@ enum { TILE0, TILE4 = 4 };
 #define canvas_begin(display)           ((void)0)
 #define canvas_show()                   ((void)0)
 #define canvas_fill(...)                ((void)0)
-#define canvas_line(style, align, x, y, width, text, more) ((void)(text), (void)(x), (void)(y))
+#define canvas_text(parms, x, y, text, length) ((void)(parms), (void)(text), (void)(x), (void)(y))
 #define ui_components_box_draw(...)     ((void)0)
 #define ui_components_loader_draw(...)  ((void)0)
 #define ui_components_messagebox_draw(...) ((void)0)
@@ -63,7 +65,9 @@ static int pictures_drawn, errors;
 static bool is_restored = true;
 
 static uint64_t get_ticks_ms (void) { return now; }
-bool is_memory_expanded (void) { return true; }
+static bool has_expansion = true;
+static int lines_free;     // Without an Expansion Pak
+bool is_memory_expanded (void) { return has_expansion; }
 static void menu_show_error (menu_t *menu, const char *text) { errors++; }
 
 static void rdpq_texture_rectangle_scaled (int tile, float x0, float y0, float x1, float y1, float s0, float t0, float s1, float t1) {
@@ -98,6 +102,7 @@ int manual_file_start (void) { return 0; }
 bool manual_file_is_old (void) { return false; }
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return &pictures[part]; }
 void manual_cache_clear (void) {}
+int manual_cache_reserve (int lines) { return MIN(lines_free, ((lines + BLOCK_IMAGE_SIZE - 1) / BLOCK_IMAGE_SIZE) * BLOCK_IMAGE_SIZE); }
 int manual_cache_band_height (const manual_picture_t *picture) { return BLOCK_IMAGE_SIZE; }
 void manual_cache_begin (void) {}
 bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) { return is_loaded && (sheet != 1 || bands_loaded == 100); }
@@ -196,6 +201,29 @@ int main (void) {
         }
     }
     CHECK(place.sheet == 2 && place.page == 1 && at_end && errors == 0);
+
+    // Without an Expansion Pak there can be room for any page, only for whole sheets, or for nothing.
+    has_expansion = false;
+    for (int bands = 6; bands <= 9; bands++) {
+        lines_free = bands * BLOCK_IMAGE_SIZE;
+        open_manual();
+        CHECK((errors == 1) == (bands == 6));
+        errors = 0;
+        if (bands == 6) {
+            continue;
+        }
+        frame();
+        PRESS(options);
+        CHECK(place.zoom == (bands == 7 ? ZOOM_SHEET : ZOOM_PAGE));
+        if (bands > 7) {
+            PRESS(back);
+        }
+        for (int i = 0; i < 4; i++) {
+            PRESS(enter);
+        }
+        CHECK(bands != 7 || (place.sheet == 2 && place.zoom == ZOOM_SHEET && at_end));
+        CHECK(errors == 0);
+    }
     path_free(menu.manual.path);
     return 0;
 }

@@ -16,16 +16,27 @@ static bool is_card_there = true, has_expansion = true;
 static int opened, started, missing_sheet;
 static size_t largest_piece = 1 << 20;     // Of the free memory
 static int large_left = 100;               // Pieces of more than 32 KB
+static size_t bytes_left = 1 << 30;
 static bool has_idle_time;                 // Between two frames
 static int frame_count;
 
 #define LOOK_H__
-static bool look_make_room (void) { return false; }
+static int room, taken_before_room;        // Steps of look_make_room() that are left
+static int taken;
+static bool look_make_room (void) {
+    taken_before_room += taken;
+    return room > 0 && room--;
+}
 static void rspq_wait (void) {}
 static void *malloc_uncached_aligned (int align, size_t size) {
     if (size > largest_piece || (size > 32 * 1024 && large_left-- <= 0)) {
         return NULL;
     }
+    if (bytes_left < size) {
+        return NULL;
+    }
+    bytes_left -= size;
+    taken++;
     return memalign(align, size);
 }
 static void free_uncached (void *data) { free(data); }
@@ -34,8 +45,22 @@ static void free_uncached (void *data) { free(data); }
 bool is_memory_expanded (void) { return has_expansion; }
 size_t memory_left (void) { return 4 << 20; }
 
-int64_t async_file_get_size (async_file_t *async) { return 0; }
-bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) { return is_card_there; }
+/* A new manual. Its pages are as wide and as high as they get. */
+static struct {
+    uint32_t magic;
+    uint16_t version, sheets;
+    uint32_t table_size, checksum;
+    struct { uint32_t offset; uint16_t width, height; } pictures[SHEETS * MANUAL_PICTURES];
+} widest = { .magic = 0x4D414E4C, .version = 1, .sheets = SHEETS, .table_size = sizeof(widest.pictures) };
+static bool is_new;
+
+int64_t async_file_get_size (async_file_t *async) { return 1 << 20; }
+bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
+    if (is_new) {
+        memcpy(out, (uint8_t *)&widest + offset, size);
+    }
+    return is_card_there;
+}
 void async_file_cancel (async_file_t *async) { async->size = 0; if (current.async == async) { current.async = NULL; } }
 void async_file_close (async_file_t *async) { async_file_cancel(async); }
 
@@ -66,7 +91,7 @@ background_read_state_t async_file_poll (async_file_t *async) {
 }
 
 bool async_file_open_path (async_file_t *async, const char *path) {
-    int sheet = atoi(strrchr(path, '/') + 1) - 1;
+    int sheet = is_new ? 0 : atoi(strrchr(path, '/') + 1) - 1;
     memset(async, 0, sizeof(*async));
     opened++;
     return is_card_there && sheet != missing_sheet;
@@ -195,7 +220,38 @@ int main (void) {
 
     // The widest strip that a file may have fits in the small buffers.
     has_expansion = false;
-    manual_picture_t widest = { .strip_lines = BLOCK_IMAGE_SIZE, .strip_bytes = MANUAL_STRIP_BYTES_MAX };
-    CHECK(manual_cache_band_height(&widest) == BLOCK_IMAGE_SIZE);
+    manual_picture_t wide = { .strip_lines = BLOCK_IMAGE_SIZE, .strip_bytes = MANUAL_STRIP_BYTES_MAX };
+    CHECK(manual_cache_band_height(&wide) == BLOCK_IMAGE_SIZE);
+
+    // Without an Expansion Pak, room is made before the first band is taken. Then any part of any page fits.
+    room = 2;
+    taken = taken_before_room = 0;
+    CHECK(manual_cache_reserve(432 + BLOCK_IMAGE_SIZE) == 8 * BLOCK_IMAGE_SIZE && taken == 8 && taken_before_room == 0 && room == 0);
+    bytes_left = 0;     // Whatever happens later
+    is_new = true;
+    for (int i = 0; i < SHEETS * MANUAL_PICTURES; i++) {
+        widest.pictures[i].width = MANUAL_WIDTH_MAX;
+        widest.pictures[i].height = i % MANUAL_PICTURES == MANUAL_SHEET ? 432 : 1024;
+    }
+    widest.checksum = 2166136261u;
+    for (uint32_t *word = (uint32_t *)widest.pictures; word < (uint32_t *)(widest.pictures + SHEETS * MANUAL_PICTURES); word++) {
+        widest.checksum = (widest.checksum ^ *word) * 16777619u;
+    }
+    CHECK(manual_file_open("widest.manual"));
+    for (int y = 0; y <= 1024 - 432; y += 7) {
+        complete = false;
+        for (int i = 0; i < FRAMES && !complete; i++) {
+            manual_cache_begin();
+            complete = manual_cache_want(y % 3, MANUAL_PAGE, y, y + 432, MANUAL_NEEDED);
+            manual_cache_want(y % 3, MANUAL_PAGE, 0, 1023, MANUAL_LATER);
+            CHECK(manual_cache_poll() == MANUAL_CACHE_OK);
+        }
+        CHECK(complete);
+    }
+    // There is only room for a whole sheet.
+    bytes_left = 7 * MANUAL_STRIP_BYTES_MAX;
+    CHECK(manual_cache_reserve(432 + BLOCK_IMAGE_SIZE) == 7 * BLOCK_IMAGE_SIZE);
+    manual_cache_clear();
+    manual_file_close();
     return 0;
 }

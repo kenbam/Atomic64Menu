@@ -35,6 +35,15 @@ void manual_cache_clear (void);
 /** @brief Lines per band of a picture. */
 int manual_cache_band_height (const manual_picture_t *picture);
 
+/**
+ * @brief Without an Expansion Pak: free what is not on the screen, and take the memory for the pictures while it is in large pieces.
+ *
+ * Later there may be enough of it, but only in small pieces. Call it before the first picture, and look_made_room() at the end.
+ *
+ * @return How many lines fit, if they start with a band.
+ */
+int manual_cache_reserve (int lines);
+
 /** @brief Start the list for this frame. */
 void manual_cache_begin (void);
 

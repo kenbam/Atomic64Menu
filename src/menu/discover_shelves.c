@@ -174,6 +174,20 @@ static void shelf_add_random (shelf_t *shelf, uint8_t *weights, int games, uint3
     }
 }
 
+static bool is_for_players (const library_game_t *game, int players) {
+    return game->players_min <= players && game->players_max >= players;
+}
+
+bool discover_has_suggestion (int players) {
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        if (game->suggest > 0 && game->best == i && !library_check_is_missing(i) && (players == 0 || is_for_players(game, players))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
@@ -182,7 +196,7 @@ shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip
     }
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
-        if (game->best == i && !library_check_is_missing(i) && game->players_min <= players && game->players_max >= players
+        if (game->best == i && !library_check_is_missing(i) && is_for_players(game, players)
             && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
         }

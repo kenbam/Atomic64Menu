@@ -48,6 +48,9 @@ played_list_t *discover_get_played (const playtime_db_t *playtime, const bookkee
 /** @brief The games played last. */
 shelf_t discover_continue (const played_list_t *played);
 
+/** @brief Whether there is any game that can be suggested for this many players. 0 for any number. */
+bool discover_has_suggestion (int players);
+
 /**
  * @brief A few games of different kinds for this many players.
  *
