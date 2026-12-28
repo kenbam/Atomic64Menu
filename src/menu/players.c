@@ -426,7 +426,7 @@ bool players_is_settled (void) {
 
 void players_get_path_of (int player, const char *name, char *out, size_t size) {
     const char *folder = list.players[player].folder;
-    snprintf(out, size, "%s%s%s/%s", prefix, folder[0] ? MENU_DIR_PLAYERS "/" : "menu", folder, name);
+    snprintf(out, size, "%s%s%s/%s", prefix, folder[0] ? MENU_DIR_PLAYERS "/" : MENU_DIR, folder, name);
 }
 
 void players_get_path (const char *name, char *out, size_t size) {

@@ -14,13 +14,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "menu_paths.h"
 #include "game_name.h"
 #include "library_check.h"
 #include "library_index.h"
 #include "path.h"
 #include "utils/hash.h"
 
-#define INDEX_FILE      "menu/library.idx"
+#define INDEX_FILE      MENU_DIR "/library.idx"
 #define INDEX_MAGIC     (0x4C494231)    /**< "LIB1" */
 #define MAX_GAMES       (8192)
 #define MAX_FACTS_SIZE  (64)

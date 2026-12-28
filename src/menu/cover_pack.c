@@ -16,6 +16,7 @@
 
 #include <libdragon.h>
 
+#include "menu_paths.h"
 #include "cover_pack.h"
 #include "flashcart/background_load.h"
 #include "flashcart/rom_preload.h"
@@ -25,7 +26,7 @@
 #include "utils/fs.h"
 #include "utils/utils.h"
 
-#define PACK_FILE       "menu/covers.pack"
+#define PACK_FILE       MENU_DIR "/covers.pack"
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
 #define MAX_COVERS      (16384)
 #define RETRY_US        (100000)        /**< After a read error. Doubles each time. */

@@ -13,12 +13,13 @@
 #include <stdbool.h>
 #include <time.h>
 
+#include "menu_paths.h"
 #include "rom_info.h"
 #include "save_history.h"
 #include "suspend/state_file.h"
 
 #define SUSPENDED_FOLDER    "suspended"
-#define SUSPENDED_APART     "menu/places without player"
+#define SUSPENDED_APART     MENU_DIR "/places without player"
 
 typedef struct {
     bool found;
