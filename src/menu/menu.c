@@ -441,7 +441,7 @@ bool menu_is_tab (menu_mode_t mode) {
 static uint32_t frame_start = 0;
 static int frames_without_time = 0;
 
-#define PACKS_TIME_MS   (11)    // A step takes 3 ms, and up to 6 if it reads the card
+#define PACKS_TIME_MS   (11)    // A step takes 3 ms, and up to 9 in a file in many pieces
 #define MUCH_TIME_MS    (6)     // Then the rest of the frame is enough for 3 ms of work and a part of a song
 
 bool menu_frame_has_time (void) {
@@ -650,9 +650,7 @@ void menu_run (boot_params_t *boot_params) {
                 counts_space = card_space_poll();      // Its reads would hold up the others
             }
             card_tasks_look_for_games(menu, has_time && !is_loading && !counts_space, TICKS_SINCE(frame_start) < TICKS_FROM_MS(MUCH_TIME_MS));
-            if (!is_loading && !counts_space && TICKS_SINCE(frame_start) < TICKS_FROM_MS(PACKS_TIME_MS)) {
-                card_tasks_go_through_packs(menu);
-            }
+            card_tasks_go_through_packs(menu, !is_loading && !counts_space && TICKS_SINCE(frame_start) < TICKS_FROM_MS(PACKS_TIME_MS));
             remote_end_step("library");
             remote_end_frame();
         } else {

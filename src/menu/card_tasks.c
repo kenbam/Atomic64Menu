@@ -109,14 +109,14 @@ void card_tasks_look_for_games (menu_t *menu, bool has_time, bool has_much_time)
     tell_about_games();
 }
 
-void card_tasks_go_through_packs (menu_t *menu) {
+void card_tasks_go_through_packs (menu_t *menu, bool has_time) {
     static uint32_t idle_since = 0;
     uint32_t now = ui_clock_ticks();
     if (idle_since == 0 || actions_any(menu) || menu->next_mode != menu->mode) {
         idle_since = now;
     }
     // There is no 3D box without an Expansion Pak.
-    if (is_memory_expanded() && menu->fault == FLASHCART_OK && !menu->safe_start && now - idle_since >= PACKS_WAIT_FOR && !background_read_is_busy()
+    if (has_time && is_memory_expanded() && menu->fault == FLASHCART_OK && !menu->safe_start && now - idle_since >= PACKS_WAIT_FOR && !background_read_is_busy()
         && (library_is_done || !menu_is_tab(menu->mode)) && !(mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL) && sound_is_low())) {
         pack_ahead_poll(menu->storage_prefix);
     }
