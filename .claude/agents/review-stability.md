@@ -20,29 +20,29 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Buttons.** Views read `menu->actions`. The buttons of the controllers come from `pad.h`, which notes every press between two frames. `joypad_get_buttons_pressed` misses presses, because a timer polls too.
   A button may stay down forever, because something lies on a controller. Never wait until everything is released: call `actions_ignore_until_released`, which ignores only what is down.
   After work that stops the menu for long, call `pad_forget` before the result is shown. Otherwise an old press closes it.
-- **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
-- **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
+- **Timers of RDK.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
+- **Vertical blank.** RDK allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
   After a block has run, the RSP writes the next commands into the rest of its memory. Before `rdpq_call_deferred` frees the block that
   ran last, call `canvas_leave_block`.
   Never use `rspq_block_begin_reuse`, record a new block instead. With recordings of different length, the emulator stopped after a few frames
   with "invalid terminator command in chain". The RSP was idle then, and all terminators were right until the recording began, so it
-  happens while the CPU records. Which write does it isn't known. New blocks in the same places never crashed. libdragon checks the terminators whenever it frees one.
+  happens while the CPU records. Which write does it isn't known. New blocks in the same places never crashed. RDK checks the terminators whenever it frees one.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Commands behind a SYNC_FULL.** An RDP that gets commands while a SYNC_FULL still runs can hang until the N64 is switched off. The sign
-  that it is done is `DP_STATUS_PIPE_BUSY` going off. `DP_STATUS_BUSY` goes off earlier on the console, but not in the emulator, and libdragon waits for that one.
-  So the menu links its own copy, `src/libdragon/rsp_rdpq.S`. Code that writes to the registers of the RDP itself needs the same wait.
+  that it is done is `DP_STATUS_PIPE_BUSY` going off. `DP_STATUS_BUSY` goes off earlier on the console, but not in the emulator, and RDK waits for that one.
+  So the menu links its own copy, `src/libdragon/rsp_rdpq.S`. RDK has the same wait as libdragon, so the copy is still needed. Code that writes to the registers of the RDP itself needs the same wait.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
-  `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
+  `rdpq_sync_pipe`, before any scissor. RDK doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds all three, see the skill `emulator-test`.
 - **Commands behind a SYNC_FULL.** They hang the RDP if it isn't done. On a console BUSY goes off too early, only PIPE_BUSY tells, both measured.
-  A test program hung a console that way, with the same status as a crash of the menu. `rdp_test.sh` has to pass after a change to drawing or to libdragon.
+  A test program hung a console that way, with the same status as a crash of the menu. `rdp_test.sh` has to pass after a change to drawing or to RDK.
 - **Memory that the RDP still reads.** The emulator reads it too early to show a fault. Ask for a run with the settings of `rdp_vars.sh`, see the skill
   `emulator-test`: it finds memory that was changed or freed before the end of the frame.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
   begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
-- **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
+- **Raw commands.** RDK doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
@@ -51,11 +51,11 @@ with the code, with file and line, and the input or timing that triggers them.
   function that returns before. `fonts_begin` copies them. The same goes for whatever a DMA, a timer, the mixer or a deferred call uses. The compiler doesn't
   warn, and it often works by luck. Test such a function in `tests/host/state` with `detect_stack_use_after_return=1`.
 - **Format strings.** Text from outside is an argument, never the format.
-- **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
+- **Asserts in RDK.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
   file. Pictures and other large files go to a `.tmp` first, then `file_rename`. A file from the card can be cut short, have Windows line endings, or miss its last newline.
   A file that is written over many frames, such as the background picture, follows `own_background.c`.
-  libdragon stops the menu when a font, a sprite or a song is damaged, so a file from the card is checked first, as in `font_file.c` and `wav64_file.c`.
+  RDK stops the menu when a font, a sprite or a song is damaged, so a file from the card is checked first, as in `font_file.c` and `wav64_file.c`.
 - **SD errors.** `f_readdir` ends a folder with an empty name. Any other result than `FR_OK` is an error, and what was read up to then is not kept. After a read error, FatFs refuses every read of that file until it is opened again.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` or `safe_file_check()` says so. A read error must keep it.
 - **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
@@ -81,8 +81,8 @@ with the code, with file and line, and the input or timing that triggers them.
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
   The empty save of a first start is made by `blank_save.c` without a `.tmp`, so an empty or short file of only 0xFF counts as missing.
   Try changes with `tests/host/fat/test_save_history_cuts.c` and `test_blank_save.c`.
-- **Damaged folders.** libdragon stops the console on `FR_INT_ERR`, which FatFs returns for half an entry or a broken chain of clusters.
-  `fat_errors.c` turns it into a read error, for `fopen` and everything after it. A new FatFs function that libdragon calls needs the same.
+- **Damaged folders.** RDK stops the console on `FR_INT_ERR`, which FatFs returns for half an entry or a broken chain of clusters.
+  `fat_errors.c` turns it into a read error, for `fopen` and everything after it. A new FatFs function that RDK calls needs the same.
   List folders with `directory_first` and `directory_next`, and ask for files with `file_get_state` or `file_get_details`. `tests/host/run.sh`
   finds direct calls. After `DIRECTORY_ERROR` with `is_damaged`, trying again is pointless: use what was found, but call nothing missing. The menu
   names the folder to the player once, see `directory_take_damaged`. `fopen` with "wb" fails on a leftover file whose clusters count as
@@ -110,7 +110,7 @@ with the code, with file and line, and the input or timing that triggers them.
   Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true. A game whose cheats are on never starts without them unless the player
   said so: `cheat_loader_finish` and `cheat_list_load` tell an error from a file without cheats.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
-  at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
+  at run time, check that the address of a `cache` instruction is a multiple of 4 (RDK's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
 - **Code that interrupts a game.** It saves registers with `sd` and restores them with `ld`, on every way out, and HI and LO if it multiplies.
   Games keep 64-bit values in registers, and `sw` and `lw` lose the upper half. Only `$k0` and `$k1` are free. The build runs `tools/check_handlers.py`

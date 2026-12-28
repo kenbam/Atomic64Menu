@@ -15,7 +15,7 @@ A change that somebody can see needs pictures of every screen and state, in all 
 `tools/emulator/setup.sh` downloads and builds the emulator. The build has no network access.
 It needs Rust, xvfb, SDL3 and Mesa's software Vulkan driver.
 
-The menu needs an SDK built from the `libdragon` submodule's commit. Set `N64_INST` to it.
+The menu needs an SDK built from the commit of the RDK submodule (the folder `libdragon`). Set `N64_INST` to it.
 
 ## Build and run
 
@@ -32,7 +32,7 @@ places in the memory, so try more than one.
 The output folder has the log, the sound as `audio.wav`, and the screenshots.
 
 A release build shows a crash only on the screen, the log says nothing. `run.sh` therefore adds a shot before each `quit`, `reset` and
-`menu` of the script, and `crash_screen.py` reads the text of every shot. With a crash screen of libdragon in one, the run ends with
+`menu` of the script, and `crash_screen.py` reads the text of every shot. With a crash screen of RDK in one, the run ends with
 exit 3 and a line such as `CRASH SCREEN at shot p1: NULL pointer dereference (read) exception at PC:800713C0 in look_text (...)`.
 Buttons turn the pages of a crash screen, and only page 1 has the PC and the function. If no shot has it, add one soon after the place of the crash.
 `crash_screen.py PICTURE...` prints the whole text. An emulator that was started without `run.sh` or `farm emu` has no such check, so run
@@ -175,11 +175,11 @@ It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the
 
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
 function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
-libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
+RDK's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
 `RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, for a crash in the log or on the screen, for a log that is empty or cut off, and for a build with one of the two checks whose log doesn't have its line (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
 the console. One check is that the scissor begins at 0 in copy mode: with a left edge of 5, a copy hung a console at once. Other edges weren't measured.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
-for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of RDK, the submodule by default.
 After a change to `mp3_filter.c` or `rsp_mp3.S`, build with `FLAGS="-DFEATURE_PERF_TRACE -DMP3_CHECK"` and play songs in mono and stereo, with 32, 44.1 and 48 kHz, for example
 the `l3-*.bit` files in `src/libs/minimp3/vectors`, renamed to `.mp3`. Every sample of the RSP is compared with minimp3 then. The menu stops at a difference of more than 4, and the log
 has a line `MP3 check` for every 500 pieces. The host suite only tests the window and the values, because it can't run RSP code.
@@ -188,7 +188,7 @@ The emulator accepts commands and memory that a console hangs on. To check them,
     tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR $(tools/emulator/rdp_vars.sh build/menu.elf)
 
 `rdp_test.sh ROM ELF CARD_IMAGE OUT_DIR` does that for the tour, a grid and a manual, at normal speed and with a slow RDP. It has to pass before a release
-and after every change to drawing, to libdragon, or to `src/libdragon`.
+and after every change to drawing, to RDK, or to `src/libdragon`.
 `rdpcheck.rs` reads every command and hashes what it points to: when the RDP is sent there, and again at the end of the frame. It reports
 memory that changed or was freed too early, wrong addresses and sizes, missing syncs, and commands that are known to hang the RDP. With `RIG_RDP=1`, BUSY goes off before a SYNC_FULL is done, as on
 a console, and commands that come before its end are reported: they can hang the RDP. `RIG_RDP_SLOW=8`

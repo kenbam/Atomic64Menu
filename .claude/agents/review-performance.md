@@ -38,8 +38,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
   still read a song that is being closed. Tried on the console with a stereo MP3 and left out: the turning 3D box stayed at 54.7 fps, and
   the buffer ran dry twice there (never below 360 ms without it). Pages one after another went from 55.6 to 57.0 fps, one run each.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept. `canvas_line` keeps the last 48
-  layouts and writes the commands for the RDP itself, 0.7 ms for a full list. libdragon took 8 ms. That works for the default font and
-  textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through libdragon.
+  layouts and writes the commands for the RDP itself, 0.7 ms for a full list. RDK took 8 ms. That works for the default font and
+  textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through RDK.
 - **The first frame of a page.** It lays out new texts, records everything and draws the whole screen, which is over 33 ms if nothing is done
   about it. A list in Atomic shows its names first and the rest from the selected row outwards, see `detail_rows`. What a tab looks up about its games
   waits until a row needs it.
@@ -57,7 +57,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
 - **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
   while the RDP draws. Only the background and what is copied from the last frame go first, see `send_early`: they are large and quickly
   recorded. On a console, Atomic then lost up to 6 frames fewer in 8 seconds of page jumps. Copy mode has its own rule, see `review-stability`.
-- **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
+- **Drawing inside the mixer.** `sound_poll` reads songs, and RDK stops the console if something is drawn meanwhile. The step of
   `sector_cache_on_access` is off during that time. Nothing else that the card calls may draw.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
   draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us, but a rectangle ignores the fraction of its corner,
