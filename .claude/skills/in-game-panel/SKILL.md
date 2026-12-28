@@ -27,6 +27,9 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
   A state has the folder of the player who played. The menu only uses that one, never who is chosen now. What the panel can't say in
   the game goes to `FAILURE_CART_ADDRESS`, and the menu says it at its next start. It is lost if the console is switched off.
   `state_format.h` has the format. Raise `STATE_VERSION` when it or `layout.h` changes.
+- `sound_queue.h`: the sound chip plays on while the panel is open, and runs out. Pokemon Puzzle League never gets ahead again after
+  that and has a gap in each picture. So the panel remembers how much sound was left, and fills in as much silence when it closes. Not more, or the
+  sound comes late.
 - `src/suspend/suspend.c` is the part in the menu. `tested_games.c` also lists the games that can't have the panel.
 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.

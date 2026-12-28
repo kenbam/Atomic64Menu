@@ -12,6 +12,7 @@
 #include "config.h"
 #include "hardware.h"
 #include "rcp_state.h"
+#include "sound_queue.h"
 #include "sound_speed.h"
 
 #define REGISTER(address)       ((io32_t *) (address))
@@ -44,7 +45,6 @@
 #define BIT_CLOCKS_MAX          (16)
 
 #define SILENCE_SIZE            (4096)
-#define SILENCE_SEARCH_START    (0x400)
 
 static uint32_t get_dacrate (uint32_t sound_speed) {
     static const uint32_t video_clocks[] = { 49656530, 48681812, 48628316 };    // PAL, NTSC, MPAL
@@ -130,17 +130,9 @@ static void load_rdp_position (const state_header_t *header) {
  * chip busy. So it gets some silence from the memory of the game.
  */
 static void play_silence (void) {
-    uint32_t found = 0;
-    for (uint32_t end = SILENCE_SEARCH_START; end < PHYSICAL_ADDRESS(SCRATCH_ADDRESS);) {
-        found = cpu_io_read(REGISTER(end)) ? 0 : (found + sizeof(uint32_t));
-        end += sizeof(uint32_t);
-        if ((found >= SILENCE_SIZE) && (end % 8 == 0)) {
-            if (!(cpu_io_read(&AI->SR) & AI_SR_FIFO_FULL)) {
-                cpu_io_write(&AI->MADDR, end - SILENCE_SIZE);
-                cpu_io_write(&AI->LEN, SILENCE_SIZE);
-            }
-            return;
-        }
+    uint32_t silence = silence_find(SILENCE_SIZE, PHYSICAL_ADDRESS(SCRATCH_ADDRESS));
+    if (silence && !(cpu_io_read(&AI->SR) & AI_SR_FIFO_FULL)) {
+        silence_play(silence, SILENCE_SIZE);
     }
 }
 

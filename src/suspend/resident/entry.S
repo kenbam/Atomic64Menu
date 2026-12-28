@@ -3,7 +3,7 @@
 #include "layout.h"
 #include "registers.h"
 
-#define STACK_SIZE              0x700
+#define STACK_SIZE              0x600
 #define FRAME_SIZE              0x110
 #define SAVED(index)            (0x10 + (index) * 8)
 

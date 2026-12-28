@@ -13,6 +13,7 @@
 #include "hardware.h"
 #include "menu_start.h"
 #include "screen.h"
+#include "sound_queue.h"
 #include "suspend/auto/auto_game.h"
 
 #define POLL_MS                 (16)
@@ -121,15 +122,17 @@ static void run (void) {
 /** Called by entry.S. */
 void panel_main (void) {
     clock_state_t clock = clock_stop();
+    sound_queue_t sound = sound_queue_get();
 
     // In the middle of a save, leaving would keep half of it. The stub tries again while the buttons are held.
     if (!cart_is_saving()) {
+        bool opened = cart_set_writable(true);
 #ifdef PANEL_AUTO
-        if (cart_set_writable(true)) {
+        if (opened) {
             AUTO(opened());
         }
 #endif
-        bool opened = cart_set_writable(true) && screen_open(false);
+        opened = opened && screen_open(false);
         // Also after a failure, the answer may have come too late
         if (cart_set_writable(false) && opened) {
             run();
@@ -143,5 +146,6 @@ void panel_main (void) {
         AUTO_NOTE(AUTO_REFUSED, 0, 0, false);
     }
 
+    sound_queue_put_back(&sound, PHYSICAL_ADDRESS(PANEL_ADDRESS));
     clock_go_on(&clock);
 }

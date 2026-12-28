@@ -17,6 +17,7 @@
 #include "menu_start.h"
 #include "rcp_state.h"
 #include "screen.h"
+#include "sound_queue.h"
 #include "sound_speed.h"
 #include "state_format.h"
 #include "suspend/auto/auto_game.h"
@@ -444,6 +445,7 @@ static void give_up (bool suspending) {
 /** Called by entry.S. */
 void panel_main (uint64_t *registers) {
     clock_state_t clock = clock_stop();
+    sound_queue_t sound = sound_queue_get();
     bool suspending = (suspend_mode == MODE_SUSPEND);
     disarm();
     if (suspend_tries == NO_TRIES_LEFT) {
@@ -453,5 +455,7 @@ void panel_main (uint64_t *registers) {
     } else {
         go_on(registers, &clock);
     }
+    // Only does something if the same game goes on. Another one has some silence already.
+    sound_queue_put_back(&sound, PHYSICAL_ADDRESS(PANEL_ADDRESS));
     clock_go_on(&clock);
 }
