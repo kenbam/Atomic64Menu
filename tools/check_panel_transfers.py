@@ -175,11 +175,12 @@ def main():
         if held:
             list(check(name + ', too early', data, ('game', start), count=start + SECOND // 10, hold_start=start))
 
-    # libultra always has all four ports in the transfer, with 1, 2 or 4 controllers. So did every game that was looked at.
+    # Ogre Battle 64 always has all four ports in the transfer, with 1, 2 or 4 controllers. Pokemon Puzzle League has only two.
     for before, name in (('FF', 'libultra'), ('', 'without a byte before'), ('FFFFFFFFFF', 'five bytes before')):
         press(f'{name}, 1 controller', read(HELD, None, None, None, before=before), True)
         press(f'{name}, 2 controllers', read(HELD, NOT_HELD, None, None, before=before), True)
         press(f'{name}, 4 controllers', read(HELD, NOT_HELD, OTHER_BUTTON, NOT_HELD, before=before), True)
+        press(f'{name}, two ports', read(HELD, NOT_HELD, before=before), True)
         press(f'{name}, only port 1', read(HELD, before=before), True)
         press(f'{name}, held on 2', read(NOT_HELD, HELD, None, None, before=before), False)
         press(f'{name}, held on 2 to 4, another one on 1', read(OTHER_BUTTON, HELD, HELD, HELD, before=before), False)
@@ -191,6 +192,8 @@ def main():
     press('ports 2 and 4', block('00 FF010401' + HELD + '00 FF010401' + HELD + 'FE'), None)
     press('port 1 is asked, port 2 is read', block('FF010300050001FF FF010401' + HELD + 'FE'), None)
     press('what is connected', ask('050001', '050002', None, None), None)
+    press('what is connected, as Pokemon Puzzle League asks', block('FF0103FFFFFFFFFF FF0103FFFFFFFFFF FE'), None)
+    press('reset of all ports, as Pokemon Puzzle League does it', block('FDFDFDFD FE0002FF FF010300050002FF FE'), None)
     press('EEPROM', block('00000000 FF020804' + '00' * 9 + 'FE'), None)
     for port in range(4):
         for command in (2, 3):
@@ -204,6 +207,8 @@ def main():
     for before in ('FF', '', 'FFFFFFFFFF'):
         suspend('4 controllers', read(NOT_HELD, NOT_HELD, NOT_HELD, NOT_HELD, before=before), True)
         suspend('controller 1 pulled out', read(None, NOT_HELD, before=before), True)
+    suspend('what is connected, two ports', block('FF0103FFFFFFFFFF FF0103FFFFFFFFFF FE'), False)
+    suspend('reset of all ports', block('FDFDFDFD FE0002FF FF010300050002FF FE'), False)
     suspend('what is connected', ask('050001', None, None, None), True)
     for port in range(4):
         for command in (2, 3):
