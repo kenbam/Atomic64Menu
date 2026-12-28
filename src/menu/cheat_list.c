@@ -116,8 +116,10 @@ static line_type_t parse_line (char *line, cheat_code_t *code, char **name, char
 
 static bool contains (const char *text, const char *word) {
     size_t length = strlen(word);
+    int first = tolower((unsigned char)word[0]);
     for (; *text; text++) {
-        if (strncasecmp(text, word, length) == 0) {
+        // Calling strncasecmp for every letter is slow, and in some builds the two push each other out of the cache.
+        if (tolower((unsigned char)*text) == first && strncasecmp(text, word, length) == 0) {
             return true;
         }
     }

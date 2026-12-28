@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <ctype.h>
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
@@ -60,8 +61,10 @@ int disk_match_ipl_version (const disk_ipl_t *ipl, const uint8_t *header) {
 
 static bool contains (const char *text, const char *word) {
     size_t length = strlen(word);
+    int first = tolower((unsigned char)word[0]);
     for (; *text; text++) {
-        if (strncasecmp(text, word, length) == 0) {
+        // Calling strncasecmp for every letter is slow, and in some builds the two push each other out of the cache.
+        if (tolower((unsigned char)*text) == first && strncasecmp(text, word, length) == 0) {
             return true;
         }
     }
