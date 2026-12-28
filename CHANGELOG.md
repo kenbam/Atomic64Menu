@@ -1,5 +1,10 @@
 # Changelog
 
+## Next version
+
+- **Fixed**
+	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.
+
 ## 1.2.0
 
 - **Read the label**

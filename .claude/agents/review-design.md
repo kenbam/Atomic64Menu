@@ -25,6 +25,7 @@ words. Say which ones block the merge. What is only taste never does. Add one or
 - **Contrast.** Normal text has at least 4.5:1 to what is behind it, and gray or colored text 3:1, in all 13 themes and in the looks, also on the selected row, on a
   background picture and on art. `STL_ORANGE` and `STL_RED` on a selected row miss that in Solarized and Nord, so don't use them there. Colors come from the palette and
   the styles (`STL_*`, `look_page_style`). Whatever a color says is also said by a word, a letter or a shape.
+  In Poster the ground can have any color: pick styles with `ink_on` in `poster_color.h`, and add new pairs to `tests/host/test_poster_color.c`.
 - **Line length.** Running text has at most 60 characters in a line, a message at most 40 and about six lines. The longest name is cut with "…"
   or wraps, and never runs into something else. Try "The Legend of Zelda: Ocarina of Time" and a player with 12 letters.
 - **Words.** Short, plain, American English. The first line says what happened or what this is. The same thing has the same name everywhere:

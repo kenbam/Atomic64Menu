@@ -15,12 +15,11 @@
 #include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "poster_art.h"
+#include "poster_color.h"
 #include "poster_type.h"
 #include "utils/utils.h"
 
 enum { BODY, NARROW, TITLE, LARGE };
-enum { QUIET_ON_BRIGHT = STL_DARK + 1, QUIET_ON_COLOR, STYLES };
-enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
 #define DISCOVER_Y      (368)       // The black part of Discover
@@ -37,7 +36,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 #define SWAP_SECONDS    (0.13f)
 #define SWAP_WAIT       (0.20f)     // While scrolling, the color stays. With the time above, there are at most 3 changes per second.
 
-static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(16, 8, 16, 255), charcoal = RGBA32(56, 48, 64, 255);
+static const color_t charcoal = RGBA32(56, 48, 64, 255);
 
 static look_screen_t screen = LOOK_SCREENS;
 static float screen_for;            // Seconds since it was opened
@@ -49,32 +48,6 @@ static bool list_moves;
 static spring_t edge = { .value = EDGE_LIST };
 
 /* Colors */
-
-static float channel (int c) {
-    float v = c / 255.0f;
-    return v * v;       // Close enough to the curve of a screen
-}
-
-/** From 1, the same, to 21. */
-static float contrast (color_t a, color_t b) {
-    float la = (0.2126f * channel(a.r)) + (0.7152f * channel(a.g)) + (0.0722f * channel(a.b)) + 0.05f;
-    float lb = (0.2126f * channel(b.r)) + (0.7152f * channel(b.g)) + (0.0722f * channel(b.b)) + 0.05f;
-    return la > lb ? la / lb : lb / la;
-}
-
-/** Needs black text. One of both is always readable. */
-static bool is_bright (color_t c) {
-    return contrast(c, white) < 4.2f;
-}
-
-/** As strong as print. A bright color stays bright. */
-static color_t print_color (color_t c) {
-    if (!is_bright(c)) {
-        return c;
-    }
-    float scale = 240.0f / MAX(c.r, MAX(c.g, c.b));
-    return RGBA32(c.r * scale, c.g * scale, c.b * scale, 255);
-}
 
 static bool is_same (color_t a, color_t b) {
     return color_to_packed32(a) == color_to_packed32(b);
@@ -294,22 +267,9 @@ static bool is_on_black (float x, float y) {
     }
 }
 
-static bool yellow_can_be_read (float x, float y) {
-    return is_on_black(x, y) || contrast(get_ground(y), look_poster.colors[STL_YELLOW]) >= 4.5f;
-}
-
 /** Text on the ground is black or white, whatever can be read. */
 static int ink (int color, float x, float y) {
-    if (color < AUTO) {
-        return color;
-    }
-    bool bright = !is_on_black(x, y) && is_bright(get_ground(y));
-    switch (color) {
-        case AUTO: return bright ? STL_DARK : STL_DEFAULT;
-        case AUTO_FACT: return bright ? STL_DARK : yellow_can_be_read(x, y) ? STL_YELLOW : STL_DEFAULT;
-        case AUTO_QUIET: return bright ? QUIET_ON_BRIGHT : is_on_black(x, y) ? STL_GRAY : QUIET_ON_COLOR;
-        default: return bright ? STL_DEFAULT : STL_DARK;
-    }
+    return ink_on(is_on_black(x, y) ? black : get_ground(y), color);
 }
 
 static void panel (area_t a, look_panel_t kind) {
@@ -376,9 +336,13 @@ static color_t get_row_ground (const look_row_t *r) {
 
 static void key (area_t a, color_t color, bool round) {
     static const uint8_t edge[] = { 6, 4, 3, 2, 1, 1 };
-    color_t below = get_ground(a.y0);
-    if (a.y0 < FOOTER_Y && abs(color.r - below.r) + abs(color.g - below.g) + abs(color.b - below.b) < 120) {
-        color = look_mix(color, black, 0.55f);      // START on red
+    if (a.y0 < FOOTER_Y) {
+        color_t below = get_ground(a.y0);
+        if (is_near(color, below) && has_dark_letters(color)) {
+            bar((area_t) { a.x0 - 2, a.y0 - 1, a.x1, a.y1 + 1 }, 3, true, black);
+            a = (area_t) { a.x0 + 1, a.y0 + 1, a.x1 - 1, a.y1 - 1 };
+        }
+        color = poster_key_color(color, below);     // START on red
     }
     if (!round) {
         bar((area_t) { a.x0 - 1, a.y0, a.x1 - 1, a.y1 }, 3, true, color);
@@ -870,11 +834,7 @@ static void launch (float progress, const char *title) {
 const look_t look_poster = {
     .name = "Poster",
     .fonts = { "poster18", "poster22", "poster26", "poster32" },
-    .colors = {
-        [STL_DEFAULT] = { 255, 255, 255, 255 }, [STL_GREEN] = { 120, 232, 120, 255 }, [STL_BLUE] = { 150, 216, 255, 255 },
-        [STL_YELLOW] = { 255, 212, 48, 255 }, [STL_ORANGE] = { 255, 160, 56, 255 }, [STL_RED] = { 255, 112, 96, 255 },
-        [STL_GRAY] = { 208, 202, 212, 255 }, [STL_DARK] = { 16, 8, 16, 255 }, [QUIET_ON_BRIGHT] = { 64, 48, 48, 255 }, [QUIET_ON_COLOR] = { 220, 215, 223, 255 },
-    },
+    .colors = POSTER_COLORS,
     .color_count = STYLES,
     .images = { "letters" },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, QUIET_ON_BRIGHT },
