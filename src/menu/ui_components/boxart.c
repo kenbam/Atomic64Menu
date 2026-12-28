@@ -389,6 +389,13 @@ bool ui_components_boxart_reserve (component_boxart_t *b) {
     return b->reserved.buffer != NULL;
 }
 
+bool ui_components_boxart_has_room_for_scan (size_t bytes) {
+    void *volatile image = malloc(bytes);   // See memory_is_free()
+    bool has_room = image && ui_components_boxart_has_reserve(0);
+    free(image);
+    return has_room;
+}
+
 static bool open_packed_image (component_boxart_t *b) {
     native_surface = calloc(1, sizeof(*native_surface));
     if (!native_surface) {

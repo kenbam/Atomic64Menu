@@ -561,6 +561,9 @@ bool ui_components_boxart_reserve(component_boxart_t *b);
 /** @brief Whether enough memory is free for what else the 3D box needs. The large images are only loaded if this much stays. `more` bytes are asked for on top. */
 bool ui_components_boxart_has_reserve(size_t more);
 
+/** @brief Whether the memory is enough for one more of the large images of the 3D box, which takes this many bytes. */
+bool ui_components_boxart_has_room_for_scan(size_t bytes);
+
 /** @brief The same in steps, because each one can read the card. */
 typedef struct {
     uint64_t check_code;

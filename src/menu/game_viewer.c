@@ -428,7 +428,6 @@ static bool can_draw_again (bool only_side, const char *message) {
 }
 
 static void draw (surface_t *display, const char *message) {
-    game_model_prepare(model);
     rdpq_attach(display, NULL);
     bool only_side = close_view_begin();
     static int images_freed = 0;
@@ -513,6 +512,7 @@ bool game_viewer_display (menu_t *menu, surface_t *display, const char *message)
     if (!model) {
         return false;
     }
+    game_model_prepare(model);      // Can replace a picture, so before anything asks for one
     update(seconds);
     float close = close_view_get_amount();
     camera_down = CAMERA_DOWN * (1.0f - close);
