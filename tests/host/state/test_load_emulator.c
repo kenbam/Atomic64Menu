@@ -1,6 +1,7 @@
 #include "host.h"
 #include "libdragon.h"
 #include "menu/path.h"
+#include "menu/game_type.h"
 
 /* The page is built with a menu and a card that have only what it uses. */
 #define CART_LOAD_H__
@@ -40,7 +41,7 @@ typedef struct {
     int playtime;
     struct { bool enter, back, options, go_up, go_down; } actions;
     struct { bool emulator_file; } load_pending;
-    struct { path_t *emulated_path; menu_mode_t back_mode; } load;
+    struct { path_t *emulated_path; menu_mode_t back_mode; struct { const char *file; bool is_atomic, has_other; } emulator; } load;
     struct { int device_type, tv_type; bool detect_cic_seed; void *cheat_list; } *boot_params;
 } menu_t;
 typedef struct {
@@ -52,15 +53,11 @@ typedef struct {
 #define PLAYER_NAME_LENGTH      (16)
 #define RGBA32(...)             (0)
 typedef struct { int x0, y0, x1, y1; } area_t;
-typedef enum {
-    LOOK_CARTRIDGE_N64, LOOK_CARTRIDGE_NES, LOOK_CARTRIDGE_SNES, LOOK_CARTRIDGE_GAME_BOY, LOOK_CARTRIDGE_GAME_BOY_COLOR,
-    LOOK_CARTRIDGE_MASTER_SYSTEM, LOOK_CARTRIDGE_GAME_GEAR,
-} look_cartridge_t;
 typedef struct {
     int game;
     const char *title, *genre, *played, *chosen, *problem, *keys, *text;
     bool is_favorite, is_emulated;
-    look_cartridge_t cartridge;
+    cartridge_t cartridge;
     void *art;
     const char *const *buttons;
     int button_count, button_selected;
@@ -105,6 +102,12 @@ static bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t 
     }
     return !has_emulator;
 }
+static bool is_atomic, has_other;
+static void cart_load_choose_emulator (menu_t *menu, cart_load_emu_type_t type) {
+    search();
+    menu->load.emulator.is_atomic = is_atomic;
+    menu->load.emulator.has_other = has_other;
+}
 static bool cart_load_neon64_has_autosave (menu_t *menu) { search(); return true; }
 static bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t type, const emulated_game_t *game, game_save_t *save) { CHECK(game->id[0]); return has_saves; }
 static bool save_history_list (game_save_t *save, save_history_t *history) { search(); return true; }
@@ -136,7 +139,6 @@ static bool file_has_extensions (const char *path, const char *extensions[]) { r
 #define take_save_open(...)                     ((void)0)
 #define take_save_is_possible(...)              (false)
 #define cart_load_get_emulator_save_path        (0)
-#define cart_load_get_emulator_file(type)       ("")
 #define cart_load_convert_error_message(err)    ("")
 #define cart_load_draw_end()                    ((void)0)
 #define players_shown_name()                    ((const char *)NULL)
@@ -194,6 +196,13 @@ static void frame (void) {
 }
 
 int main (void) {
+    // Lists only show a cartridge for what the page can start.
+    for (size_t i = 0; i < sizeof(systems) / sizeof(systems[0]); i++) {
+        char file[16];
+        snprintf(file, sizeof(file), "game.%s", systems[i].extension);
+        CHECK(game_type_get_system(file));
+    }
+
     search_ms = 23;
 
     // Every search gets a frame of its own, and no line about the save is shown before the page knows that the game can start.
@@ -211,10 +220,10 @@ int main (void) {
         CHECK((boxart != NULL) == (picture_place != 0));
     }
 
-    // On a small card this takes 6 frames, with one for each place of a picture.
+    // On a small card this takes 7 frames, with one for each place of a picture.
     search_ms = 0;
     open_page("game.nes");
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         frame();
     }
     CHECK(step == STEP_DONE);
@@ -255,7 +264,7 @@ int main (void) {
         CHECK(!page.problem && (!page_text[0] || step > STEP_SAVE_HINT));
     }
     frame();
-    CHECK(page.button_count == 2 && strcmp(first_button, "Play") == 0 && page.cartridge == LOOK_CARTRIDGE_SNES && strstr(page_text, "RESET"));
+    CHECK(page.button_count == 2 && strcmp(first_button, "Play") == 0 && page.cartridge == CARTRIDGE_SNES && strstr(page_text, "RESET"));
     menu.actions.go_down = true;
     frame();
     CHECK(page.button_selected == 1);
@@ -280,7 +289,28 @@ int main (void) {
         CHECK(was_loaded);
     }
     missing_chip = NULL;
-    has_look = has_emulator = false;
+    has_look = false;
+
+    // The buttons and the way to save are those of the emulator that starts.
+    for (int i = 0; i < 4; i++) {
+        is_atomic = i & 1;
+        has_other = i & 2;
+        open_page("game.gb");
+        while (step != STEP_DONE) {
+            frame();
+            CHECK(!strstr(shown, "Buttons") || step > STEP_EMULATOR);
+        }
+        frame();
+        CHECK((strstr(shown, "Picture size") != NULL) == is_atomic && (strstr(shown, "Press Save") != NULL) == !is_atomic);
+        CHECK((strstr(shown, is_atomic ? "Plays in Atomic64 Game Boy" : "Plays in gb64") != NULL) == has_other);
+    }
+    has_look = true;
+    open_page("game.gb");
+    while (step != STEP_DONE) frame();
+    frame();
+    CHECK(strstr(page_text, "back here. Atomic64 Game Boy has its own saves."));
+    has_look = false;
+    is_atomic = has_other = has_emulator = false;
 
     // The game is gone.
     is_there = false;

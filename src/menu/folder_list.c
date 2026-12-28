@@ -30,7 +30,7 @@ static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
 static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", NULL };
 static const char *playlist_extensions[] = { "m3u", "m3u8", NULL };
 // TODO: "eep", "sra", "srm", "fla" could be used if transfered from different flashcarts.
-static const char *save_extensions[] = { "sav", NULL };
+static const char *save_extensions[] = { "sav", "atomic", NULL };
 static const char *text_extensions[] = { "txt", "ini", "yml", "yaml", NULL };
 
 static const struct {

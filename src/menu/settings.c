@@ -1,5 +1,6 @@
 #include <libdragon.h>
 
+#include "emulator_choice.h"
 #include "list_view.h"
 #include "save_retry.h"
 #include "settings.h"
@@ -21,6 +22,7 @@ static settings_t init = {
     .last_tab = 0,
     .default_directory = "/",
     .use_saves_folder = true,
+    .game_boy_emulator = GAME_BOY_GB64,     // Whoever has it also has saves for it
     .show_saves_folder = false,
     .list_view = LIST_VIEW_NOT_CHOSEN,
     .browser_sort_mode = 1,
@@ -104,6 +106,7 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     settings->last_tab = mini_get_int(ini, "menu", "last_tab", init.last_tab);
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
+    settings->game_boy_emulator = mini_get_int(ini, "menu", "game_boy_emulator", init.game_boy_emulator) == GAME_BOY_ATOMIC ? GAME_BOY_ATOMIC : GAME_BOY_GB64;
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
     // Older menus saved "grid_view", also if nobody chose it. Only the grid was surely chosen.
     settings->list_view = mini_get_int(ini, "menu", "list_view", mini_get_bool(ini, "menu", "grid_view", false) ? LIST_VIEW_GRID : init.list_view);
@@ -236,6 +239,7 @@ bool settings_save (settings_t *settings) {
     mini_set_int(ini, "menu", "last_tab", settings->last_tab);
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
+    mini_set_int(ini, "menu", "game_boy_emulator", settings->game_boy_emulator);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
     mini_set_int(ini, "menu", "list_view", settings->list_view);
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
@@ -282,10 +286,12 @@ bool settings_save (settings_t *settings) {
 }
 
 void settings_reset (settings_t *settings) {
-    // The saves stay where they are, so the menu has to look in the same place.
+    // The saves stay where they are, so the menu has to look in the same place and use the same emulator.
     bool use_saves_folder = settings->use_saves_folder;
+    int game_boy_emulator = settings->game_boy_emulator;
     read_settings(settings, NULL);
     settings->use_saves_folder = use_saves_folder;
+    settings->game_boy_emulator = game_boy_emulator;
     settings->first_run = false;
     settings_save(settings);
 }

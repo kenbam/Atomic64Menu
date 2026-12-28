@@ -25,6 +25,8 @@ static joypad_buttons_t held[JOYPAD_PORT_COUNT], polled[JOYPAD_PORT_COUNT];
 static int off = 0;
 static uint64_t ms = 0;
 static joypad_8way_t stick = JOYPAD_8WAY_NONE;
+typedef struct { int8_t stick_x, stick_y; } joypad_inputs_t;
+static joypad_inputs_t sticks[JOYPAD_PORT_COUNT];
 
 static void joypad_poll(void) { memcpy(polled, held, sizeof(held)); }
 static bool connected[JOYPAD_PORT_COUNT] = { true, true };
@@ -37,6 +39,7 @@ static joypad_8way_t joypad_get_direction(joypad_port_t port, joypad_2d_t axes) 
     }
     return b.d_down ? JOYPAD_8WAY_DOWN : b.d_right ? JOYPAD_8WAY_RIGHT : stick;
 }
+static joypad_inputs_t joypad_get_inputs(joypad_port_t port) { return sticks[port]; }
 static void joypad_set_rumble_active(joypad_port_t port, bool active) { }
 static void disable_interrupts(void) { off++; }
 static void enable_interrupts(void) { assert(off-- > 0); }
@@ -208,7 +211,33 @@ static void test_stuck(void) {
     pad_close();
 }
 
+static void test_stick_moved(void) {
+    assert(!pad_stick_moved());
+    // Less than any direction needs
+    sticks[0].stick_x = 10;
+    assert(pad_stick_moved() && !pad_stick_moved());
+    // A worn one that rests off center and wobbles
+    sticks[1] = (joypad_inputs_t) { -20, 14 };
+    assert(pad_stick_moved());
+    for (int i = 0; i < 1000; i++) {
+        sticks[1] = (joypad_inputs_t) { -20 + (i % 3) - 1, 14 + (i % 5) - 2 };
+        assert(!pad_stick_moved());
+    }
+    // Slowly further, and from one end to the other
+    int moves = 0;
+    for (int y = 14; y < 60; y++) {
+        sticks[1].stick_y = y;
+        moves += pad_stick_moved();
+    }
+    assert(moves >= 5);
+    sticks[1].stick_y = -128;
+    assert(pad_stick_moved());
+    sticks[1].stick_y = 127;
+    assert(pad_stick_moved());
+}
+
 int main(void) {
+    test_stick_moved();
     test_safe_start();
     test_stuck();
     actions_init();

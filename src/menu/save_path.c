@@ -21,6 +21,11 @@ path_t *save_path_create (path_t *game, const char *extension, bool use_saves_fo
     return path;
 }
 
+bool save_path_is_too_long (path_t *save) {
+    const char *name = file_basename(path_get(save));
+    return file_name_get_units(name, strlen(name)) + strlen(".bak99") > FILE_NAME_UNITS_MAX;
+}
+
 bool save_path_create_folder (path_t *save, path_t *game) {
     path_t *folder = path_clone(save);
     path_t *game_folder = path_clone(game);

@@ -6,6 +6,8 @@
 #include <string.h>
 #include <surface.h>
 
+#include "game_type.h"
+
 // Too much of the menu is behind these files.
 #define MENU_STATE_H__
 #define UI_COMPONENTS_H__
@@ -36,6 +38,7 @@ typedef struct {
     menu_font_style_t detail_style;
     int game;
     bool is_folder;
+    const game_system_t *system;
 } list_row_t;
 typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
 typedef struct { uint64_t check_code; char game_code[4]; char title[21]; } rom_quick_info_t;
@@ -79,7 +82,7 @@ static void draw_nothing(int first, ...) { }
 static void ui_components_cover_move_stop(void) { }
 
 static bool is_expanded, pack_missing, pack_gave_up, pack_unreadable, try_later;
-static bool card_fails, file_exists_now;
+static bool card_fails, file_exists_now, labels_wait;
 static int reads, looks, image_loads, folder_games;
 static uint32_t ticks;
 static uint64_t now_us;
@@ -156,10 +159,12 @@ uint32_t ui_clock_ticks(void) { return ticks; }
 bool game_type_is_disk(const char *path) { return false; }
 bool look_is_screen(look_screen_t screen) { return false; }
 bool look_draws_whole_grid(void) { return false; }
+bool look_labels_need_memory(void) { return labels_wait; }
 component_rect_t look_get_grid_place(int column, int row, int width, int height, int grow) { return (component_rect_t) { 0 }; }
 void look_draw_grid_tile(const look_grid_tile_t *tile, bool over) { }
 void look_draw_grid_position(int selected, int count, int page, int pages) { }
 bool game_type_is_emulated(const char *path) { return strstr(path, ".nes"); }
+const game_system_t *game_type_get_system(const char *path) { return NULL; }
 uint64_t path_make_key(const char *path) { return 1 + (unsigned char)path[0]; }
 
 file_state_t file_get_state(const char *path, int64_t *size) {
@@ -261,6 +266,12 @@ static component_boxart_t *make_image(bool try_again) {
 }
 
 int main(void) {
+    // Labels on the screen come before covers of the next page.
+    assert(has_room(NULL, false));
+    labels_wait = true;
+    assert(!has_room(NULL, false) && has_room(NULL, true));
+    labels_wait = false;
+
     // A game that is no longer on the card is looked for once.
     start("a.z64");
     pack_missing = true;

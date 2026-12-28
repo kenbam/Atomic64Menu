@@ -18,7 +18,9 @@
 #include "../sound.h"
 #include "../time_text.h"
 #include "../views/views.h"
+#include "key_color.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
@@ -107,6 +109,7 @@ static void unload (void) {
         look_active->close();
     }
     look_text_close();
+    look_labels_free();
     look_covers_free();
     look_rows_free();
     look_lists_close();
@@ -152,6 +155,7 @@ bool look_make_room (void) {
         if (look_active && look_active->close) {
             look_active->close();
         }
+        look_labels_free();
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -163,6 +167,7 @@ bool look_make_room (void) {
         if (look_active->close) {
             look_active->close();       // What was drawn since the first step
         }
+        look_labels_free();
         free_images();
         canvas_forget();
         room_made = 2;
@@ -266,18 +271,14 @@ static int draw_action (const action_t *action, int x, int y, int text_color, bo
     int key_width = round ? KEY_HEIGHT : MAX(KEY_HEIGHT + 2, look_text_width(&type, key) + 10);
     int width = action->text[0] ? look_text_width(&type, action->text) + 5 : 0;
     if (!measure) {
-        color_t color = action->is_off ? RGBA32(70, 70, 76, 255) :
-            key[0] == 'A' ? RGBA32(44, 84, 224, 255) :
-            key[0] == 'B' ? RGBA32(16, 140, 56, 255) :
-            key[0] == 'S' && key[1] == 'T' ? RGBA32(204, 28, 36, 255) :
-            key[0] == 'C' ? RGBA32(250, 196, 40, 255) : RGBA32(96, 96, 106, 255);
+        color_t color = key_color(key, action->is_off);
         area_t area = look_area(x, y, key_width, KEY_HEIGHT);
         if (look->key) {
             look->key(area, color, round);
         } else {
             look_rect(area, color);
         }
-        look_text(&centered, action->is_off ? STL_GRAY : key[0] == 'C' ? STL_DARK : STL_DEFAULT, x, y + 15, key_width, key);
+        look_text(&centered, key_letter_style(key, action->is_off), x, y + 15, key_width, key);
         if (width) {
             look_text(&type, action->is_off ? STL_GRAY : text_color, x + key_width + 5, y + 15, width - 3, action->text);
         }
@@ -439,6 +440,7 @@ void look_draw_background (void) {
     tab_names = NULL;
     look_tab_for += look_dt;
     canvas_before_show(draw_actions);
+    look_labels_poll(screen == LOOK_GRID);
     if (look_active->background) {
         look_active->background(screen);
     } else {

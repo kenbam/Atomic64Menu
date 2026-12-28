@@ -137,6 +137,7 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
         rows[i].detail_style = STL_GRAY;
         rows[i].bar = 0;
         rows[i].game = -1;
+        rows[i].system = NULL;
         rows[i].is_folder = false;
         get_row(arg, first + i, &rows[i]);
     }

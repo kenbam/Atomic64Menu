@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0
+
+- **Games for other systems**
+	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
+
+- **Two emulators for the Game Boy**
+	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
+	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
+
+- **Better**
+	- Without an Expansion Pak, the list of your games takes about 1,000 games instead of 800.
+	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
+	- The 3D box turns more smoothly while an MP3 plays.
+	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
+
+- **Fixed**
+	- The reflection of the 3D box no longer ends in a dark edge.
+	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.
+
 ## 1.2.0
 
 - **Read the label**

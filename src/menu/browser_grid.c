@@ -217,17 +217,26 @@ static slot_t *take_slot(void) {
     return slot;
 }
 
+bool browser_grid_free_oldest(void) {
+    slot_t *oldest = find_oldest(true);
+    if (oldest) {
+        slot_free(oldest);
+    }
+    return oldest != NULL;
+}
+
 /** Make room for a cover. What was freed can be used in the next frame, so the answer is false until then. */
 static bool has_room(menu_t *menu, bool visible) {
+    if (!visible && look_labels_need_memory()) {
+        return false;
+    }
     if (memory_is_free(COVER_BYTES + (is_memory_expanded() ? OTHER_BYTES : OTHER_BYTES_4MB))) {
         return true;
     }
     if (!visible) {
         return false;
     }
-    slot_t *oldest = find_oldest(true);
-    if (oldest) {
-        slot_free(oldest);
+    if (browser_grid_free_oldest()) {
         return false;
     }
     if (ui_components_boxart_forget_oldest()) {
@@ -743,13 +752,11 @@ static void get_kind(const browser_grid_list_t *list, int index, char *kind, siz
     if (list->get_path(list->arg, index, path, sizeof(path)) != GRID_GAME) {
         return;
     }
-    const char *extension = strrchr(path, '.');
+    const game_system_t *system = game_type_get_system(path);
     if (game_type_is_disk(path)) {
         snprintf(kind, size, "64DD");
-    } else if (extension && game_type_is_emulated(path)) {
-        bool is_snes = strcasecmp(extension, ".sfc") == 0 || strcasecmp(extension, ".smc") == 0;
-        snprintf(kind, size, "%s", is_snes ? "SNES" : extension + 1);
-        strupr(kind);
+    } else if (system) {
+        snprintf(kind, size, "%s", system->short_name);
     }
 }
 
@@ -794,7 +801,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
     area.y = place.y + place.height - area.height;
 
     list_row_t row = { .style = STL_DEFAULT, .detail_style = STL_GRAY, .game = -1 };
-    char kind[8] = "";
+    char kind[12] = "";
     bool is_loading = tile_waits(index, key, slot, image != NULL, true);
     if (is_selected || !image || slot->is_folder) {
         list->get_row(list->arg, index, &row);
@@ -803,7 +810,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
         get_kind(list, index, kind, sizeof(kind));
     }
     look_grid_tile_t tile = {
-        .name = row.text, .note = row.note, .detail = row.is_folder ? "" : row.detail, .kind = kind, .place = place,
+        .name = row.text, .note = row.note, .detail = row.is_folder ? "" : row.detail, .kind = kind, .cartridge = row.system ? row.system->cartridge : CARTRIDGE_OWN, .place = place,
         .cover = image ? area : (component_rect_t) { 0 }, .image = image, .game = row.game, .is_folder = row.is_folder, .is_selected = is_selected, .is_loading = is_loading,
     };
     if (look_draws_whole_grid()) {
@@ -886,7 +893,7 @@ static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
         canvas_blend(tile.x, tile.y + 1, tile.x + 1, y1 - 1, EMPTY_LINE);
         canvas_blend(x1 - 1, tile.y + 1, x1, y1 - 1, EMPTY_LINE);
     } else {
-        char kind[8];
+        char kind[12];
         get_kind(list, index, kind, sizeof(kind));
         draw_name(&row, kind, tile);
     }

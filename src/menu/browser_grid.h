@@ -74,6 +74,13 @@ void browser_grid_leave(const browser_grid_list_t *list);
 /** @brief The list has other files or another order now. */
 void browser_grid_refresh(void);
 
+/**
+ * @brief Free the oldest cover that isn't on the screen while a grid is shown. Its memory can be used in the next frame.
+ *
+ * @return false if there is none
+ */
+bool browser_grid_free_oldest(void);
+
 /** @brief Free all covers. */
 void browser_grid_clear(void);
 

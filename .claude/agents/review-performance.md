@@ -34,7 +34,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
 - **What `sound_poll` waits for.** `mixer_poll` uses the high priority queue of the RSP and waits for it. The RSP can't switch while a drawing
   command waits for the RDP, so the CPU waits for the drawing: 3 ms per frame in a held scroll, and up to 7 ms in one call. The sound is often blamed for
   a slow picture. Handing over the mix and collecting it in the next frame saves 1.5 ms of CPU time per frame, but then the RSP may
-  still read a song that is being closed. It was left out because the list already ran at 60 fps.
+  still read a song that is being closed. Tried on the console with a stereo MP3 and left out: the turning 3D box stayed at 54.7 fps, and
+  the buffer ran dry twice there (never below 360 ms without it). Pages one after another went from 55.6 to 57.0 fps, one run each.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept. `canvas_line` keeps the last 48
   layouts and writes the commands for the RDP itself, 0.7 ms for a full list. libdragon took 8 ms. That works for the default font and
   textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through libdragon.
@@ -70,6 +71,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
   and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
   heap for each opened game splits the memory until no cover fits any more. Names and paths of a list go into
   `name_blocks`. Nothing asks for a large piece "to be safe": 200 KB can be free in pieces of 27 KB.
+- **Where the code is.** Two functions 16 KB apart push each other out of the instruction cache. One commit that didn't touch the 3D box moved two of its functions
+  onto each other, and the box took 2 ms more per frame. `src/hot_code.ld` puts the code of the box together. A change that is slower or faster
+  for no visible reason is first checked with `tools/emulator/cache_lines.py` on both builds.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.

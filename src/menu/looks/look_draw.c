@@ -145,6 +145,21 @@ bool look_cover_is_coming (int game) {
     return game >= 0 && cover_wait(game, get_color(game) != NO_COVER && !cover_pack_is_unreadable());
 }
 
+bool look_cover_free_oldest (void) {
+    cover_t *oldest = NULL;
+    for (int i = 0; i < COVERS; i++) {
+        if (covers[i].image && covers[i].used + 2 < frame && (!oldest || covers[i].used < oldest->used)) {
+            oldest = &covers[i];
+        }
+    }
+    if (!oldest) {
+        return false;
+    }
+    browser_grid_cover_free(oldest->image);
+    oldest->image = NULL;
+    return true;
+}
+
 static void load_cover (int game) {
     cover_t *slot = &covers[0];
     for (int i = 0; i < COVERS && slot->image; i++) {
@@ -162,16 +177,7 @@ static void load_cover (int game) {
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
     if (heap.total - heap.used + look_rows_memory() < COVERS_KEEP_FREE) {
-        // Another one has to go first. Its memory is free after this frame.
-        cover_t *oldest = NULL;
-        for (int i = 0; i < COVERS; i++) {
-            if (covers[i].image && covers[i].used + 2 < frame && (!oldest || covers[i].used < oldest->used)) {
-                oldest = &covers[i];
-            }
-        }
-        if (oldest) {
-            browser_grid_cover_free(oldest->image);
-            oldest->image = NULL;
+        if (look_cover_free_oldest()) {
             return;
         }
         if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {

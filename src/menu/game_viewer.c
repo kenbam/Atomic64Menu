@@ -64,6 +64,7 @@ static uint8_t *backgrounds = NULL;
 static surface_t background;        // One of them
 static int background_number;
 static color_t background_color;
+static color_t floor_far, floor_near;      // The lower part of the background, black without one
 static rspq_block_t *hints = NULL;          // Drawn again until they change
 static char hints_keys[96];
 static bool shows_back;
@@ -340,7 +341,9 @@ static void prepare_background (void) {
     background = surface_make(backgrounds + (background_number * BACKGROUND_LINES * BACKGROUND_STRIDE), FMT_RGBA16, BACKGROUND_STRIDE / 2, height, BACKGROUND_STRIDE);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
     scene3d_gradient_to_image(&background, 0, HORIZON, SHADE(0.04f), SHADE(0.42f));
-    scene3d_gradient_to_image(&background, HORIZON, height, SHADE(0.20f), SHADE(0.03f));
+    floor_far = SHADE(0.20f);
+    floor_near = SHADE(0.03f);
+    scene3d_gradient_to_image(&background, HORIZON, height, floor_far, floor_near);
     #undef SHADE
     data_cache_hit_writeback(background.buffer, height * BACKGROUND_STRIDE);
 }
@@ -380,9 +383,9 @@ static void draw_scene (bool only_side) {
         game_model_set_reading_light(close);
         game_model_set_label_covered(close_view_covers_label());
         if (opened > 0.6f && close < 0.9f) {
-            scene3d_mirror(true, FLOOR_Y);
+            scene3d_mirror_begin(FLOOR_Y, HORIZON, floor_far, floor_near);
             game_model_draw(model, kind, &pose);
-            scene3d_mirror(false, 0);
+            scene3d_mirror_end();
         }
         game_model_draw(model, kind, &pose);
         game_model_set_reading_light(0.0f);

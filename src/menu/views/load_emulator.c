@@ -1,6 +1,7 @@
 #include "../cart_load.h"
 #include "../favorites.h"
 #include "../game_name.h"
+#include "../game_type.h"
 #include "../launch_record.h"
 #include "../look.h"
 #include "boot/boot.h"
@@ -27,30 +28,30 @@
 typedef struct {
     const char *extension;
     cart_load_emu_type_t emulator;
-    const char *name;
-    look_cartridge_t cartridge;
     const char *keys;           /**< What isn't as on its own controller, or NULL */
     const char *save_hint;
-} system_t;
+} emulation_t;
 
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
+#define ATOMIC_KEYS     "Z: Select\nR: Picture size"
 
-static const system_t systems[] = {
-    { "nes", CART_LOAD_EMU_TYPE_NES, "NES", LOOK_CARTRIDGE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
-    { "sfc", CART_LOAD_EMU_TYPE_SNES, "Super Nintendo", LOOK_CARTRIDGE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
-    { "smc", CART_LOAD_EMU_TYPE_SNES, "Super Nintendo", LOOK_CARTRIDGE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
-    { "gb", CART_LOAD_EMU_TYPE_GAMEBOY, "Game Boy", LOOK_CARTRIDGE_GAME_BOY, GAME_BOY_KEYS, GAME_BOY_HINT },
-    { "gbc", CART_LOAD_EMU_TYPE_GAMEBOY_COLOR, "Game Boy Color", LOOK_CARTRIDGE_GAME_BOY_COLOR, GAME_BOY_KEYS, GAME_BOY_HINT },
-    { "sms", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "Master System", LOOK_CARTRIDGE_MASTER_SYSTEM, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
-    { "gg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "Game Gear", LOOK_CARTRIDGE_GAME_GEAR, "A: Button 1  B: Button 2\nZ + C▶: Emulator settings", SAVED_HINT },
-    { "sg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "SG-1000", LOOK_CARTRIDGE_MASTER_SYSTEM, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
-    { "chf", CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF, "Fairchild Channel F", LOOK_CARTRIDGE_N64, NULL, RESET_HINT },
+static const emulation_t systems[] = {
+    { "nes", CART_LOAD_EMU_TYPE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
+    { "sfc", CART_LOAD_EMU_TYPE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
+    { "smc", CART_LOAD_EMU_TYPE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
+    { "gb", CART_LOAD_EMU_TYPE_GAMEBOY, GAME_BOY_KEYS, GAME_BOY_HINT },
+    { "gbc", CART_LOAD_EMU_TYPE_GAMEBOY_COLOR, GAME_BOY_KEYS, GAME_BOY_HINT },
+    { "sms", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
+    { "gg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ + C▶: Emulator settings", SAVED_HINT },
+    { "sg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
+    { "chf", CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF, NULL, RESET_HINT },
 };
 
 /** What the page reads from the card, in this order. */
 typedef enum {
     STEP_GAME,
+    STEP_EMULATOR,
     STEP_PROBLEM,
     STEP_SAVE_HINT,
     STEP_BOXART,
@@ -61,13 +62,16 @@ typedef enum {
 
 static step_t step = STEP_DONE;
 static int boxart_place;                // One of BOXART_PLACES
-static const system_t *console;
+static const emulation_t *console;
+static const game_system_t *made_for;
 static emulated_game_t game;
 static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool saves;               // The emulator
 static bool has_older_saves;
 static const char *save_hint;
+static const char *keys;                // NULL until the emulator is known
+static const char *one_of_two;          // The emulator, if the card has another one with other saves
 static int button_selected;             // On the page of a look
 static char played[96];
 static bool was_played;
@@ -94,6 +98,17 @@ static bool run_step (menu_t *menu) {
             if (!cart_load_read_emulated_game(menu, &game) && file_is_missing(path)) {
                 menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
                 step = STEP_DONE;
+            }
+            break;
+        case STEP_EMULATOR:
+            cart_load_choose_emulator(menu, console->emulator);
+            keys = console->keys;
+            if (menu->load.emulator.is_atomic) {
+                keys = ATOMIC_KEYS;
+                save_hint = SAVED_HINT;
+            }
+            if (menu->load.emulator.has_other) {
+                one_of_two = menu->load.emulator.is_atomic ? "Atomic64 Game Boy" : "gb64";
             }
             break;
         case STEP_PROBLEM:
@@ -226,7 +241,11 @@ static const char *get_save_hint (void) {
 /** With the design of a look. */
 static void draw_page (menu_t *menu) {
     char player[PLAYER_NAME_LENGTH + 16] = "", text[sizeof(problem)];
-    snprintf(text, sizeof(text), "%s", problem[0] ? problem : get_save_hint());
+    if (get_save_hint()[0] && one_of_two) {
+        snprintf(text, sizeof(text), "%s\n%s has its own saves.", get_save_hint(), one_of_two);
+    } else {
+        snprintf(text, sizeof(text), "%s", problem[0] ? problem : get_save_hint());
+    }
     for (char *at = text; (at = strchr(at, '\n')); *at = ' ');
     if (players_shown_name()) {
         snprintf(player, sizeof(player), "Playing as %s", players_shown_name());
@@ -244,14 +263,14 @@ static void draw_page (menu_t *menu) {
         .game = -1,
         .is_emulated = true,
         .title = title,
-        .genre = console->name,
+        .genre = made_for->name,
         .played = was_played ? played : "",
         .chosen = player,
         .is_favorite = favorites_has(menu, path_get(menu->load.emulated_path)),
         .problem = shows_play ? NULL : text,
-        .keys = console->keys,
+        .keys = keys,
         .text = text,
-        .cartridge = console->cartridge,
+        .cartridge = made_for->cartridge,
         .art = boxart ? boxart->image : NULL,
         .buttons = buttons,
         .button_count = count,
@@ -291,9 +310,12 @@ static void format_keys (const char *keys, char *text, size_t size) {
 /** Classic */
 static void draw_text (menu_t *menu) {
     const char *player = players_shown_name();
-    char keys[256] = "";
-    if (can_start && console->keys) {
-        format_keys(console->keys, keys, sizeof(keys));
+    char buttons[256] = "", emulator[96] = "";
+    if (get_save_hint()[0] && one_of_two) {
+        snprintf(emulator, sizeof(emulator), "\n\nPlays in %s.\nEach emulator has its own saves.", one_of_two);
+    }
+    if (can_start && keys) {
+        format_keys(keys, buttons, sizeof(buttons));
     }
     ui_components_layout_draw();
     ui_components_title_draw(title);
@@ -302,18 +324,18 @@ static void draw_text (menu_t *menu) {
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "%s game\n%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s",
-        console->name, played, player ? "\nPlaying as " : "", player ? player : "",
+        "%s game\n%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s%s",
+        made_for->name, played, player ? "\nPlaying as " : "", player ? player : "",
         favorites_has(menu, path_get(menu->load.emulated_path)) ? "\nOne of your favorites" : "",
-        can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", keys[0] ? "Buttons\n" : "", keys,
-        STL_YELLOW, keys[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
-        STL_DEFAULT, get_save_hint()
+        can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", buttons[0] ? "Buttons\n" : "", buttons,
+        STL_YELLOW, buttons[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
+        STL_DEFAULT, get_save_hint(), emulator
     );
     if (boxart) {
         ui_components_boxart_draw(boxart);
-    } else if (step == STEP_DONE && console->cartridge) {
-        float width = MIN(0.8f * BOXART_WIDTH, 0.8f * BOXART_HEIGHT / look_cartridge_height(console->cartridge));
-        look_draw_cartridge(console->cartridge, BOXART_X + (BOXART_WIDTH / 2), BOXART_Y + BOXART_HEIGHT, width, RGBA32(0, 0, 0, 0), RGBA32(240, 238, 230, 255));
+    } else if (step == STEP_DONE && made_for->cartridge) {
+        float width = MIN(0.8f * BOXART_WIDTH, 0.8f * BOXART_HEIGHT / look_cartridge_height(made_for->cartridge));
+        look_draw_cartridge(made_for->cartridge, BOXART_X + (BOXART_WIDTH / 2), BOXART_Y + BOXART_HEIGHT, width, RGBA32(0, 0, 0, 0), RGBA32(240, 238, 230, 255));
     }
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
@@ -375,7 +397,7 @@ static void load (menu_t *menu) {
 
     if (err == CART_LOAD_ERR_EMU_NOT_FOUND) {
         char text[128];
-        snprintf(text, sizeof(text), "The emulator for this game is missing.\n\nCopy %s to /menu/emulators.", cart_load_get_emulator_file(console->emulator));
+        snprintf(text, sizeof(text), "The emulator for this game is missing.\n\nCopy %s to /menu/emulators.", menu->load.emulator.file);
         menu_show_error(menu, text);
         return;
     }
@@ -422,7 +444,9 @@ void view_load_emulator_init (menu_t *menu) {
         menu_show_error(menu, "This game can't be played here.");
         return;
     }
+    made_for = game_type_get_system(path);
     save_hint = console->save_hint;
+    keys = one_of_two = NULL;
 
     remote_page_opened(path);
     game_name_from_file(file_basename(path), title, sizeof(title));

@@ -90,6 +90,8 @@ bool sector_cache_make_directory(const char *path) {
 }
 static bool has_no_memory = false;
 #define malloc(size) (has_no_memory ? NULL : malloc(size))
+static size_t free_memory = 1 << 20;
+size_t memory_left(void) { return free_memory; }
 #include "cover_pack.c"
 #undef malloc
 
@@ -226,6 +228,9 @@ static void test_missing(void) {
         }
         assert(load_cover(PATHS[0]) == 1 && !cover_pack_is_missing());
     }
+    free_memory = KEEP_FREE;    // A cover leaves some for everything else
+    assert(load_cover(PATHS[0]) == 0 && !cover_pack_is_missing() && !cover_pack_is_waiting());
+    free_memory = 1 << 20;
     assert(load_cover("/other.z64") == 0 && cover_pack_is_missing() && !cover_pack_gave_up());
     loaded = 0;     // From the card
     fail_every = 1;

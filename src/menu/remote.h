@@ -11,10 +11,11 @@
 
 #include <libdragon.h>
 
-/** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator, or draw all/changes.
+/** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator but without the stick, or draw all/changes.
  *
- * "open /folder/game.z64" opens the page of a game from any tab, "expect BROWSER" ends the script if another view is open, and
- * "start /folder/game.z64" presses A if "open" opened the page of this game. */
+ * "open /folder/game.z64" opens the page of a game from any tab, "start /folder/game.z64" presses A if
+ * "open" opened the page of this game. "expect BROWSER" ends the script if another view is open, and so does a button that
+ * doesn't exist. */
 void remote_add_step (const char *line);
 
 /** @brief The page of a game is open. Tests print the path, and "start" compares it. */

@@ -183,9 +183,9 @@ static void draw_frame (game_model_t *it, game_model_kind_t of, const pose_t *wh
     if (of == GAME_MODEL_CARTRIDGE) {
         real_size.scale *= 0.0128f;
         cartridge_look_t look = { .shell = RGBA32(130, 130, 140, 255), .scan = &it->image, .reading_light = close_view_get_amount() };
-        scene3d_mirror(true, -0.74f);
+        scene3d_mirror_begin(-0.74f, 312, RGBA32(51, 40, 30, 255), RGBA32(8, 6, 4, 255));
         cartridge_model_draw(&real_size, &look);
-        scene3d_mirror(false, 0);
+        scene3d_mirror_end();
         cartridge_model_draw(&real_size, &look);
     } else {
         scene3d_set_material(&scene3d_glossy);
@@ -237,7 +237,7 @@ static void compare_triangles (void) {
             for (int k = 0; k < 6; k++) {
                 points[k] = (vertex_t) {
                     random_from(-3000, 3000), random_from(-3000, 3000), { random_from(0, 1), random_from(0, 1), random_from(0, 1), 1 },
-                    random_from(0, 200), random_from(0, 200), random_from(0.1f, 20), 0,
+                    random_from(0, 200), random_from(0, 200), random_from(0.1f, 20), 1, 0,
                 };
             }
             begin_triangles();

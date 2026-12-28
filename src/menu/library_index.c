@@ -29,9 +29,9 @@
 
 #define KEEP_FREE       (512 * 1024)
 // What the menu makes with 4 MB has to load there again, and with the largest list that loads, large folders and manuals
-// have to open. So new games and a list from the card share one limit, about 850 games. A build with FEATURE_PERF_TRACE has
+// have to open. So new games and a list from the card share one limit, about 1,000 games. A build with FEATURE_PERF_TRACE has
 // 34 KB less for all of this, see memory_test.sh.
-#define LIST_MAX_4MB    (168 * 1024)
+#define LIST_MAX_4MB    (200 * 1024)
 #define GAME_MAX_4MB    (4 * 1024)      /**< More than one game needs */
 #define KEEP_FREE_4MB   (192 * 1024)    /**< For covers, the game page and a manual, in pieces */
 #define PIECE_4MB       (48 * 1024)     /**< The largest of them. A cover is 30 KB. */

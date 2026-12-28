@@ -685,6 +685,22 @@ pub fn sample(now: u64, pc: u32, ra: u32) {
         for v in [t, pc, ra] {
             rig.prof.write_all(&v.to_le_bytes()).unwrap();
         }
+        let from = env_u64("RIG_CACHE_LINES", 0) as u32;
+        let on = from > 0 && t >= from && t < from + 100;
+        if LINES_ON.swap(on, std::sync::atomic::Ordering::Relaxed) && !on {
+            std::fs::write(rig.out.join("cache_lines.bin"), std::mem::take(&mut *LINES.lock().unwrap())).unwrap();
+        }
+    }
+}
+
+pub static LINES_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LINES: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+/// Every line of 32 bytes that the program runs through, in order. See cache_lines.py.
+pub fn cache_line(line: u32) {
+    let mut lines = LINES.lock().unwrap();
+    if !lines.ends_with(&line.to_le_bytes()) {
+        lines.extend(line.to_le_bytes());
     }
 }
 
