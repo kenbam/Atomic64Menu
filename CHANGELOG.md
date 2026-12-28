@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 1.2.0
 
 - **Read the label**
 	- `Z` picks up the cartridge or the box, and `R` holds it closer, until you can read the label. About 300 labels have sharp scans, in a pack of their own.

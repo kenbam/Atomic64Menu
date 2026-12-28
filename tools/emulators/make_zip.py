@@ -17,7 +17,7 @@ REPOSITORY = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(REPOSITORY, 'tools', 'setup'))
 from project import HOME_PAGE, NAME     # noqa: E402
 
-RELEASE = 'v1.0.0'
+RELEASE = 'v1.2.0'
 LIST = os.path.join(REPOSITORY, 'tools', 'setup', 'emulators.json')
 CREDITS = 'menu/emulators/credits.txt'
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip

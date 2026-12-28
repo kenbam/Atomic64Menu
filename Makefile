@@ -387,6 +387,7 @@ SMALL_SRCS = \
 	menu/card_tasks.c \
 	menu/card_walk.c \
 	menu/cart_load.c \
+	menu/cartridge_model.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
 	menu/console_model.c \
@@ -398,6 +399,7 @@ SMALL_SRCS = \
 	menu/disk_pairs.c \
 	menu/drive_model.c \
 	menu/game_check.c \
+	menu/game_model.c \
 	menu/game_viewer.c \
 	menu/launch_scene.c \
 	menu/library_check.c \
