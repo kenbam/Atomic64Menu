@@ -905,6 +905,7 @@ void canvas_init (void) {
 
 void canvas_begin (surface_t *display) {
     assertf(!target, "canvas_begin twice");
+    rspq_highpri_sync();    // Without a wait it runs the deferred calls that are due. They were left until enough was drawn.
     target = display;
     immediate = false;
     has_clip = false;
