@@ -345,7 +345,7 @@ static void start_search(menu_t *menu, int row) {
 static void continue_search(menu_t *menu, bool to_the_end) {
     uint64_t start = get_ticks_us();
     if (missing_count != library_check_missing_count() || ranked_entries != menu->browser.entries) {
-        start_search(menu, selected);
+        start_search(menu, ranks ? next_selected : selected);
         keeps_selected = true;
     }
     while (ranks && (to_the_end || get_ticks_us() - start < SEARCH_US)) {
@@ -498,10 +498,14 @@ bool browser_search_process(menu_t *menu) {
     if (!search_active) {
         return false;
     }
+    bool was_in_results = in_results && selected < result_count;
+    int shown = was_in_results ? results[selected] : 0;
     continue_search(menu, actions_any(menu));
     if (menu->actions.settings) {
         leave(menu);
         sound_play_effect(SFX_EXIT);
+    } else if (was_in_results && (!in_results || results[selected] != shown)) {
+        return true;    // The button was for a game that isn't selected any more
     } else if (in_results) {
         return process_results(menu);
     } else {

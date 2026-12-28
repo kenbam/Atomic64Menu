@@ -181,8 +181,22 @@ int main(void) {
     wait(3);
     CHECK(result_count == 2 && results[selected] == before);
     CHECK(PRESS(enter) && opened == before);
-    wait(3);        // The menu said that it is gone
+    // The menu said that it is gone. A does nothing until the other results are on the screen.
+    opened = -1;
+    CHECK(PRESS(enter) && opened == -1 && in_results);
     CHECK(result_count == 1 && results[0] != before);
+    CHECK(PRESS(enter) && opened == results[0]);
+
+    // It was the only one, so A must not type a letter either.
+    memset(missing, 0, sizeof(missing));
+    missing_games = 0;
+    open_search("P");
+    wait(20);
+    missing[results[0]] = true;
+    missing_games = 1;
+    CHECK(PRESS(enter) && opened == 3);
+    opened = -1;
+    CHECK(PRESS(enter) && opened == -1 && result_count == 0 && !strcmp(query, "P"));
     memset(missing, 0, sizeof(missing));
     missing_games = 0;
 
