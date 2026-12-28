@@ -120,6 +120,7 @@ SRCS = \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_hue.c \
+	menu/looks/look_label_lines.c \
 	menu/looks/look_labels.c \
 	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
