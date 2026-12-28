@@ -257,9 +257,11 @@ static void process (menu_t *menu) {
     } else if (chosen >= 0) {
         sound_play_effect(SFX_CURSOR);
         choose_song(menu, chosen);
-    } else if (song.tried >= 0) {
+    } else if (song.tried >= 0 && !song.retry_at) {
         return;
     } else if (menu->actions.enter) {
+        song.tried = -1;        // It no longer waits for the next one
+        song.retry_at = 0;
         err = mp3player_toggle();
         song.is_paused = !mp3player_is_playing();
         song.was_last = false;
@@ -267,7 +269,7 @@ static void process (menu_t *menu) {
             menu_show_error(menu, mp3player_error_text(err));
         }
         sound_play_effect(SFX_ENTER);
-    } else if (menu->actions.options && visualizer == 0 && !is_menu_music(menu)) {
+    } else if (menu->actions.options && visualizer == 0 && mp3player_get_path() && !is_menu_music(menu)) {
         use_in_menu(menu);
         sound_play_effect(SFX_SETTING);
     } else if (mp3player_can_seek() && (menu->actions.go_left || menu->actions.go_right)) {

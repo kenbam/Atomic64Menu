@@ -255,6 +255,21 @@ static void test_no_memory (void) {
     show(2 * RETRY_TICKS);
     CHECK(plays_song("b.mp3"));                         // None was left out
 
+    // The buttons work while it waits
+    no_memory = true;
+    end_song();
+    show(10);
+    PRESS(options);
+    CHECK(strcmp(menu.settings.bgm_file, "b.mp3") == 0);
+    free(menu.settings.bgm_file);
+    menu.settings.bgm_file = NULL;
+    saves = 0;
+    no_memory = false;
+    PRESS(enter);
+    CHECK(plays_song("b.mp3"));
+    show(2 * RETRY_TICKS);
+    CHECK(plays_song("b.mp3"));
+
     // One that the player chose tells it
     no_memory = true;
     PRESS(go_down);
