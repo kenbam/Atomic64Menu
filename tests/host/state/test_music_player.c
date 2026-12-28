@@ -12,14 +12,23 @@
 #define COMPONENTS_CONSTANTS_H__
 #define VIEWS_H__
 #define SECTOR_CACHE_H__
+#define MENU_SCREENSAVER_H__
+#define UI_COMPONENTS_H__
+#define UI_CLOCK_H__
+#define UI_CLOCK_RATE   (30)
+#define DISPLAY_WIDTH   (640)
+#define RGBA32(r, g, b, a) (0)
 #include "menu/mp3_player.h"
 typedef uint32_t color_t;
 enum { STL_DEFAULT, STL_GRAY, STL_YELLOW };
 enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
 enum { VALIGN_TOP };
-enum { SFX_EXIT, SFX_ENTER, SFX_CURSOR };
+enum { SFX_EXIT, SFX_ENTER, SFX_CURSOR, SFX_SETTING };
 enum { SEEKBAR_X = 60, SEEKBAR_WIDTH = 520, PROGRESSBAR_DONE_COLOR = 0 };
 typedef enum { MENU_MODE_MUSIC_PLAYER, MENU_MODE_BROWSER, MENU_MODE_ERROR } menu_mode_t;
+typedef enum {
+    UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE,
+} ui_background_visualizer_style_t;
 typedef enum { ENTRY_TYPE_DIR, ENTRY_TYPE_MUSIC, ENTRY_TYPE_OTHER } entry_type_t;
 typedef struct { int width, align; } rdpq_textparms_t;
 typedef struct { float peak_l, peak_r; } sound_bgm_meter_t;
@@ -27,8 +36,9 @@ typedef char path_t;
 typedef struct { char *name; entry_type_t type; } entry_t;
 typedef struct {
     struct { entry_t *entry, *list; int entries, selected; path_t *directory; } browser;
-    struct { bool back, enter, go_up, go_down, go_left, go_right, go_fast, repeated; } actions;
-    struct { bool background_visualizer_enabled; } settings;
+    struct { bool back, enter, go_up, go_down, go_left, go_right, go_fast, repeated, options, look; } actions;
+    struct { bool background_visualizer_enabled, bgm_enabled; char *bgm_file; } settings;
+    bool bgm_reload_requested;
     menu_mode_t next_mode;
 } menu_t;
 #define TICKS_SINCE(ticks)      (0)
@@ -95,6 +105,18 @@ static bool read_ahead_directory (const char *path) {
     static int frames;
     return ++frames % 3 == 0;
 }
+
+static uint32_t clock_ticks;
+static uint32_t ui_clock_ticks (void) { return clock_ticks++; }
+static int saves, awake, drawn_style, names_shown;
+static void settings_save_soon (void) { saves++; }
+static void settings_set_string (char **setting, const char *value) {
+    free(*setting);
+    *setting = strdup(value);
+}
+static void screensaver_keep_awake (void) { awake++; }
+static void ui_components_visualizer_draw (ui_background_visualizer_style_t style) { drawn_style = style; }
+static void canvas_line (int style, int align, int x, int y, int width, const char *text, const char *note) { names_shown++; }
 
 static char hints[2][128];
 #define ui_components_actions_bar_text_draw(style, align, valign, ...) snprintf(hints[align == ALIGN_RIGHT], sizeof(hints[0]), __VA_ARGS__)
@@ -262,6 +284,47 @@ static void test_many (void) {
     CHECK(plays_song("299.mp3"));
 }
 
+static void test_menu_music (void) {
+    open_list(0, (const char *[]) { "sd:/menu/music/a.mp3", "sd:/menu/music/b.mp3", NULL });
+    CHECK(strcmp(strip_fs_prefix(loaded), "/menu/music/a.mp3") == 0);
+    show(1);
+    CHECK(strstr(hints[1], "R: Use in menu"));
+    PRESS(options);
+    CHECK(saves == 1 && menu.settings.bgm_enabled && menu.bgm_reload_requested && strcmp(menu.settings.bgm_file, "/menu/music/a.mp3") == 0);
+    CHECK(strstr(hints[1], "In the menu"));
+    PRESS(options);
+    CHECK(saves == 1);
+    PRESS(go_down);
+    CHECK(strstr(hints[1], "R: Use in menu"));
+    free(menu.settings.bgm_file);
+}
+
+static void test_visualizers (void) {
+    open_list(0, (const char *[]) { "a.mp3", "b.mp3", NULL });
+    static const int order[] = {
+        UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE, UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST,
+    };
+    for (int i = 0; i < 4; i++) {
+        PRESS(look);
+        CHECK(awake == i + 1 && drawn_style == order[i]);
+    }
+    PRESS(look);
+    CHECK(awake == 4);                          // Off again
+    PRESS(look);
+    show(200);
+    names_shown = 0;
+    show(5);
+    CHECK(names_shown == 0);
+    end_song();                                 // The next one shows its name
+    CHECK(plays_song("b.mp3") && names_shown > 0 && drawn_style == UI_BACKGROUND_VISUALIZER_BARS);
+    PRESS(options);
+    CHECK(!menu.settings.bgm_file);             // No hint says that it does something
+    PRESS(back);
+    CHECK(plays_song("b.mp3"));
+    PRESS(back);
+    CHECK(menu.next_mode == MENU_MODE_BROWSER);
+}
+
 int main (void) {
     test_order();
     test_screensaver();
@@ -269,5 +332,7 @@ int main (void) {
     test_pairs();
     test_pause();
     test_many();
+    test_menu_music();
+    test_visualizers();
     return 0;
 }

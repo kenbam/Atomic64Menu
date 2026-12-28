@@ -2,8 +2,11 @@
 #include "../mp3_player.h"
 #include "../look.h"
 #include "../read_ahead.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../fonts.h"
+#include "../ui_clock.h"
+#include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "views.h"
 #include "flashcart/sector_cache.h"
@@ -21,6 +24,16 @@
 #define LEVEL_HEIGHT        (80)        // Above and below the middle
 #define LEVEL_Y             (212)
 #define TIME_Y              (330)
+#define NAME_Y              (424)       // Over a visualizer
+#define NAME_HEIGHT         (28)
+
+#define NAME_TICKS          (3 * UI_CLOCK_RATE)
+
+static const ui_background_visualizer_style_t visualizers[] = {
+    UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE,
+    UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST,
+};
+#define VISUALIZERS         ((int)(sizeof(visualizers) / sizeof(visualizers[0])))
 
 
 static struct {
@@ -33,6 +46,8 @@ static struct {
 } song;
 static float levels[LEVELS];        // Of the last moments, the newest one first
 static uint32_t level_ticks;
+static int visualizer;             // From 1, 0 for none
+static uint32_t name_shown_at;
 
 static void format_time (char *buffer, size_t buffer_length, float seconds) {
     int s = (int)seconds;
@@ -108,6 +123,7 @@ static mp3player_err_t play_song (menu_t *menu, int index) {
     song.index = index;
     song.tried = -1;
     song.was_chosen = song.is_paused = song.was_last = false;
+    name_shown_at = ui_clock_ticks();
     return MP3PLAYER_OK;
 }
 
@@ -184,7 +200,11 @@ static void process (menu_t *menu) {
     int step = menu->actions.repeated || menu->actions.go_left || menu->actions.go_right ? 0
         : menu->actions.go_up ? -1 : menu->actions.go_down ? 1 : 0;
     int chosen = step ? find_song(menu, song.index, step) : -1;
-    if (menu->actions.back) {
+    if (menu->actions.look || (menu->actions.back && visualizer > 0)) {
+        sound_play_effect(menu->actions.look ? SFX_SETTING : SFX_EXIT);
+        visualizer = menu->actions.look ? (visualizer + 1) % (VISUALIZERS + 1) : 0;
+        name_shown_at = ui_clock_ticks();
+    } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
     } else if (chosen >= 0) {
@@ -200,7 +220,7 @@ static void process (menu_t *menu) {
             menu_show_error(menu, mp3player_error_text(err));
         }
         sound_play_effect(SFX_ENTER);
-    } else if (menu->actions.options && !is_menu_music(menu)) {
+    } else if (menu->actions.options && visualizer == 0 && !is_menu_music(menu)) {
         use_in_menu(menu);
         sound_play_effect(SFX_SETTING);
     } else if (mp3player_can_seek() && (menu->actions.go_left || menu->actions.go_right)) {
@@ -211,6 +231,17 @@ static void process (menu_t *menu) {
             menu_show_error(menu, mp3player_error_text(err));
         }
     }
+}
+
+/** There are no hints, so that nothing stays on the screen. */
+static void draw_visualizer (surface_t *display) {
+    canvas_begin(display);
+    ui_components_visualizer_draw(visualizers[visualizer - 1]);
+    if (ui_clock_ticks() - name_shown_at < NAME_TICKS) {
+        canvas_fill(0, NAME_Y, DISPLAY_WIDTH, NAME_Y + NAME_HEIGHT, RGBA32(0, 0, 0, 0xFF));
+        canvas_line(STL_DEFAULT, ALIGN_CENTER, SEEKBAR_X, NAME_Y + 4, SEEKBAR_WIDTH, song.name, NULL);
+    }
+    canvas_show();
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -254,7 +285,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "\n%s", is_menu_music(menu) ? "In the menu" : "R: Use in menu"
+        "Z: Visualizer\n%s", is_menu_music(menu) ? "In the menu" : "R: Use in menu"
     );
 
     canvas_show();
@@ -285,6 +316,7 @@ void view_music_player_init (menu_t *menu) {
         return;
     }
     memset(levels, 0, sizeof(levels));
+    visualizer = 0;
     sound_bgm_meter_enable(true);
 }
 
@@ -292,7 +324,12 @@ void view_music_player_display (menu_t *menu, surface_t *display) {
     process(menu);
     update_levels();
 
-    draw(menu, display);
+    if (visualizer > 0) {
+        screensaver_keep_awake();
+        draw_visualizer(display);
+    } else {
+        draw(menu, display);
+    }
 
     if (menu->next_mode != MENU_MODE_MUSIC_PLAYER) {
         deinit(menu);
