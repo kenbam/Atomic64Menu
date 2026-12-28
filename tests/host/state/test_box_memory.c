@@ -102,7 +102,9 @@ static void free_surface (surface_t *surface) {
 #include "menu/game_model.c"
 
 static component_boxart_t *loading[8];
-static bool card_fails;
+static uint8_t *look_background;
+static bool room_is_made, card_fails;
+static int rooms;
 
 bool ui_components_boxart_has_reserve (size_t more) {
     void *pieces[32];
@@ -127,6 +129,18 @@ void browser_grid_free_kept (void) {}
 void look_covers_trim (void) {}
 bool ui_components_boxart_forget_oldest (void) { return false; }
 void png_decoder_poll (void) {}
+bool look_has_made_room (void) { return room_is_made; }
+bool look_make_room (void) {
+    rooms++;
+    if (room_is_made) {
+        return false;
+    }
+    give_back(look_background);
+    look_background = NULL;
+    room_is_made = true;
+    return true;
+}
+
 component_boxart_t *ui_components_boxart_init (const char *prefix, uint64_t check_code, const char *code, const char *title, file_image_type_t view) {
     component_boxart_t *image = calloc(1, sizeof(*image));
     image->path = strdup("folder/picture");
@@ -185,6 +199,9 @@ static void set_memory (int large) {
         memset(&owners[unit], 0, size * sizeof(int));
         unit += size + 1;
     }
+    look_background = NULL;
+    room_is_made = false;
+    rooms = 0;
 }
 
 /** As game_model_create(), with the front and the back only */
@@ -207,6 +224,7 @@ int main (void) {
     set_memory(2);
     int before = free_kb();
     game_model_t *model = open_box();
+    assert(!model->made_room);
     void *frames[9];
     for (int i = 0; i < 9; i++) {
         frames[i] = take(36 * KB);
@@ -220,14 +238,33 @@ int main (void) {
     game_model_free(model);
     assert(free_kb() == before);
 
-    // 1200 KB are free, but no piece fits. Nothing stays taken.
+    // 1200 KB are free, but no piece fits. The background of the look is a large one.
     set_memory(0);
+    before = free_kb();
+    memset(&owners[UNITS - 150], 0, 150 * sizeof(int));
+    look_background = &memory[(UNITS - 150) * UNIT];
+    for (int i = UNITS - 150; i < UNITS; i++) {
+        owners[i] = 100000;
+    }
     model = open_box();
-    assert(free_kb() == 1200);
+    assert(rooms == 1 && game_model_has_made_room(model));
     ui_components_boxart_poll();
-    assert(!is_sharp(model, SIDE_FRONT) && !is_sharp(model, SIDE_BACK));
+    assert(is_sharp(model, SIDE_FRONT) && is_sharp(model, SIDE_BACK));
+    assert(game_model_take_made_room(model) && !game_model_take_made_room(model) && !game_model_has_made_room(model));
     game_model_free(model);
-    assert(free_kb() == 1200);
+    assert(free_kb() == before + 600);
+
+    // Nothing helps, or somebody else has the memory of the look. Nothing stays taken.
+    for (int others = 0; others < 2; others++) {
+        set_memory(0);
+        room_is_made = others;
+        model = open_box();
+        assert(rooms == !others && free_kb() == 1200);
+        ui_components_boxart_poll();
+        assert(!is_sharp(model, SIDE_FRONT) && !is_sharp(model, SIDE_BACK));
+        game_model_free(model);
+        assert(free_kb() == 1200);
+    }
 
     // Closed before they load, given up for the start, and a card that can't be read
     for (int i = 0; i < 3; i++) {

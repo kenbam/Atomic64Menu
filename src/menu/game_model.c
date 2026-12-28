@@ -15,6 +15,7 @@
 #include "disk_model.h"
 #include "fonts.h"
 #include "game_model.h"
+#include "look.h"
 #include "looks/look_draw.h"
 #include "png_decoder.h"
 #include "rom_metadata.h"
@@ -65,6 +66,7 @@ struct game_model {
     char *scans;                    // The folder that the large images are for, or NULL
     char *label_scan;               // The same for the label of the cartridge
     bool has_front_scan;
+    bool made_room;                 // In the memory of the look, for the large images
     float ratio;                    // Width by height of the front, 0 until it is known
     const surface_t *measured[SIDE_COUNT];  // The image that `bars` is for
     int bars[SIDE_COUNT];           // The height of the black bars above and below
@@ -151,7 +153,7 @@ static bool reserve_scans (game_model_t *model) {
     return has_room;
 }
 
-/** Free what is only kept for later, if the large images need the memory. Those of this model are not freed. */
+/** Free what is only kept for later, and at last the memory of the look, if the large images need it. Those of this model are not freed. */
 static void make_room_for_scans (game_model_t *model) {
     bool has_scans = false;
     for (int i = 0; i < SIDE_COUNT; i++) {
@@ -168,12 +170,30 @@ static void make_room_for_scans (game_model_t *model) {
         rspq_wait();
         has_room = reserve_scans(model);
     }
+    // The covers can leave a lot of memory in pieces that are too small. The background of the look is a large one.
+    if (!has_room && !look_has_made_room() && look_make_room()) {
+        model->made_room = true;
+        rspq_wait();
+        has_room = reserve_scans(model);
+    }
     // Rather some than none. The others are tried once more when they load.
     for (int i = 0; i < SIDE_COUNT && !has_room; i++) {
         if (is_scan(model->sides[i]) && ui_components_boxart_reserve(model->sides[i]) && !ui_components_boxart_has_reserve(FRAMES_BYTES)) {
             surface_free(&model->sides[i]->reserved);
         }
     }
+}
+
+bool game_model_take_made_room (game_model_t *model) {
+    bool made_room = model && model->made_room;
+    if (made_room) {
+        model->made_room = false;
+    }
+    return made_room;
+}
+
+bool game_model_has_made_room (const game_model_t *model) {
+    return model->made_room;
 }
 
 /** The images can be given up later, so this comes first. */

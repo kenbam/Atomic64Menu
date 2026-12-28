@@ -245,6 +245,7 @@ void launch_scene_end (bool starts_game) {
     }
     if (made_room && !starts_game) {
         made_room = false;
+        rspq_wait();    // The background of the look needs the memory of the models
         look_made_room();
     }
 }
