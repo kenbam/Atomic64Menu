@@ -57,7 +57,9 @@ if ! mdir -b -i "$card" ::/menu/music/menu.mp3 > /dev/null 2>&1 || ! mcopy -n -i
 fi
 cp --sparse=always "$card" "$out/card.img"
 card="$out/card.img"
-python3 "$here/make_long_list.py" "$out/library.idx" "$out/long.idx" && mcopy -o -i "$card" "$out/long.idx" ::/menu/library.idx || exit 2
+# What FEATURE_PERF_TRACE takes, from the `end` of both menu.elf. The list is shorter by that, so there is as much memory as in a release.
+test_build=34
+python3 "$here/make_long_list.py" "$out/library.idx" "$out/long.idx" $test_build && mcopy -o -i "$card" "$out/long.idx" ::/menu/library.idx || exit 2
 python3 "$here/make_pak.py" "$out/pak/a.pak" --seed 1 "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
 python3 "$here/make_pak.py" "$out/pak/b.pak" --seed 2 --banks 4 "QUAKE:150" "GAUNTLET:9"
 

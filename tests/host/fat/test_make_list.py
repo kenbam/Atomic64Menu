@@ -93,6 +93,7 @@ def make(files, *options, card='fat', cluster=4096, result=True):
                     f.write(struct.pack('<II', len(path.encode()), len(data)) + path.encode() + data)
         done = subprocess.run([PROGRAM, name, out, card, str(cluster), *options], capture_output=True, text=True, env={**os.environ, 'ASAN_OPTIONS': 'detect_leaks=1'})
         print('  ' + done.stdout.replace('\n', '\n  ').rstrip())
+        make.output = done.stdout
         assert done.returncode == 0, done.stderr[-3000:]
         with open(out, 'rb') as f:
             data = f.read()
@@ -287,3 +288,50 @@ with tempfile.TemporaryDirectory() as TEXTS:
     first = make({'USA/Kart.z64': files['0/Game number 0.z64'], **GAMES}, result=False)
     assert make({**files, **GAMES, 'menu/library.idx': first}, '4mb', 'memory=100000', card='exfat', result=False) == first
     print('ok, too little memory')
+
+    # Without an Expansion Pak a list can have 168 KB. The menu never saves one that the next start doesn't load.
+    limit, all_paths = 168 * 1024, [f'USA/Game number {i:04d} of a card.z64' for i in range(1500)]
+    shorter = bytearray(KNOWN.data)
+    texts_at = games_index.HEADER.size + len(KNOWN.entries) * games_index.ENTRY.size
+    texts_at = len(shorter) - games_index.HEADER.unpack_from(shorter)[3]
+    for at in range(texts_at + 40, len(shorter) - 1, 40):
+        shorter[at] = 0
+
+    def list_of(size, known, facts_size):
+        """A card and its list, which has this size in this format."""
+        files, low, high = {}, 1, len(all_paths)
+
+        def build(count, extra=0):
+            card = {path: rom(CODES[i * 7 % len(CODES)], i + 6) for i, path in enumerate(all_paths[:count])}
+            card['USA/x' + 'x' * extra + '.z64'] = rom(b'NZZE', 5)
+            data = make({**card, 'menu/games.idx': known}, result=False)
+            return card, data, len(data) - 16 - (28 - facts_size) * (count + 1)
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (middle, high) if build(middle)[2] <= size else (low, middle)
+        files, data, now = build(low)
+        while now < size and size - now < 230:
+            files, data, now = build(low, size - now)
+            if now > size - 4:
+                break
+        if facts_size == 16:
+            count = struct.unpack_from('<H', data, 6)[0]
+            at = 16 + 64 * count
+            facts = b''.join(data[at + 28 * i:at + 28 * i + 16] for i in range(count))
+            data = with_checksum(data[:4] + struct.pack('<H', 16) + data[6:at] + facts + data[at + 28 * count:])
+        return files, data
+
+    newer = games_for_pc(KNOWN.data.replace(b'Super Mario 64\0', b'Super Mario 46\0'))
+    for facts_size in (16, 28):
+        for size in (140, 160, 167, 168, 168.1, 169):
+            files, first = list_of(int(size * 1024), games_for_pc(bytes(shorter)), facts_size)
+            count = struct.unpack_from('<H', first, 6)[0]
+            fits = len(first) - 16 + (28 - facts_size) * count <= limit
+            for known in (games_for_pc(bytes(shorter)), newer, games_for_pc()):
+                now = first
+                for start in range(3):
+                    now = make({**files, 'menu/games.idx': known, 'menu/library.idx': now}, '4mb', result=False)
+                    assert make.output.startswith(f'{count if fits else 0} games, 0 gone'), make.output
+                    assert ('some left out' in make.output) != fits
+                    assert now == first if not fits else len(now) - 16 <= limit or now == first
+            print(f'ok, {size} KB of an N64 with {facts_size} bytes of facts, {count} games, ' + ('loaded' if fits else 'refused'))
