@@ -22,8 +22,9 @@
 #define LABEL_CHARS     (256)
 
 typedef struct {
-    uint32_t key;
+    uint32_t key;       // Without its color
     uint32_t used;
+    int color;
     rdpq_paragraph_t *text;
     int width;          // Of a line with all of its text
     bool is_cut;
@@ -177,6 +178,24 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
 }
 
 /** Not in get(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
+/** The same text in another color, a lot faster than to lay it out again. */
+static bool copy (entry_t_ *entry, const entry_t_ *from, int color) {
+    size_t size = sizeof(*from->text) + ((from->text->nchars + 1) * sizeof(from->text->chars[0]));      // The last one is the end.
+    rdpq_paragraph_t *text = malloc(size);
+    if (!text) {
+        return false;
+    }
+    memcpy(text, from->text, size);
+    text->capacity = text->nchars;
+    for (int i = 0; i < text->nchars; i++) {
+        text->chars[i].style_id = color;
+    }
+    entry->text = text;
+    entry->width = from->width;
+    entry->is_cut = from->is_cut;
+    return true;
+}
+
 static __attribute__((noinline)) void make (entry_t_ *entry, const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
     char changed[TEXT_MAX];
     text = change_case(type, text, changed, sizeof(changed));
@@ -197,13 +216,17 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
             return full;
         }
     }
-    uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (height ? type->align * 7 : 0) + type->upper + (only_whole * 13));
+    uint32_t key = look_hash(text) ^ ((((type->font * 16) + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (height ? type->align * 7 : 0) + type->upper + (only_whole * 13));
     entry_t_ *oldest = NULL;
+    const entry_t_ *other = NULL;
     for (int i = 0; i < TRIES; i++) {
         entry_t_ *it = &entries[(((key * 0x9E3779B1) >> 16) + i) % ENTRIES];
         if (it->text && it->key == key) {
-            it->used = frame;
-            return it;
+            if (it->color == color) {
+                it->used = frame;
+                return it;
+            }
+            other = it;
         }
         if (!oldest || (oldest->text && (!it->text || it->used < oldest->used))) {
             oldest = it;
@@ -213,17 +236,21 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
         if (oldest->used == frame) {
             return NULL;        // All of them are in this frame.
         }
-        rdpq_paragraph_free(oldest->text);
     }
-    entry_t_ made = { .key = key, .used = frame };
-    make(&made, type, color, width, height, text, only_whole);
+    entry_t_ made = { .key = key, .used = frame, .color = color };
+    if (!other || !copy(&made, other, color)) {
+        make(&made, type, color, width, height, text, only_whole);
+    }
+    if (oldest->text) {
+        rdpq_paragraph_free(oldest->text);      // It can be the other one
+    }
     *oldest = made;
     return oldest;
 }
 
 static void draw (const entry_t_ *it, float x, float y) {
     if (it->text->nchars <= LABEL_CHARS) {
-        canvas_label(it->text, it->key, floorf(x + 0.5f), floorf(y + 0.5f));
+        canvas_label(it->text, it->key ^ (it->color * 0x9E3779B1), floorf(x + 0.5f), floorf(y + 0.5f));
     } else {
         canvas_paragraph(it->text, floorf(x + 0.5f), floorf(y + 0.5f), false);
     }
