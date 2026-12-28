@@ -43,7 +43,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "Giovanni Bajo, Guillermo Horacio Romero Villa, kaylagator,\n"
         "floppyD, Andrew C. Dvorak, Jose Diaz-Gonzalez, john-steinmeyer\n"
         "\n"
-        "With libdragon, libspng, mini.c, minimp3, miniz, a list from\n"
+        "With RDK, libspng, mini.c, minimp3, miniz, a list from\n"
         "ares, box art from n64-tools and libretro, and facts and\n"
         "cheats from many others. The README names them.\n"
         "\n"
