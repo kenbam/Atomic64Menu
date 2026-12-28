@@ -19,6 +19,7 @@
 #include "../time_text.h"
 #include "../views/views.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
@@ -107,6 +108,7 @@ static void unload (void) {
         look_active->close();
     }
     look_text_close();
+    look_labels_free();
     look_covers_free();
     look_rows_free();
     look_lists_close();
@@ -152,6 +154,7 @@ bool look_make_room (void) {
         if (look_active && look_active->close) {
             look_active->close();
         }
+        look_labels_free();
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -163,6 +166,7 @@ bool look_make_room (void) {
         if (look_active->close) {
             look_active->close();       // What was drawn since the first step
         }
+        look_labels_free();
         free_images();
         canvas_forget();
         room_made = 2;
@@ -439,6 +443,7 @@ void look_draw_background (void) {
     tab_names = NULL;
     look_tab_for += look_dt;
     canvas_before_show(draw_actions);
+    look_labels_poll(screen == LOOK_GRID);
     if (look_active->background) {
         look_active->background(screen);
     } else {

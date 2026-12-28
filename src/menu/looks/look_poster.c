@@ -14,6 +14,7 @@
 #include "../player_tile.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "poster_art.h"
 #include "poster_type.h"
 #include "utils/utils.h"
@@ -218,6 +219,16 @@ static void star (float x, float y, float size, color_t color) {
     canvas_custom(look_area(x - size - 1, y - size - 1, (size * 2) + 2, (size * 2) + 2), draw_star, &it, sizeof(it));
 }
 
+static void draw_poster_name (const char *name, float x, float y, float w, float h, float angle, float visible, bool is_dark) {
+    const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
+    if (block) {
+        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, is_dark ? black : white, POSTER_LINES);
+    } else {
+        const type_t *type = w > 150 ? &look_poster.title : &look_poster.body;
+        look_text_block(type, is_dark ? STL_DARK : STL_DEFAULT, x - (w / 2) + 12, y - (h / 2) + 12, visible - 24, h - 24, name);
+    }
+}
+
 /** Without a cover, the name makes the poster. `visible` is how much of the width is on the screen. */
 static void draw_name_poster (const char *name, color_t color, float x, float y, float w, float h, float angle, float visible) {
     color = print_color(color);
@@ -227,13 +238,7 @@ static void draw_name_poster (const char *name, color_t color, float x, float y,
     if (screen == LOOK_GAME) {
         return;     // The name is printed over it
     }
-    const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
-    if (block) {
-        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white, POSTER_LINES);
-    } else {
-        const type_t *type = w > 150 ? &look_poster.title : &look_poster.body;
-        look_text_block(type, bright ? STL_DARK : STL_DEFAULT, x - (w / 2) + 12, y - (h / 2) + 12, visible - 24, h - 24, name);
-    }
+    draw_poster_name(name, x, y, w, h, angle, visible, bright);
 }
 
 /* Screens */
@@ -403,26 +408,45 @@ static void button (area_t a, bool selected) {
     bar(look_area(a.x0 + x, a.y0, a.x1 - a.x0 - 8, a.y1 - a.y0), 8, true, selected ? white : charcoal);
 }
 
-/** Only the shape, because the name is printed over it. */
-static void draw_other_cartridge (const look_art_t *a, float x, float y, float w, float h, float angle) {
-    const look_shape_t *shape = look_cartridge_shape(a->cartridge);
-    color_t color = print_color(a->color), body = look_mix(color, black, 0.25f), dark = look_mix(color, black, 0.42f);
-    rim(x, y, w, h, PAPER, angle);
-    sheet(x, y, w, h, angle, look_mix(color, black, 0.55f));
-    float cw = fminf(w * 0.86f, h * 0.94f / shape->height), ch = cw * shape->height, c = cosf(angle), s = sinf(angle);
+typedef struct {
+    cartridge_t cartridge;
+    float x, y, w, h, angle, dim;
+    color_t color;
+} plates_t;
+
+static void draw_plates (const void *data, const area_t *clip) {
+    const plates_t *it = data;
+    const look_shape_t *shape = look_cartridge_shape(it->cartridge);
+    float w = fminf(it->w * 0.86f, it->h * 0.94f / shape->height), h = w * shape->height, c = cosf(it->angle), s = sinf(it->angle);
+    slab_t slab = { .color = look_mix(it->color, black, 0.55f + it->dim) };
+    poster_turn(slab.corners, it->x, it->y, it->w, it->h, it->angle);
+    draw_slab(&slab, clip);
     for (int i = 0; i < shape->count; i++) {
         const look_plate_t *p = &shape->plates[i];
+        slab.color = look_mix(it->color, black, (p->kind == PLATE_BODY ? 0.25f : 0.42f) + it->dim);
         for (int j = 0; j < MAX(1, p->repeat); j++) {
-            float dx = (((p->x0 + p->x1) / 200.0f) - 0.5f) * cw, dy = (((p->y0 + p->y1) / 200.0f) + (j * p->step / 100.0f) - 0.5f) * ch;
-            slab_t it = { .color = p->kind == PLATE_BODY ? body : dark };
-            poster_turn(it.corners, x + (dx * c) + (dy * s), y + (dy * c) - (dx * s), (p->x1 - p->x0) * cw / 100, (p->y1 - p->y0) * ch / 100, angle);
+            float dx = (((p->x0 + p->x1) / 200.0f) - 0.5f) * w, dy = (((p->y0 + p->y1) / 200.0f) + (j * p->step / 100.0f) - 0.5f) * h;
+            poster_turn(slab.corners, it->x + (dx * c) + (dy * s), it->y + (dy * c) - (dx * s), (p->x1 - p->x0) * w / 100, (p->y1 - p->y0) * h / 100, it->angle);
             if (p->kind == PLATE_ARROW) {
-                it.corners[4] = it.corners[6] = (it.corners[4] + it.corners[6]) / 2;
-                it.corners[5] = it.corners[7] = (it.corners[5] + it.corners[7]) / 2;
+                slab.corners[4] = slab.corners[6] = (slab.corners[4] + slab.corners[6]) / 2;
+                slab.corners[5] = slab.corners[7] = (slab.corners[5] + slab.corners[7]) / 2;
             }
-            canvas_custom(poster_bounds(it.corners), draw_slab, &it, sizeof(it));
+            draw_slab(&slab, clip);
         }
     }
+}
+
+/** Only the shape, because the name is printed over it. `dim` makes it darker. */
+static void draw_other_cartridge (const look_art_t *a, float x, float y, float w, float h, float angle, float dim) {
+    plates_t it = { a->cartridge, x, y, w, h, angle, dim, print_color(a->color) };
+    float corners[8];
+    poster_turn(corners, x, y, w, h, angle);
+    canvas_custom(poster_bounds(corners), draw_plates, &it, sizeof(it));
+}
+
+static void draw_grid_cartridge (const look_art_t *a) {
+    draw_other_cartridge(a, a->x, a->y, COVER_PACK_WIDTH, COVER_PACK_HEIGHT, 0.0f, 0.25f);
+    draw_poster_name(a->name, a->x, a->y, COVER_PACK_WIDTH, COVER_PACK_HEIGHT, 0.0f, COVER_PACK_WIDTH, false);
 }
 
 /** Posters of games in the folder, the best one in front. */
@@ -459,8 +483,9 @@ static void art (const look_art_t *a, look_screen_t where) {
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
-    } else if (a->cartridge && where == LOOK_GAME) {
-        draw_other_cartridge(a, x, a->y - (h / 2), w, h, angle);
+    } else if (a->cartridge) {
+        rim(x, a->y - (h / 2), w, h, PAPER, angle);
+        draw_other_cartridge(a, x, a->y - (h / 2), w, h, angle, 0.0f);
     } else if (!waits || waiting_for > 0.4f) {
         draw_name_poster(a->name, a->color, x, a->y - (h / 2), w, h, angle, fminf(w, 616 - a->x + (w / 2)));
     }
@@ -790,7 +815,9 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         return;
     }
     if (tile->is_selected) {
-        sheet(middle_x, y + (height / 2), width + (10 * out), height + (10 * out), 0.0f, white);
+        // While it scrolls, 2 pixels still show where it is.
+        float frame = 4 + (6 * out);
+        sheet(middle_x, y + (height / 2), width + frame, height + frame, 0.0f, white);
     }
     if (tile->image) {
         int shown = height - label_height;
@@ -802,6 +829,9 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
             rim(middle_x, y + (height / 2), width, height, 10, 0.0f);
         }
         look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
+    } else if (tile->cartridge) {
+        look_art_t game = { .name = tile->name, .color = look_color(-1, tile->name), .x = middle_x, .y = y + (height / 2), .cartridge = tile->cartridge };
+        look_label_keep((area_t) { x, y, x + width, y + height }, color_to_packed32(game.color), draw_grid_cartridge, &game);
     } else {
         draw_name_poster(tile->name, look_color(-1, tile->name), middle_x, y + (height / 2), width, height, 0.0f, width);
     }

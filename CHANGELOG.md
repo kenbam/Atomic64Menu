@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- **Games for other systems**
+	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
+
+- **Better**
+	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
+
 ## 1.2.0
 
 - **Read the label**

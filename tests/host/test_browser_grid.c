@@ -6,6 +6,8 @@
 #include <string.h>
 #include <surface.h>
 
+#include "game_type.h"
+
 // Too much of the menu is behind these files.
 #define MENU_STATE_H__
 #define UI_COMPONENTS_H__
@@ -36,6 +38,7 @@ typedef struct {
     menu_font_style_t detail_style;
     int game;
     bool is_folder;
+    const game_system_t *system;
 } list_row_t;
 typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
 typedef struct { uint64_t check_code; char game_code[4]; char title[21]; } rom_quick_info_t;
@@ -160,6 +163,7 @@ component_rect_t look_get_grid_place(int column, int row, int width, int height,
 void look_draw_grid_tile(const look_grid_tile_t *tile, bool over) { }
 void look_draw_grid_position(int selected, int count, int page, int pages) { }
 bool game_type_is_emulated(const char *path) { return strstr(path, ".nes"); }
+const game_system_t *game_type_get_system(const char *path) { return NULL; }
 uint64_t path_make_key(const char *path) { return 1 + (unsigned char)path[0]; }
 
 file_state_t file_get_state(const char *path, int64_t *size) {
