@@ -46,6 +46,7 @@ static void rspq_block_free (rspq_block_t *block);
 #define text_commands_get_setup(...)    (NULL)
 #define text_commands_put(...)          ((void)0)
 #define memory_is_free(bytes)           (false)
+#define TICKS_PER_SECOND                (46875000)
 
 #define CHARS_MAX   (1024)
 static rdpq_paragraph_char_t drawn_chars[CHARS_MAX + 1];
