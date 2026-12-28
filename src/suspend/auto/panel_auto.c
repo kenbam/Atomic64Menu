@@ -4,7 +4,6 @@
  * @ingroup suspend
  */
 
-#include <stdio.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -16,6 +15,7 @@
 #include "menu/views/views.h"
 #include "panel_auto.h"
 #include "suspend/resident/layout.h"
+#include "utils/fs.h"
 
 #define STATUS_CART(member)     (AUTO_STATUS_ADDRESS + offsetof(auto_status_t, member))
 #define SETTLE_FRAMES           (90)
@@ -82,7 +82,7 @@ static void open_page (menu_t *menu, const auto_run_t *run) {
     menu->load.rom_path = path_init(menu->storage_prefix, (char *) (run->path));
     if ((run->flags & AUTO_NEW_SAVE) && strncmp(run->path, AUTO_FOLDER, strlen(AUTO_FOLDER)) == 0) {
         path_t *save = save_path_create(menu->load.rom_path, "sav", menu->settings.use_saves_folder, "");
-        remove(path_get(save));
+        file_delete(path_get(save));
         path_free(save);
     }
     menu->load.load_history_id = menu->load.load_favorite_id = -1;
