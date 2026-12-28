@@ -1333,7 +1333,7 @@ index 593659b..a098992 100644
          }
          VI_ORIGIN_REG if changed != 0 && !netplay::in_rollback(device.netplay.as_ref()) => {
              let _ = device.ui.video.fps_tx.as_ref().unwrap().send(true);
-+            crate::testrig::origin_write(now, value);
++            crate::testrig::origin_write(now, value, device.vi.scanout_field);
          }
          _ => {}
      }
