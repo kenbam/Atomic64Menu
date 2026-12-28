@@ -41,7 +41,7 @@ README = f"""The N64 menu {VERSION}
 NEW CARD: copy everything in here to the top of an SD card, and your games into any folders except "menu".
 Put the card in the SummerCart64 and turn on the console.
 
-UPDATE: copy sc64menu.n64, and the file menu/games.idx into the folder "menu" on the card. Never copy the whole
+UPDATE: copy sc64menu.n64, and games.idx into the folder "menu" on the card. Never copy the whole
 folder "menu" over the one on your card. A Mac deletes the old folder, and with it your settings, playtime,
 favorites and older saves.
 
@@ -149,7 +149,7 @@ def sha256(path):
 
 
 def write_sums(folder):
-    names = sorted(name for name in os.listdir(folder) if name.endswith(('.zip', '.n64', '.pack')))
+    names = sorted(name for name in os.listdir(folder) if name.endswith(('.zip', '.n64', '.pack', '.idx')))
     with open(os.path.join(folder, 'SHA256SUMS.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.writelines(f'{sha256(os.path.join(folder, name))}  {name}\n' for name in names)
 
@@ -176,6 +176,8 @@ def main():
     files = menu_files(options.menu, options.emulators)
     write_zip(os.path.join(menu, 'n64-menu.zip'), files)
     shutil.copyfile(options.menu, os.path.join(menu, 'sc64menu.n64'))
+    with open(os.path.join(menu, 'games.idx'), 'wb') as f:         # For updates
+        f.write(files['menu/games.idx'])
     for name in ('emulators.zip', 'emulators-source.zip'):
         shutil.copyfile(os.path.join(options.emulators, name), os.path.join(menu, name))
     write_sums(menu)

@@ -67,7 +67,7 @@ Your games, saves, settings and playlists are never changed. To see what the too
 | "The card is write protected" | Move the small switch on the side of the card or its adapter. |
 | "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
 | `python` is not found, or opens a store | Install Python from the link above. On Windows, tick **Add python.exe to PATH** in its installer, and open a new terminal. |
-| Games have the names of their files, and Discover says little about them | `menu/games.idx` is missing. Copy it from the download into the folder `menu` on the card. |
+| Games have the names of their files, and Discover says little about them | `menu/games.idx` is missing. Download `games.idx` from the [latest release](../../../releases/latest) and copy it into the folder `menu` on the card. |
 | `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |

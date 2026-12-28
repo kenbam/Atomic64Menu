@@ -220,7 +220,7 @@ You need a SummerCart64, an SD card, and your own games. An Expansion Pak is wor
 2. Copy everything in it to the top of your SD card.
 3. Copy your games to the card, in any folders you like except `menu`. Put the card in the SummerCart64 and turn on the N64.
 
-**Do you have a menu on the card already?** Then copy only `sc64menu.n64`, and coming from version 1.0.0 also `menu/games.idx`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
+**Do you have a menu on the card already?** Then copy only `sc64menu.n64`, and coming from version 1.0.0 also `games.idx` into the folder `menu`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
 
 192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. [Setting up a card](docs/10_getting_started_sd.md) has more help.
 

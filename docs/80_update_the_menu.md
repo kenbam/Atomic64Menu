@@ -3,7 +3,7 @@
 
 1. Download `sc64menu.n64` from the [latest release](../../../releases/latest).
 2. Copy it to the top of the SD card, over the old one.
-3. If your version is 1.0.0, also copy `games.idx` into the folder `menu` on the card. It is in the folder `menu` of the download.
+3. If your version is 1.0.0, also download `games.idx` there, and copy it into the folder `menu` on the card.
 
 **Copy only these files.** Never copy the folder `menu` from a download over the one on your card. A Mac deletes the old folder first, and your settings, playtime, history, favorites and older saves are in it.
 
