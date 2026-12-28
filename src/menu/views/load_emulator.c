@@ -35,8 +35,8 @@ typedef struct {
 
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
-#define ATOMIC_KEYS     "Z: Select\nR: Size of the picture"
-#define OTHER_SAVES     "\nThe other Game Boy emulator\nhas its own saves."
+#define ATOMIC_KEYS     "Z: Select\nR: Picture size"
+#define PLAYS_IN(name)  "\n\nPlays in " name ".\nEach emulator has its own saves."
 
 static const system_t systems[] = {
     { "nes", CART_LOAD_EMU_TYPE_NES, "NES", LOOK_CARTRIDGE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
@@ -105,9 +105,9 @@ static bool run_step (menu_t *menu) {
             keys = console->keys;
             if (menu->load.emulator.is_atomic) {
                 keys = ATOMIC_KEYS;
-                save_hint = menu->load.emulator.has_other ? SAVED_HINT OTHER_SAVES : SAVED_HINT;
+                save_hint = menu->load.emulator.has_other ? SAVED_HINT PLAYS_IN("Atomic64 Game Boy") : SAVED_HINT;
             } else if (menu->load.emulator.has_other) {
-                save_hint = GAME_BOY_HINT OTHER_SAVES;
+                save_hint = GAME_BOY_HINT PLAYS_IN("gb64");
             }
             break;
         case STEP_PROBLEM:
@@ -240,8 +240,13 @@ static const char *get_save_hint (void) {
 /** With the design of a look. */
 static void draw_page (menu_t *menu) {
     char player[PLAYER_NAME_LENGTH + 16] = "", text[sizeof(problem)];
-    snprintf(text, sizeof(text), "%s", problem[0] ? problem : get_save_hint());
-    for (char *at = text; (at = strchr(at, '\n')); *at = ' ');
+    size_t length = 0;
+    for (const char *from = problem[0] ? problem : get_save_hint(); *from && length < sizeof(text) - 1; from++) {
+        if (*from != '\n' || from[1] != '\n') {
+            text[length++] = *from == '\n' ? ' ' : *from;
+        }
+    }
+    text[length] = '\0';
     if (players_shown_name()) {
         snprintf(player, sizeof(player), "Playing as %s", players_shown_name());
     }

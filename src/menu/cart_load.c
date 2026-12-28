@@ -110,8 +110,8 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
             "Open Older saves and put one back, or try to start the game again.\n\n"
             "If this comes back, let a PC check the SD card for errors.";
-        case CART_LOAD_ERR_SAVE_TOO_LARGE: return "The save of this game ends in .atomic.sav and is larger than 128 KB, so Atomic64 Game Boy didn't make it.\n\n"
-            "Give the file another name on a PC. Then the game starts with a new save.";
+        case CART_LOAD_ERR_SAVE_TOO_LARGE: return "The save of this game is too large, so it isn't from Atomic64 Game Boy.\n\n"
+            "It ends in .atomic.sav. Rename it on a PC, and the game starts with a new save.";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart can't start this.\n\nTurn the N64 off and on again.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";

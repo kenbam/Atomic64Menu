@@ -297,9 +297,15 @@ int main (void) {
             CHECK(!strstr(shown, "Buttons") || step > STEP_EMULATOR);
         }
         frame();
-        CHECK((strstr(shown, "Size of the picture") != NULL) == is_atomic && (strstr(shown, "Press Save") != NULL) == !is_atomic);
-        CHECK((strstr(shown, "has its own saves") != NULL) == has_other);
+        CHECK((strstr(shown, "Picture size") != NULL) == is_atomic && (strstr(shown, "Press Save") != NULL) == !is_atomic);
+        CHECK((strstr(shown, is_atomic ? "Plays in Atomic64 Game Boy" : "Plays in gb64") != NULL) == has_other);
     }
+    has_look = true;
+    open_page("game.gb");
+    while (step != STEP_DONE) frame();
+    frame();
+    CHECK(strstr(page_text, "back here. Plays in Atomic64 Game Boy. Each emulator has its own saves."));
+    has_look = false;
     is_atomic = has_other = has_emulator = false;
 
     // The game is gone.

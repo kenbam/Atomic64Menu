@@ -43,7 +43,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Start on | The tab after turning on: Files, Discover, or the last one you used. After a game, that game is selected. |
 | Start in folder | Where the file list starts after turning on. Choose it from the folders of the card. The `R` menu of the file list has it too, as Start in this folder. |
 | Show hidden files | Also shows the files of the menu itself. |
-| Game Boy games start in | gb64 or Atomic64 Game Boy. Each has its own saves, and changing this changes none of them. Only shown with both [on the card](./18_emulators.md#game-boy-and-game-boy-color). |
+| Game Boy emulator | gb64 or Atomic64 Game Boy. Each has its own saves, and changing this changes none of them. Only shown with both [on the card](./18_emulators.md#game-boy-and-game-boy-color). |
 | Separate saves folder | On: saves go in a `saves` folder next to the games. Off: next to each game. |
 | Show saves folder | Shows those folders in the file list. |
 | Reset restarts the game | The `RESET` button starts the last game again. To get to the menu, turn the console off and on. |

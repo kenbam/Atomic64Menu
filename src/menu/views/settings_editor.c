@@ -852,7 +852,7 @@ static const setting_t settings[] = {
     { "Start on", .options = &set_start_on_context_menu },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
-    { "Game Boy games start in", .options = &set_game_boy_emulator_context_menu, .is_needed = needs_game_boy },
+    { "Game Boy emulator", .options = &set_game_boy_emulator_context_menu, .is_needed = needs_game_boy },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
     { "Show saves folder", .options = &set_show_saves_folder_type_context_menu },
 #ifdef BETA_SETTINGS
