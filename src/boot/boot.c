@@ -33,6 +33,23 @@ static cic_type_t boot_detect_cic (boot_params_t *params) {
 }
 
 /**
+ * End a branch that the RSP was halted in. Otherwise it still takes that branch when the game starts its first
+ * program, and that one begins in the middle. On a console this happened every time the halt fell between a branch
+ * and its delay slot. It may lead anywhere, so all of the memory holds the same instruction.
+ */
+static void boot_end_rsp_branch (void) {
+    for (unsigned int i = 0; i < sizeof(SP_MEM->IMEM) / sizeof(SP_MEM->IMEM[0]); i++) {
+        cpu_io_write(&SP_MEM->IMEM[i], 0x0000000D);     // break
+    }
+    cpu_io_write(&SP->PC, 0);
+    cpu_io_write(&SP->SR, SP_SR_CLR_BROKE | SP_SR_CLR_HALT);
+    wait_ticks(100);
+    for (int i = 0; i < 1000 && !(cpu_io_read(&SP->SR) & SP_SR_BROKE); i++);
+    cpu_io_write(&SP->SR, SP_SR_CLR_BROKE | SP_SR_SET_HALT);
+    cpu_io_write(&SP->PC, 0);
+}
+
+/**
  * Prepare system hardware, load reboot code and IPL3, install cheats, and transfer control to the reboot routine using the provided boot parameters.
  *
  * This performs CIC detection (and optionally populates the CIC seed), normalizes passthrough TV type, configures and resets CPU/SP/PI/VI/AI state, programs PI DOM timing from the boot device, copies the reboot routine into SP IMEM and IPL3 into SP DMEM, installs cheats, arranges boot-time registers, and jumps to the in-memory reboot entry. If control returns, the function loops indefinitely.
@@ -81,9 +98,9 @@ void boot (boot_params_t *params) {
         SP_SR_SET_HALT
     );
     cpu_io_write(&SP->SEMAPHORE, 0);
-    cpu_io_write(&SP->PC, 0);
 
     while (cpu_io_read(&SP->DMA_BUSY));
+    boot_end_rsp_branch();
 
     cpu_io_write(&PI->SR, PI_SR_CLR_INTR | PI_SR_RESET);
     while ((cpu_io_read(&VI->CURR_LINE) & ~(VI_CURR_LINE_FIELD)) != 0);
