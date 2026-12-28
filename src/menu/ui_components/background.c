@@ -677,10 +677,15 @@ static void draw_visualizer_oscilloscope(component_background_t *c, bool is_larg
     const int left = 26;
     const int right = DISPLAY_WIDTH - 26;
     const int center_y = is_large ? DISPLAY_CENTER_Y : DISPLAY_HEIGHT - 72;
+    if (is_large) {
+        base = peak = follow_energy(c, peak);
+    }
     const int amp = is_large ? 30 + (int)(peak * 80.0f) : 14 + (int)(peak * 42.0f);
     const int width = right - left;
 
+    if (!is_large) {
         canvas_fill(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, vis_color(c, RGBA32(0x03, 0x06, 0x0A, 0xFF)));
+    }
     canvas_fill(left, center_y, right, center_y + (is_large ? 2 : 1), vis_color(c, RGBA32(0xB0, 0xD8, 0xFF, 0xFF)));
 
     float energy = peak * 0.75f + base * 0.25f;
