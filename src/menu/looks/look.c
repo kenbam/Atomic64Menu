@@ -30,6 +30,7 @@
 #define TAB_CALM_SECONDS (0.25f)    // After a faster change the tab doesn't drop
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
+#define RETRY_FRAMES    (60)
 
 static const look_t *const looks[] = { NULL, &look_friday, &look_atomic, &look_poster };
 const look_t *look_active = NULL;
@@ -41,6 +42,7 @@ static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
 static int images_freed = 0;
+static int images_wait = 0;           // Frames until the missing ones are tried again
 static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
@@ -119,6 +121,7 @@ static void unload (void) {
 
 /** sprite_load() stops the menu when the memory is full, so try it first. A look has to work without its pictures. */
 static void load_images (const look_t *look) {
+    images_wait = 0;
     if (!menu_files_are_there()) {
         return;
     }
@@ -136,6 +139,8 @@ static void load_images (const look_t *look) {
         if (memory_is_free(IMAGE_SIZE_MAX + KiB(32))) {
             sprites[i] = sprite_load(path);
             images[i] = sprite_get_pixels(sprites[i]);
+        } else {
+            images_wait = RETRY_FRAMES;
         }
     }
 }
@@ -440,6 +445,12 @@ void look_draw_background (void) {
     tab_names = NULL;
     look_tab_for += look_dt;
     canvas_before_show(draw_actions);
+    if (images_wait > 0 && room_made == 0 && --images_wait == 0) {
+        load_images(look_active);
+        if (images_wait == 0) {
+            canvas_forget();
+        }
+    }
     look_labels_poll(screen == LOOK_GRID);
     if (look_active->background) {
         look_active->background(screen);
