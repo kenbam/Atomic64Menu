@@ -128,13 +128,6 @@ static void start_round (uint32_t round, uint32_t wrong_words, sc64_boot_mode_t 
 }
 
 static void wait_for_a (void) {
-#ifdef AUTO
-    static bool has_started = false;
-    if (!has_started) {
-        has_started = true;
-        return;
-    }
-#endif
     while (true) {
         joypad_poll();
         if (joypad_get_buttons_pressed(JOYPAD_PORT_1).a) {
@@ -150,6 +143,8 @@ static void finish (uint32_t wrong_words) {
     sc64_set(CFG_ID_ROM_WRITE_ENABLE, true);
     write_note(NOTE_MAGIC, ROUNDS_DONE, wrong_words);
     sc64_set(CFG_ID_ROM_WRITE_ENABLE, false);
+    printf("%s\n", wrong_words ? "FAILED" : "PASSED");
+    while (true);
 #endif
     printf("\n%s\n\n", wrong_words ? "FAILED. The memory did not keep the pattern." : "PASSED. The memory kept everything.");
     printf("A: once more, but through the menu.\nThen start this test again in the menu.\n");
@@ -171,7 +166,9 @@ int main (void) {
     note_t note;
     if (!read_note(&note)) {
         printf("%d rounds, about 10 seconds each.\nThe screen goes black in between.\n\nA: start\n", ROUNDS);
+#ifndef AUTO
         wait_for_a();
+#endif
         printf("\nRound 1: filling 8 MB...\n");
         start_round(1, 0, BOOT_MODE_ROM);
     } else if (note.round > ROUNDS) {
