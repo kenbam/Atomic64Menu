@@ -13,7 +13,9 @@
 #include "utils/fs.h"
 #include "utils/utils.h"
 
-#define STEP_CLUSTERS   (2048)  // 16 sectors of the FAT, about 4 ms, most of it in FatFs
+#define STEP_CLUSTERS   (2048)  // 16 sectors of the FAT. That takes 3 ms if the clusters are in a row. Each jump to another part of the FAT takes 0.7 ms.
+#define STEP_US         (3000)
+#define LOOK_CLUSTERS   (8)     // After so many, look at the time
 #define PLACES          (64)
 #define FILES           (3)     // Boxes, a manual, and one more
 
@@ -77,9 +79,11 @@ file_seek_t file_seek (FIL *fil, FSIZE_t offset) {
     }
 
     uint32_t goal = MIN(target, current + STEP_CLUSTERS);
-    while (current < goal) {
+    uint32_t start = TICKS_READ();
+    while (current < goal && TICKS_SINCE(start) < TICKS_FROM_US(STEP_US)) {
         uint32_t next = places->count < PLACES ? places->count * places->distance : UINT32_MAX;
-        current = next > current && next < goal ? next : goal;
+        uint32_t stop = MIN(goal, current + LOOK_CLUSTERS);
+        current = next > current && next < stop ? next : stop;
         // The end of the first sector: FatFs is in the right cluster and doesn't read the sector.
         if (f_lseek(fil, ((FSIZE_t)current * cluster_size) + FS_SECTOR_SIZE) != FR_OK || fil->clust < 2 || fil->clust >= fs->n_fatent) {
             return FILE_SEEK_FAILED;
