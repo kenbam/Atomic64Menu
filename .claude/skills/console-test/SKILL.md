@@ -40,6 +40,10 @@ Each `mark` ends a segment and prints a line:
 the test takes a picture with the name of the segment, and waits 60 frames, which count for no segment. So the picture of the next
 `mark` is the end of the one before. End a script with a last `mark`, and look at the pictures before you believe a number.
 
+`underruns` counts the gaps in the music since the last segment was printed, also while the picture was taken. At the end of the script comes
+`TOTAL underruns=0`, with those since boot. Any other number is a gap that
+one can hear, and `console.py` ends with exit code 4. Find the cause before you believe the run.
+
 `cpu` is the time from the start of a frame to the end of its work, with waiting for the RSP and the card.
 `rdp` is how long the RDP had commands. Both have to stay under 16.6 ms for 60 fps.
 
