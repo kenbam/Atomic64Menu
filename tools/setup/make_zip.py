@@ -27,7 +27,7 @@ from make_cover_pack import DITHER, read_png     # noqa: E402
 from project import EXTRAS_PAGE, HOME_PAGE     # noqa: E402
 
 REPOSITORY = os.path.normpath(os.path.join(game_data.HERE, '..', '..'))
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 BOX_ART = 'box-art-1'           # The release in the other project for setup_card.py
 ABOUT = 'menu/about'            # The menu does not show the folder "menu"
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
