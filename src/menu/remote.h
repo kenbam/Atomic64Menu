@@ -27,6 +27,9 @@ void remote_page_button (const char *text);
 /** @brief The path of the game whose page the script wants to open, or NULL. The caller frees it. */
 char *remote_take_page (void);
 
+/** @brief The song that the script wants to hear, or NULL. The caller frees it. */
+char *remote_take_song (void);
+
 /** @brief End the script and mark its numbers as not valid. */
 void remote_fail (const char *reason);
 

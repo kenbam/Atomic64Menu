@@ -35,12 +35,12 @@
 
 
 typedef struct {
-    char kind;                  // p, w, m, d, s, l, o, e or g (start)
+    char kind;                  // p, w, m, d, s, l, o, e, g (start) or n (song)
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
     char name[NAME_LENGTH];
-    char *path;                 // open, start: the game
+    char *path;                 // open, start: the game, song: the file
 } step_t;
 
 static step_t steps[STEPS_MAX];
@@ -52,6 +52,7 @@ static joypad_buttons_t down;
 static uint16_t ignored;            // Until they are released
 static joypad_buttons_t pressed;
 static char *page_to_open = NULL;
+static char *song_to_play = NULL;
 static const char *last_view = "";
 static char *game_of_page = NULL;   // Without the "sd:"
 static char song[256];             // Loaded since the last mark
@@ -131,6 +132,9 @@ void remote_add_step (const char *line) {
         step.path = strdup(line + strlen("start "));
         step.frames = 3;
         step.pause = 300;
+    } else if (strncmp(line, "song ", strlen("song ")) == 0) {
+        step.kind = 'n';
+        step.path = strdup(line + strlen("song "));
     }
     steps[(first + count++) % STEPS_MAX] = step;
 }
@@ -303,6 +307,12 @@ char *remote_take_page (void) {
     return path;
 }
 
+char *remote_take_song (void) {
+    char *path = song_to_play;
+    song_to_play = NULL;
+    return path;
+}
+
 void remote_in_view (const char *name) {
     last_view = name;
     int i = 0;
@@ -415,6 +425,10 @@ void remote_update (void) {
                 remote_fail(step->name);
                 break;
             }
+        } else if (step->kind == 'n') {
+            free(song_to_play);
+            song_to_play = step->path;
+            step->path = NULL;
         } else if (step->kind == 'o') {
             if (frame++ == 0) {
                 page_to_open = step->path;
