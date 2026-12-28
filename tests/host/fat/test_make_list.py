@@ -287,6 +287,8 @@ with tempfile.TemporaryDirectory() as TEXTS:
     # games.idx doesn't fit. Then nothing is added, and the old list stays.
     first = make({'USA/Kart.z64': files['0/Game number 0.z64'], **GAMES}, result=False)
     assert make({**files, **GAMES, 'menu/library.idx': first}, '4mb', 'memory=100000', card='exfat', result=False) == first
+    # That list is not too large, so nobody should delete it.
+    assert 'Turn off the music' in make.output and 'Delete' not in make.output
     print('ok, too little memory')
 
     # Without an Expansion Pak a list can have 168 KB. The menu never saves one that the next start doesn't load.
@@ -310,10 +312,10 @@ with tempfile.TemporaryDirectory() as TEXTS:
             middle = (low + high) // 2
             low, high = (middle, high) if build(middle)[2] <= size else (low, middle)
         files, data, now = build(low)
-        while now < size and size - now < 230:
-            files, data, now = build(low, size - now)
-            if now > size - 4:
-                break
+        for extra in range(min(size - now, 220), 0, -1):
+            files, data, now = build(low, extra)
+            if now <= size:
+                break       # Whole words, so this can take a few
         if facts_size == 16:
             count = struct.unpack_from('<H', data, 6)[0]
             at = 16 + 64 * count
@@ -323,15 +325,64 @@ with tempfile.TemporaryDirectory() as TEXTS:
 
     newer = games_for_pc(KNOWN.data.replace(b'Super Mario 64\0', b'Super Mario 46\0'))
     for facts_size in (16, 28):
-        for size in (140, 160, 167, 168, 168.1, 169):
+        for size in (140, 154, 160, 167, 168, 168.1, 169):
             files, first = list_of(int(size * 1024), games_for_pc(bytes(shorter)), facts_size)
             count = struct.unpack_from('<H', first, 6)[0]
             fits = len(first) - 16 + (28 - facts_size) * count <= limit
             for known in (games_for_pc(bytes(shorter)), newer, games_for_pc()):
                 now = first
                 for start in range(3):
+                    before = now
                     now = make({**files, 'menu/games.idx': known, 'menu/library.idx': now}, '4mb', result=False)
                     assert make.output.startswith(f'{count if fits else 0} games, 0 gone'), make.output
-                    assert ('some left out' in make.output) != fits
+                    # Longer texts can be too much for the list. Then the old one stays, and the menu says so.
+                    is_told = 'some left out' in make.output
+                    assert now == before if is_told else fits
+                    assert is_told or start > 0 or known == games_for_pc(bytes(shorter)) or now != before
+                    assert ('Delete library.idx' in make.output) != fits
                     assert now == first if not fits else len(now) - 16 <= limit or now == first
             print(f'ok, {size} KB of an N64 with {facts_size} bytes of facts, {count} games, ' + ('loaded' if fits else 'refused'))
+
+    # A full list takes no new games, but those that are in it still get other texts. No text is longer here.
+    other = games_for_pc(bytes(shorter[:texts_at]) + bytes(shorter[texts_at:]).swapcase())
+    same = games_for_pc(bytes(shorter))
+    files, first = list_of(165 * 1024, same, 28)
+    more = {f'{folder}/New {i}.z64': rom(b'NYYE', 9000 + i) for i in range(3) for folder in 'AZ'}
+    now = make({**more, **files, 'menu/games.idx': other, 'menu/library.idx': first}, '4mb', result=False)
+    assert 'some left out' in make.output and len(now) == len(first) and now != first and b'/New ' not in now
+    print('ok, other texts for a full list')
+
+    # The old texts count until the next start, also after another page needed the memory. Then there is room for the new game.
+    # Some games without other texts are between, so that one of the pauses comes after the last text.
+    files, _ = list_of(146 * 1024, same, 28)
+    files |= {f'B/Unknown game {i}.z64': rom(b'NYYE', 8000 + i) for i in range(130)}
+    first = make({**files, 'menu/games.idx': same}, result=False)
+    files = {**files, 'A/New.z64': rom(b'NYYE', 9000), 'menu/games.idx': other}
+    assert b'A/New.z64' not in make({**files, 'menu/library.idx': first}, '4mb', 'once', result=False)
+    polls = int(make.output.split(' polls')[0].split()[-1])
+    for tenth in range(1, 10):
+        now = make({**files, 'menu/library.idx': first}, '4mb', 'once', f'pause={polls * tenth // 10}', result=False)
+        assert 'some left out' not in make.output and now != first
+        assert b'A/New.z64' in make({**files, 'menu/library.idx': now}, '4mb', result=False)
+    print('ok, stopped while the texts change')
+
+    # One word more than fits, because of one longer text. The zeros at the end count, too.
+    files, _ = list_of(limit, same, 28)
+    name = next(path for path in files if path.startswith('USA/x'))
+    rest = {path: data for path, data in files.items() if path != name}
+    tried = 0
+    for longer in range(1, 9):
+        files = {**rest, name.replace('.z64', 'x' * longer + '.z64'): rom(b'NZZE', 5)}
+        data = make({**files, 'menu/games.idx': same}, result=False)
+        if len(data) - 16 != limit + 4:
+            continue
+        texts = {text for text in data[-struct.unpack_from('<I', data, 8)[0]:].split(b'\0') if len(text) > 12}
+        text = next(text for text in sorted(texts) if b'\0' + text + b'\0' in shorter)
+        cut = games_for_pc(bytes(shorter).replace(b'\0' + text + b'\0', b'\0' + text[:-8] + bytes(9)))
+        first = make({**files, 'menu/games.idx': cut}, result=False)
+        assert len(first) - 16 <= limit
+        assert make({**files, 'menu/games.idx': same, 'menu/library.idx': first}, '4mb', result=False) == first
+        assert 'some left out' in make.output
+        tried += 1
+    assert tried
+    print('ok, a list that is one word too long')

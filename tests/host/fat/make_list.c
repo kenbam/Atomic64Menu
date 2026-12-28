@@ -158,12 +158,17 @@ static void show_discover (void) {
     }
 }
 
+static int pause_at = -1;       // Another page needs the memory
+
 /** Returns false if it did not end. */
 static bool run (int polls_max) {
     library_index_load("sd:/");
     CHECK(!library_index_is_loading() || fail_from >= 0);
     library_check_init("sd:/");
     for (polls = 0; polls < polls_max; polls++) {
+        if (polls == pause_at) {
+            library_check_pause();
+        }
         if (library_check_poll(false)) {
             return true;
         }
@@ -516,13 +521,15 @@ int main (int argc, char **argv) {
     CHECK(argc >= 5);
     contents = malloc(CARD_SECTORS * SECTOR);
     bool fragmented = false, faults = false, memory = false, bad_file = false;
-    bool again = false, unreadable = false, known_changes = false;
+    bool again = false, unreadable = false, known_changes = false, once = false;
     const char *damaged = NULL;
     for (int i = 5; i < argc; i++) {
         fragmented |= strcmp(argv[i], "fragmented") == 0;
         faults |= strcmp(argv[i], "faults") == 0;
         memory |= strcmp(argv[i], "memory") == 0;
         again |= strcmp(argv[i], "again") == 0;
+        once |= strcmp(argv[i], "once") == 0;
+        pause_at = strncmp(argv[i], "pause=", 6) == 0 ? atoi(argv[i] + 6) : pause_at;
         known_changes |= strcmp(argv[i], "changes") == 0;
         unreadable |= strcmp(argv[i], "unreadable") == 0;
         bad_file |= strcmp(argv[i], "badfile") == 0;
@@ -557,6 +564,7 @@ int main (int argc, char **argv) {
     library_check_take_result(note, sizeof(note));
     bool is_full = library_check_has_left_out();
     printf("%d games, %d gone, %d reads, %d writes, %d polls, \"%s\"%s\n", library_index_count(), missing_count, reads, writes, polls, note, is_full ? ", some left out" : "");
+    printf("%s\n", library_check_why_empty() ? library_check_why_empty() : "");
     if (again) {
         test_search_again();
         write_result(argv[2]);
@@ -564,6 +572,9 @@ int main (int argc, char **argv) {
     }
     turn_off();
     write_result(argv[2]);
+    if (once) {
+        return 0;
+    }
     // With nothing new, nothing is written.
     turn_on();
     CHECK(run(IS_NEVER));
