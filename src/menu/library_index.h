@@ -176,6 +176,9 @@ void library_index_publish (void);
 /** @brief Whether the library came from a file. */
 bool library_index_has_file (void);
 
+/** @brief Whether the list has all the games it can have. Without an Expansion Pak those are fewer. */
+bool library_index_is_full (void);
+
 /** @brief Whether this much memory can be used without taking it from the covers and the game page. */
 bool library_index_has_room (size_t bytes);
 

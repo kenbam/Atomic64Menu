@@ -28,6 +28,10 @@
 #include "utils/safe_file.h"
 
 #define KEEP_FREE       (512 * 1024)
+// What the menu makes with 4 MB has to load there again, and with the largest list that loads, large folders and manuals
+// have to open. So new games and a list from the card share one limit, about 850 games.
+#define LIST_MAX_4MB    (140 * 1024)
+#define GAME_MAX_4MB    (4 * 1024)      /**< More than one game needs */
 #define KEEP_FREE_4MB   (192 * 1024)    /**< For covers, the game page and a manual, in pieces */
 #define PIECE_4MB       (48 * 1024)     /**< The largest of them. A cover is 30 KB. */
 #define LOADED_FREE_4MB (160 * 1024)    /**< Less than for new games, so a list that was made with 4 MB always fits */
@@ -118,7 +122,11 @@ static void stop_loading (void) {
 
 /** A larger list, from a console with an Expansion Pak, could leave so little that the menu can't start. */
 static bool has_room_for_file (void) {
-    return is_memory_expanded() || memory_left() >= LOADED_FREE_4MB + (loading.at_start ? TAKEN_LATER : 0);
+    if (is_memory_expanded()) {
+        return true;
+    }
+    return loading.sizes[0] + loading.sizes[1] + loading.sizes[2] <= LIST_MAX_4MB
+        && memory_left() >= LOADED_FREE_4MB + (loading.at_start ? TAKEN_LATER : 0);
 }
 
 /** Returns false after a read error. A file that is missing or too short ends the loading. */
@@ -392,6 +400,11 @@ bool library_index_does_not_fit (void) {
 
 bool library_index_has_file (void) {
     return file_text_size > 0;
+}
+
+bool library_index_is_full (void) {
+    size_t size = all_count * (sizeof(library_game_t) + sizeof(library_facts_t)) + file_text_size + new_text_size;
+    return all_count >= LIBRARY_GAMES_MAX || (!is_memory_expanded() && size + GAME_MAX_4MB > LIST_MAX_4MB);
 }
 
 bool library_index_has_room (size_t bytes) {

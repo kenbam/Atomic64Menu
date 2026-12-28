@@ -527,6 +527,16 @@ static void test_too_large (void) {
     while (!library_check_poll(false));
     assert(library_check_has_left_out() && library_index_count() == 0);
     assert(stat(FILE_NAME, &after) == 0 && after.st_size == before.st_size && after.st_ino == before.st_ino);
+    // New games stop before a list gets too long to load, and a longer one from the card stays there
+    memory = 1 << 30;
+    assert(loads() && !library_index_is_full());
+    file_text_size += LIST_MAX_4MB;
+    assert(library_index_is_full());
+    file_text_size -= LIST_MAX_4MB;
+    loading.sizes[0] = LIST_MAX_4MB - loading.sizes[1] - loading.sizes[2];
+    assert(has_room_for_file());
+    loading.sizes[0]++;
+    assert(!has_room_for_file());
     // After read errors the header comes when the screen is there
     fail_every = 1;
     memory = LOADED_FREE_4MB;

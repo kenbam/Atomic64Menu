@@ -125,7 +125,7 @@ static struct {
     bool has_found;         // `found` has to be added
     bool no_memory;
     bool known_failed;      // games.idx could not be read again, or is another file now. Nothing is saved then.
-    bool is_full;           // LIBRARY_GAMES_MAX
+    bool is_full;           // library_index_is_full()
 
     work_t work;
     FILE *file;
@@ -469,8 +469,7 @@ static bool copy_suggest (library_game_t *game) {
 }
 
 static bool has_memory (void) {
-    int count = library_index_all_count();
-    return count < LIBRARY_GAMES_MAX && (count % STEP_GAMES != 0 || library_index_has_room(0));
+    return !library_index_is_full() && (library_index_all_count() % STEP_GAMES != 0 || library_index_has_room(0));
 }
 
 static void add_found (void) {
@@ -522,7 +521,7 @@ static void add_found (void) {
         maker.new_count += ok;
     }
     if (!ok) {
-        maker.is_full = library_index_all_count() == LIBRARY_GAMES_MAX;
+        maker.is_full = library_index_is_full();
         maker.no_memory = !maker.is_full;
         return;
     }
