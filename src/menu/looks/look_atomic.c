@@ -788,13 +788,13 @@ static void row (look_row_t *r) {
 #define LABEL_LINE  (16)
 #define NAME_WAIT   (0.1f)          // Seconds. Laying out the name of each game that one passes takes too long.
 
-/** Where a line may end: behind a word or a hyphen, and before a capital inside a word that has the line alone. */
+/** Where a line may end: behind a word. A word that has the line alone can also break behind a hyphen and before a capital. */
 static size_t next_piece (const char *line, size_t used) {
     size_t at = used + strspn(line + used, " ");
     bool is_alone = !memchr(line, ' ', at);
     while (line[at] && line[at] != ' ') {
         at++;
-        if (line[at - 1] == '-' || (is_alone && islower((unsigned char)line[at - 1]) && isupper((unsigned char)line[at]))) {
+        if (is_alone && (line[at - 1] == '-' || (islower((unsigned char)line[at - 1]) && isupper((unsigned char)line[at])))) {
             break;
         }
     }
