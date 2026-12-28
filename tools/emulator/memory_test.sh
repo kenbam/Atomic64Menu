@@ -58,6 +58,7 @@ if ! mdir -b -i "$card" ::/menu/music/menu.mp3 > /dev/null 2>&1 || ! mcopy -n -i
     exit 2
 fi
 cp --sparse=always "$card" "$out/card.img"
+chmod u+w "$out/card.img"
 card="$out/card.img"
 # What FEATURE_PERF_TRACE takes, from the `end` of both menu.elf. The list is shorter by that, so there is as much memory as in a release.
 test_build=34
