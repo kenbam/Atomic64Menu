@@ -127,6 +127,7 @@ static struct {
     bool known_failed;      // games.idx could not be read again, or is another file now. Nothing is saved then.
     bool is_full;           // library_index_is_full()
     bool has_old_texts;     // Of games that got new ones. They count until the next start.
+    bool is_too_long;       // The list, to save it. The one on the card stays.
 
     work_t work;
     FILE *file;
@@ -879,7 +880,8 @@ static bool write_buffer (bool is_last) {
 
 /** The real header comes last, so nothing takes half of the file for a list. */
 static bool open_new_file (void) {
-    if (!library_index_fits(saving.count, (saving.text_size + 3) & ~3u)) {
+    maker.is_too_long = !library_index_fits(saving.count, (saving.text_size + 3) & ~3u);
+    if (maker.is_too_long) {
         return false;       // The next start couldn't load it
     }
     maker.file = safe_file_open(maker.path);
@@ -1132,9 +1134,11 @@ void library_maker_stop (void) {
     // The games stay in the library, so they still have to get into the file.
     bool changed = maker.changed;
     int new_count = maker.new_count;
+    bool is_too_long = maker.is_too_long;
     end_saving();
     forget_known();
     memset(&maker, 0, sizeof(maker));
+    maker.is_too_long = is_too_long;
     if (changed) {
         maker.changed = true;
         maker.new_count = maker.unsaved = new_count;
@@ -1146,5 +1150,5 @@ int library_maker_get_new_count (void) {
 }
 
 bool library_maker_has_left_out (void) {
-    return maker.no_memory || maker.is_full;
+    return maker.no_memory || maker.is_full || maker.is_too_long;
 }
