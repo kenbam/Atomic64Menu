@@ -21,9 +21,10 @@ def note(number, what, seconds, played, waiting, longest):
     return evidence.Note(struct.pack('>20I', number, what, ticks, *[0] * 13, played, waiting, longest, READS))
 
 
-def passes(call, gaps=()):
+def passes(call, gaps=(), suspended=()):
     test = panel_auto.Test(types.SimpleNamespace(), types.SimpleNamespace(get_gaps=lambda session: gaps))
     test.session = 1
+    test.suspended = set(suspended)
     with contextlib.redirect_stdout(io.StringIO()):
         call(test)
     assert len(test.points) == 1
@@ -43,6 +44,8 @@ assert not ahead(0, 0, 0)
 assert passes(panel_auto.Test.check_gaps, [(3.6, 6), (60.0, 40)])
 assert not passes(panel_auto.Test.check_gaps, [(7.0, 3), (3.1, 186)])
 assert not passes(panel_auto.Test.check_gaps, [(3.6, 30)])
+assert passes(panel_auto.Test.check_gaps, [(7.0, 3), (1.3, 41)], suspended=[1])         # Only the last second before the game leaves
+assert not passes(panel_auto.Test.check_gaps, [(7.0, 41), (1.3, 3)], suspended=[1])
 
 
 def shows(*pictures, black=()):

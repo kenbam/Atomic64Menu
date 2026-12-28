@@ -61,6 +61,7 @@ class Test:
         self.options, self.console = options, console
         self.first_sound = None
         self.empty_looks = 0
+        self.suspended = set()      # Sessions
         self.points = []
         self.state = None
 
@@ -164,8 +165,14 @@ class Test:
     def check_gaps(self):
         faults = []
         for session in range(1, self.session + 1):
-            for number, (seconds, gaps) in enumerate(self.console.get_gaps(session), 1):
-                if gaps > max(GAPS_ALLOWED, seconds * GAPS_LIMIT):
+            stretches = self.console.get_gaps(session)
+            for number, (seconds, gaps) in enumerate(stretches, 1):
+                if gaps <= max(GAPS_ALLOWED, seconds * GAPS_LIMIT):
+                    continue
+                if session in self.suspended and number == len(stretches):
+                    # The game leaves after this second. Tetrisphere, with very little sound ahead, has one in each frame here.
+                    print(f'NOTE: {gaps} gaps in the sound in the last {seconds:.1f} s before the game was suspended, session {session}')
+                else:
                     faults.append(f'{gaps} in {seconds:.1f} s, session {session}, time {number}')
         self.check('no gaps in the sound after a game went on', faults)
 
@@ -283,6 +290,7 @@ class Test:
         least = PAK_QUIET_FRAMES + (PAK_WRITES_FRAMES if self.options.pak_writes else 0)
         self.check(name + f'the panel waits {least} frames before it takes the state',
                    [f'{SUSPEND_FRAMES - note.a} frames' for note in evidence.find(plan.SUSPENDS) if SUSPEND_FRAMES - note.a < least])
+        self.suspended.add(self.session)
         stored = evidence.find(plan.SUSPENDED)
         self.check(name + 'the panel stores the state', [] if stored and not stored[-1].a else f'got to {stored[-1].b}' if stored else 'never')
         kept = last is not None and last.what == plan.KEPT

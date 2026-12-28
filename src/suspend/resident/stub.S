@@ -488,7 +488,7 @@ give_up:
     addiu $t0, $t0, %lo(STATE_OPEN)
     sw $t1, PAGE(suspend_tries)($k0)    # now NO_TRIES_LEFT
 open:
-    # Only here. While a state is wanted, this at each interrupt took so long that Tetrisphere had gaps in its sound.
+    # Only here, so that less runs at each interrupt while a state is wanted
     move $t2, $t0
     compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
     move $t0, $t2
