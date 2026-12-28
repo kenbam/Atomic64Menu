@@ -10,6 +10,7 @@
 
 #include "own_background.h"
 #include "utils/fs.h"
+#include "utils/text_scan.h"
 
 #define FILES_MAX   (99)
 #define PATH_LENGTH (256)
@@ -30,7 +31,7 @@ void own_background_new_path (const char *file, char path[PATH_LENGTH]) {
 static void note_picture (void *arg, const char *name, int64_t size, bool is_directory) {
     bool *found = arg;
     int number = 1;
-    if (!is_directory && strncasecmp(name, "Your own", 8) == 0 && (name[8] == '.' || sscanf(name + 8, " %d.", &number) == 1)
+    if (!is_directory && strncasecmp(name, "Your own", 8) == 0 && (name[8] == '.' || text_scan(name + 8, " %d.", &number) == 1)
         && number >= 1 && number <= FILES_MAX) {
         found[number] = true;
     }

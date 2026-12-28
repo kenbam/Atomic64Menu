@@ -12,6 +12,7 @@
 #include "playtime_waiting.h"
 #include "utils/fs.h"
 #include "utils/safe_file.h"
+#include "utils/text_scan.h"
 
 #define SESSIONS_MAX    (128)
 
@@ -41,7 +42,7 @@ static bool load (void) {
     char line[80];
     while (count < SESSIONS_MAX && fgets(line, sizeof(line), f)) {
         playtime_waiting_t *session = &sessions[count];
-        if (sscanf(line, "%" SCNx32 " %" SCNu32 " %" SCNd64, &session->rom_hash, &session->seconds, &session->ended_at) == 3
+        if (text_scan(line, "%" SCNx32 " %" SCNu32 " %" SCNd64, &session->rom_hash, &session->seconds, &session->ended_at) == 3
             && session->rom_hash != 0) {
             count++;
         }

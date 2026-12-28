@@ -16,6 +16,7 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/safe_file.h"
+#include "utils/date_text.h"
 #include "virtual_pak.h"
 
 #define FIRST_REAL_YEAR     (2020)
@@ -218,7 +219,7 @@ static bool new_path (const char *directory, const char *kind, const char *what,
     char date[32] = "";
     struct tm *tm = now > 0 ? localtime(&now) : NULL;
     if (tm && tm->tm_year + 1900 >= FIRST_REAL_YEAR) {
-        strftime(date, sizeof(date), " %Y-%m-%d %H.%M", tm);
+        date_text(date, sizeof(date), " %Y-%m-%d %H.%M", tm);
     }
     for (int number = 1; number < 10000; number++) {
         char suffix[16] = "";

@@ -26,6 +26,7 @@
 #include "utils/fs.h"
 #include "utils/memory.h"
 #include "utils/hash.h"
+#include "utils/date_text.h"
 #include "views.h"
 #include "../menu_paths.h"
 #include "../rom_metadata.h"
@@ -1446,7 +1447,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
         time_t ended = pt->recent_sessions[i].ended_at;
         struct tm *tm = localtime(&ended);
         char month[8], length[20];
-        if (!tm || strftime(month, sizeof(month), "%b", tm) == 0) {
+        if (!tm || date_text(month, sizeof(month), "%b", tm) == 0) {
             continue;
         }
         time_text_duration(pt->recent_sessions[i].duration_seconds, length, sizeof(length));

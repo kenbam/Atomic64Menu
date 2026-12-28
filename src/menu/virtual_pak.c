@@ -26,6 +26,7 @@
 #include "utils/hash.h"
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
+#include "utils/text_scan.h"
 #include "virtual_pak.h"
 
 #define SESSION_FILE        "/menu/virtual_pak_session.ini"
@@ -64,7 +65,7 @@ static void read_marker (const char *hex, session_t *session) {
     session->has_marker = strlen(hex) == PAK_LABEL_SIZE * 2;
     for (int i = 0; i < PAK_LABEL_SIZE && session->has_marker; i++) {
         unsigned int value;
-        session->has_marker = sscanf(hex + (i * 2), "%2x", &value) == 1;
+        session->has_marker = text_scan(hex + (i * 2), "%2x", &value) == 1;
         session->marker[i] = value;
     }
 }
@@ -533,7 +534,7 @@ static bool load_metadata_title (const char *game_id, char *title, size_t title_
     char name[sizeof(line)];
     bool found = false;
     while (!found && fgets(line, sizeof(line), f)) {
-        found = sscanf(line, " name = %255[^\r\n]", name) == 1;
+        found = text_scan(line, " name = %255[^\r\n]", name) == 1;
     }
     fclose(f);
     if (found) {

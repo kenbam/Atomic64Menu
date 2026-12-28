@@ -234,11 +234,13 @@ SRCS = \
 	menu/views/take_save.c \
 	utils/blank_save.c \
 	utils/config_names.c \
+	utils/date_text.c \
 	utils/fat_errors.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/memory.c \
-	utils/safe_file.c
+	utils/safe_file.c \
+	utils/text_scan.c
 
 FONTS = \
 	Firple-Bold.ttf
@@ -451,7 +453,9 @@ SMALL_SRCS = \
 	menu/views/text_viewer.c \
 	menu/views/virtual_paks.c \
 	menu/virtual_pak.c \
-	utils/fs.c
+	utils/date_text.c \
+	utils/fs.c \
+	utils/text_scan.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
 # Copies of functions in their callers and gaps for the instruction cache only pay off where most of the time goes.
 # Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because libdragon finds functions by the gaps when it has no symbols.

@@ -16,7 +16,7 @@ done
 
 # The files in src that the cuts need. run_needs checks them.
 needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
-needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/blank_save.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
+needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/blank_save.[ch] src/utils/date_text.[ch] src/utils/text_scan.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
 if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
@@ -63,6 +63,9 @@ check_calls() {
     calls=$(grep -rnE '(^|[^A-Za-z0-9_.>])(dir_find(first|next)|dir_walk|stat|remove|unlink|rename|f_(opendir|readdir|closedir|findfirst|findnext)) ?\(' \
         src --include='*.[ch]' --exclude-dir=libs | grep -vE '^src/utils/(fs\.[ch]|fat_errors\.c):|^[^:]*:[0-9]+: *(\*|//|/\*)' || true)
     [ -z "$calls" ] || { echo "Use the functions in src/utils/fs.h, see Damaged folders in .claude/agents/review-stability.md:"; echo "$calls"; exit 1; }
+    # One use of these adds 12 KB and 8 KB of the C library.
+    calls=$(grep -rnE '\<(sscanf|strftime)\(' src --include='*.[ch]' --exclude-dir=libs || true)
+    [ -z "$calls" ] || { echo "Use text_scan and date_text from src/utils:"; echo "$calls"; exit 1; }
 }
 
 run_mock() {
