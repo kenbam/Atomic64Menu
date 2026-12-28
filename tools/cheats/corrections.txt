@@ -332,3 +332,6 @@ without 80178FA0
 without 80178FA4
 without 80178FA8
 without 80178FAC
+
+[8ECC02F07F8BDE81] Top Gear Hyper-Bike (USA)
+without 810BB5A4        # Infinite Nitro Always On: the game doesn't get past "Press Start"
