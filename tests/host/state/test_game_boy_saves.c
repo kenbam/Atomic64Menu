@@ -394,6 +394,7 @@ static void test_any_order (void) {
 /** A Genesis game has no save: no type, no file, no folder, whatever the settings are. The emulator reads 2 MB, so what follows the game is filled. */
 static void test_genesis (void) {
     CHECK(system("mkdir -p card/genesis") == 0);
+    CHECK(system("find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name saves -o -name save_history \\) | sort > before_genesis.txt") == 0);
     uint8_t head[0x300] = { 0 };
     memcpy(&head[0x100], "SEGA MEGA DRIVE ", 16);
     static const struct { const char *name; size_t size; } games[] = { { "A.md", 300000 }, { "B.gen", 2097152 }, { "C.smd", 2097664 }, { "D.bin", 4096 }, { "E.md", 801 } };
@@ -427,7 +428,7 @@ static void test_genesis (void) {
         }
     }
     // Nothing was created but the games, and an older save is not touched
-    CHECK(system("test -z \"$(find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name 'saves' -o -name 'save_history' \\))\"") == 0);
+    CHECK(system("find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name saves -o -name save_history \\) | sort > after_genesis.txt; cmp -s before_genesis.txt after_genesis.txt") == 0);
     // A text file with a name of games
     FILE *f = fopen("card/genesis/README.md", "wb");
     CHECK(f && fputs("# Title\n\nAbout SEGA games.\n", f) >= 0 && fclose(f) == 0);
