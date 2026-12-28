@@ -21,6 +21,7 @@ static int frame_count;
 
 #define LOOK_H__
 static bool look_make_room (void) { return false; }
+static bool look_has_made_room (void) { return false; }
 static void rspq_wait (void) {}
 static void *malloc_uncached_aligned (int align, size_t size) {
     if (size > largest_piece || (size > 32 * 1024 && large_left-- <= 0)) {
@@ -32,6 +33,7 @@ static void free_uncached (void *data) { free(data); }
 #include "menu/manual_cache.c"
 
 bool is_memory_expanded (void) { return has_expansion; }
+bool memory_is_free_in_pieces (size_t bytes, size_t piece_bytes) { return true; }
 size_t memory_left (void) { return 4 << 20; }
 
 int64_t async_file_get_size (async_file_t *async) { return 0; }
