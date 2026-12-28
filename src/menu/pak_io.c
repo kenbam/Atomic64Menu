@@ -164,6 +164,13 @@ static pak_err_t check_same_pak (transfer_t *t, const uint8_t *page) {
     return PAK_OK;
 }
 
+/** Look at the first block only. It is enough to notice another pak while writing. */
+static pak_err_t check_same_label (transfer_t *t, const uint8_t *label) {
+    uint8_t now[PAK_BLOCK_SIZE];
+    pak_err_t err = move_block(t, 0, now, false);
+    return err == PAK_OK && memcmp(now, label, sizeof(now)) != 0 ? PAK_ERR_WRITE : err;
+}
+
 static void start_part (transfer_t *t, int part, int total) {
     t->part = part;
     t->done = 0;
@@ -261,12 +268,9 @@ static pak_err_t write_blocks (transfer_t *t, int bank, const uint8_t *const *pa
 
         // Before trying again, make sure that this isn't another pak.
         if (label) {
-            err = move_block(t, 0, block, false);
+            err = check_same_label(t, label);
             if (err != PAK_OK) {
                 return err;
-            }
-            if (memcmp(block, label, sizeof(block)) != 0) {
-                return PAK_ERR_WRITE;
             }
         }
     }
@@ -318,9 +322,16 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
                 err = write_blocks(&t, 0, &new_first, first_page, 0, 1, NULL);
             }
         }
-        if (err == PAK_OK) {
-            err = write_blocks(&t, bank, pages, current, bank == 0, BANK_BLOCKS, order == PAK_LABEL_FIRST ? new_page : first_page);
+        const uint8_t *label = order == PAK_LABEL_FIRST ? new_page : first_page;
+        if (err == PAK_OK && bank > 0) {
+            err = check_same_label(&t, label);
         }
+        if (err == PAK_OK) {
+            err = write_blocks(&t, bank, pages, current, bank == 0, BANK_BLOCKS, label);
+        }
+    }
+    if (err == PAK_OK && order == PAK_LABEL_LAST) {
+        err = check_same_label(&t, first_page);
     }
     if (err == PAK_OK && order == PAK_LABEL_LAST) {
         err = write_blocks(&t, 0, &new_first, first_page, 0, 1, NULL);

@@ -7,10 +7,17 @@
 
 static uint8_t now[4 * BANK];
 static uint8_t wanted[4 * BANK];
+static uint8_t other[4 * BANK];
 
 static const uint8_t *get_current (void *context, int bank) { return now + (bank * BANK); }
 
+static int swap_before_bank = -1;
+
 static pak_err_t get_wanted (void *context, int bank, const uint8_t *current, const uint8_t **pages) {
+    if (bank == swap_before_bank) {
+        sim_insert(0, 4);
+        memcpy(other, sim[0].data, sizeof(other));
+    }
     pak_io_set_pages(pages, wanted + (bank * BANK), PAK_BANK_PAGES);
     return PAK_OK;
 }
@@ -34,6 +41,20 @@ static void unplug_controller (void) {
     // The controller is gone but nobody noticed yet, and every read gives zeros.
     memset(sim[0].data, 0, sizeof(sim[0].data));
     sim[0].dead = true;
+}
+
+/** Another pak goes in just between two banks. Nothing is written to it. */
+static void test_swap_between_banks (void) {
+    for (swap_before_bank = 1; swap_before_bank < 4; swap_before_bank++) {
+        sim_reset();
+        sim_insert(0, 4);
+        memcpy(now, sim[0].data, sizeof(now));
+        for (size_t i = 0; i < sizeof(wanted); i++) {
+            wanted[i] = ~now[i];
+        }
+        CHECK(write_all(4) == PAK_ERR_WRITE && memcmp(sim[0].data, other, sizeof(other)) == 0);
+    }
+    swap_before_bank = -1;
 }
 
 int main (void) {
@@ -92,6 +113,8 @@ int main (void) {
     CHECK(read_all(1) == PAK_OK);
     sim_insert(0, 1);
     CHECK(write_all(1) == PAK_ERR_CHANGED && sim_writes == 0);
+
+    test_swap_between_banks();
 
     // An empty battery.
     CHECK(read_all(1) == PAK_OK);
