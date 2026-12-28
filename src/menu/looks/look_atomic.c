@@ -18,6 +18,7 @@
 #include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "look_hue.h"
+#include "look_labels.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
@@ -260,6 +261,7 @@ static void free_baked (void) {
         free_uncached(baked.image.buffer);
     }
     memset(&baked, 0, sizeof(baked));
+    look_labels_free();
     if (pool) {
         free_uncached(pool);
     }
@@ -669,6 +671,7 @@ static void add_details (int layout) {
 
 static void background (look_screen_t screen) {
     move_colors();
+    look_labels_poll(screen == LOOK_GRID);
     look_time = fmodf(look_time + look_dt, 1000.0f);
     // Whether a plain screen has a page, or a screen has tabs, is only known when it is drawn, but it is mostly like in the last frame.
     page = has_page || screen != LOOK_PLAIN ? page : NOTHING;
@@ -841,21 +844,44 @@ static void draw_label_text (area_t label, const char *name) {
     }
 }
 
-/** Without a cover: its name on the label of a see-through one. */
-static void draw_cartridge (const look_art_t *a, const char *label_text, float x, float y, float w, float light) {
-    float h = w * 76 / 112;
-    color_t color = pick_color(a->game, a->name, a->color);
-    look_tint(look_image_get(CARTRIDGE), look_area(x - (w / 2), y - (h / 2), w, h), false, shade(color, 0.08f * light), look_mix(black, look_mix(color, white, 0.30f), light));
-    color_t label_color = look_mix(black, paper, light);
-    area_t label = look_area(x - (w * 0.335f), y - (h * 0.355f), w * 0.67f, h * 0.71f);
-    look_rect((area_t) { label.x0 + 2, label.y0, label.x1 - 2, label.y1 }, label_color);
-    look_rect((area_t) { label.x0, label.y0 + 2, label.x1, label.y1 - 2 }, label_color);
-    look_rect((area_t) { label.x0, label.y0 + 3, label.x1, label.y0 + 7 }, shade(color, 0.5f * light));
+static void draw_label (area_t label, const char *name, color_t paper_color, color_t stripe) {
+    look_rect((area_t) { label.x0 + 2, label.y0, label.x1 - 2, label.y1 }, paper_color);
+    look_rect((area_t) { label.x0, label.y0 + 2, label.x1, label.y1 - 2 }, paper_color);
+    look_rect((area_t) { label.x0, label.y0 + 3, label.x1, label.y0 + 7 }, stripe);
     label.y0 += 7;
+    draw_label_text(label, name);
+}
+
+/** From a picture, which is made the first time. */
+static void draw_kept_label (area_t label, const char *name, color_t stripe) {
+    int width = label.x1 - label.x0, height = label.y1 - label.y0;
+    uint32_t key = (look_hash(name) ^ (color_to_packed32(stripe) * 0x9E3779B1)) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35);
+    if (look_label_show(key, label)) {
+        return;
+    }
+    if (look_label_begin(key, width, height)) {
+        draw_label((area_t) { 0, 0, width, height }, name, paper, stripe);
+        look_label_end();
+        look_label_show(key, label);
+    } else {
+        draw_label(label, name, paper, stripe);
+    }
+}
+
+/** Without a cover: its name on the label of a see-through one. `is_kept` is for one that stands still. */
+static void draw_cartridge (const look_art_t *a, const char *label_text, float x, float y, float w, float light, bool is_kept) {
+    float h = w * 76 / 112;
+    area_t label = look_area(x - (w * 0.335f), y - (h * 0.355f), w * 0.67f, h * 0.71f);
+    color_t color = pick_color(a->game, a->name, a->color);
+    look_tint_around(look_image_get(CARTRIDGE), look_area(x - (w / 2), y - (h / 2), w, h), (area_t) { label.x0, label.y0 + 2, label.x1, label.y1 - 2 }, shade(color, 0.08f * light), look_mix(black, look_mix(color, white, 0.30f), light));
+    color_t label_color = look_mix(black, paper, light);
+    if (is_kept) {
+        draw_kept_label(label, label_text, shade(color, 0.5f));
+        return;
+    }
+    draw_label(label, a->is_folder ? "" : label_text, label_color, shade(color, 0.5f * light));
     if (a->is_folder) {
         draw_folder(x - (w * 0.17f), y - (h * 0.14f), w * 0.34f);
-    } else {
-        draw_label_text(label, label_text);
     }
 }
 
@@ -890,7 +916,7 @@ static void art (const look_art_t *a, look_screen_t screen) {
     } else if (a->cover) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
     } else {
-        draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f);
+        draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f, false);
     }
 }
 
@@ -917,7 +943,7 @@ static void music (const char *name, float progress, float turn) {
     look_text(&type, STL_DEFAULT, 50, 72, 540, name);
     add_contacts(DISPLAY_CENTER_X - 102, 262, 17, 16);
     add_shadow(DISPLAY_CENTER_X, 262, 220, 24, 220 - (int)(up * 90));
-    draw_cartridge(&song, name, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f);
+    draw_cartridge(&song, name, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f, false);
 }
 
 static int selected_shelf_y;
@@ -957,7 +983,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         look_light(look_image_get(GLOW), (area_t) { area.x0 - 30, area.y0 - 26, area.x1 + 30, area.y1 + 26 }, RGBA32(MIN(255, color.r + 70), MIN(255, color.g + 70), MIN(255, color.b + 70), 220));
     }
     if (!t->cover) {
-        draw_cartridge(t, t->name, x, y, w * s, is_dim ? 0.67f : 1.0f);
+        draw_cartridge(t, t->name, x, y, w * s, is_dim ? 0.67f : 1.0f, false);
     } else if (strips_can_draw(t->cover)) {
         cover_tile_t it;
         memset(&it, 0, sizeof(it));
@@ -1008,7 +1034,7 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
         } else if (t->is_loading) {
             look_rect((area_t) { a.x0 + 1, a.y0 + 1, a.x1 - 1, a.y1 - 1 }, look_active->row_ground);
         } else if (!has_cover) {
-            draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f);
+            draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f, !t->is_selected);
             if (t->kind[0]) {
                 area_t label = { a.x1 - 54, a.y1 - 24, a.x1 - 4, a.y1 - 4 };
                 add_gel(label, look_mix(gold, black, 0.5f), look_mix(gold, white, 0.4f));

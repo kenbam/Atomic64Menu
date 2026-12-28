@@ -99,6 +99,9 @@ void look_gradient (area_t area, color_t top, color_t bottom);
 /** @brief An intensity picture (I4, IA4, I8, IA8) in two colors, repeated or stretched over the area. */
 void look_tint (const surface_t *image, area_t area, bool repeat, color_t dark, color_t light);
 
+/** @brief The same, but it can leave out what is covered by something that is drawn next. Blending what nobody sees takes the RDP a long time. */
+void look_tint_around (const surface_t *image, area_t area, area_t covered, color_t dark, color_t light);
+
 /** @brief A soft light: the picture says how much of the color. */
 void look_light (const surface_t *image, area_t area, color_t color);
 

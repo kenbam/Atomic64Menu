@@ -1,0 +1,94 @@
+/**
+ * @file look_labels.c
+ * @brief Labels of cartridges in a grid, kept as pictures
+ * @ingroup menu
+ */
+
+#include <string.h>
+
+#include "look_draw.h"
+#include "look_labels.h"
+#include "utils/memory.h"
+
+#define LABELS          (20)        // Four rows of a grid and some that come next
+#define NEW_PER_FRAME   (3)
+#define FREE_PER_FRAME  (4)
+#define KEEP_FRAMES     (3)         // Without a grid
+
+static struct {
+    surface_t picture;
+    uint32_t key, used;
+} labels[LABELS];
+
+static uint32_t frame = 1;
+static int made = 0, without_grid = 0;
+
+bool look_label_show (uint32_t key, area_t area) {
+    for (int i = 0; i < LABELS; i++) {
+        if (labels[i].picture.buffer && labels[i].key == key) {
+            labels[i].used = frame;
+            canvas_picture(&labels[i].picture, area.x0, area.y0, key, true);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void free_deferred (surface_t *picture) {
+    canvas_call_deferred(free_uncached, picture->buffer);
+    *picture = (surface_t) { 0 };
+}
+
+bool look_label_begin (uint32_t key, int width, int height) {
+    int oldest = 0;
+    for (int i = 1; i < LABELS; i++) {
+        oldest = labels[i].used < labels[oldest].used ? i : oldest;
+    }
+    surface_t *picture = &labels[oldest].picture;
+    if (made >= NEW_PER_FRAME || labels[oldest].used == frame) {
+        return false;
+    }
+    if (picture->buffer && (picture->width != width || picture->height != height)) {
+        free_deferred(picture);
+    }
+    if (!picture->buffer) {
+        if (!memory_is_free((width * height * 2) + COVERS_KEEP_FREE)) {
+            return false;
+        }
+        *picture = surface_alloc(FMT_RGBA16, width, height);
+    }
+    labels[oldest].key = 0;
+    if (!canvas_begin_picture(picture)) {
+        return false;
+    }
+    labels[oldest].key = key;
+    made++;
+    canvas_fill(0, 0, width, height, RGBA32(0, 0, 0, 0));
+    return true;
+}
+
+void look_label_end (void) {
+    canvas_end_picture();
+}
+
+void look_labels_poll (bool is_grid) {
+    frame++;
+    made = 0;
+    without_grid = is_grid ? 0 : without_grid + 1;
+    if (without_grid <= KEEP_FRAMES) {
+        return;
+    }
+    for (int i = 0, freed = 0; i < LABELS && freed < FREE_PER_FRAME; i++) {
+        if (labels[i].picture.buffer) {
+            free_deferred(&labels[i].picture);
+            freed++;
+        }
+    }
+}
+
+void look_labels_free (void) {
+    for (int i = 0; i < LABELS; i++) {
+        surface_free(&labels[i].picture);
+    }
+    memset(labels, 0, sizeof(labels));
+}
