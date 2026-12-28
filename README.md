@@ -1,6 +1,6 @@
-# A menu for the SummerCart64
+# Atomic64Menu
 
-Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
+A menu for the SummerCart64. Turn on your N64, find something to play, and start it. It replaces the menu on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
 
 It is made for the [SummerCart64](https://summercart64.dev) and untested on other flashcarts.
 
