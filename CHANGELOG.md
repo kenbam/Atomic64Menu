@@ -16,6 +16,7 @@
 	- The 3D box turns more smoothly while an MP3 plays.
 	- The menu no longer stops for a moment when you pick up a box, or hold it closer for the first time.
 	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
+	- The menu is built with the Reality Development Kit, the successor of libdragon. Nothing changes on the screen.
 
 - **Fixed**
 	- Pictures on the 3D box no longer stay blurred after you looked through grids of covers.
