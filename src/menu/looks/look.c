@@ -25,6 +25,7 @@
 #define ACTIONS_MAX     (12)
 #define ACTION_CHARS    (48)
 #define KEY_HEIGHT      (19)
+#define TAB_CALM_SECONDS (0.25f)    // After a faster change the tab doesn't drop
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
@@ -37,6 +38,7 @@ static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
+static int images_freed = 0;
 static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
@@ -87,6 +89,7 @@ const surface_t *look_image_get (int index) {
 }
 
 static void free_images (void) {
+    images_freed++;
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -170,6 +173,10 @@ bool look_make_room (void) {
 
 bool look_has_made_room (void) {
     return room_made > 0;
+}
+
+int look_get_images_freed (void) {
+    return images_freed;
 }
 
 void look_made_room (void) {
@@ -470,15 +477,20 @@ static void draw_tabs (void) {
         at += width[i] + look->tab_gap;
     }
     int selected = MAX(0, MIN(tab_selected, count - 1));
-    look_step(&tab_x, x[selected], 300, 26);
-    look_step(&tab_width, width[selected], 300, 26);
+    look_step(&tab_x, x[selected], 300, 35);
+    look_step(&tab_width, width[selected], 300, 35);
     static spring_t drop;
     static int last_selected = -1;
+    static float still_for = 0.0f;
     if (selected != last_selected) {
-        drop.value = last_selected < 0 ? 0 : -look->tab_drop;
-        drop.speed = 0;
+        if (last_selected >= 0 && still_for > TAB_CALM_SECONDS) {
+            drop.value = -look->tab_drop;
+            drop.speed = 0;
+        }
         last_selected = selected;
+        still_for = 0.0f;
     }
+    still_for += look_dt;
     look_step(&drop, 0, 500, 16);
     int down = lroundf(drop.value);
     if (look->tab) {
@@ -490,7 +502,11 @@ static void draw_tabs (void) {
     type_t type = look->tab_text;
     type.align = ALIGN_CENTER;
     for (int i = 0; i < count; i++) {
-        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (i == selected ? down : 0), width[i], tab_names[i]);
+        // The name changes its color when the moving tab is behind most of it.
+        float name_x = x[i] + (room / 2), name_width = width[i] - room;
+        float covered = fminf(name_x + name_width, tab_x.value + tab_width.value) - fmaxf(name_x, tab_x.value);
+        bool on = covered > name_width / 2;
+        look_text(&type, on ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (on ? down : 0), width[i], tab_names[i]);
     }
 }
 

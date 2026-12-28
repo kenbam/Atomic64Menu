@@ -24,7 +24,7 @@
 
 typedef struct {
     const char *storage_prefix;
-    struct { bool go_up, go_down, go_left, go_right, go_fast; } actions;
+    struct { bool go_up, go_down, go_left, go_right, go_fast, repeated; } actions;
 } menu_t;
 typedef struct component_boxart { bool loading; surface_t *image; char *path; bool try_again; } component_boxart_t;
 typedef struct { float x, y, width, height; } component_rect_t;
@@ -402,6 +402,23 @@ int main(void) {
         run(3);
         assert(slots[0].cover && run(10) == 0);
     }
+
+    // A held direction waits between rows, a new press doesn't.
+    menu_t menu = { .actions = { .go_down = true } };
+    int selected = 0;
+    assert(browser_grid_move(&menu, &selected, 1000) && browser_grid_move(&menu, &selected, 1000) && selected == 2 * COLUMNS);
+    menu.actions.repeated = true;
+    ticks += ROW_TICKS - 1;
+    assert(!browser_grid_move(&menu, &selected, 1000));
+    ticks++;
+    assert(browser_grid_move(&menu, &selected, 1000) && selected == 3 * COLUMNS);
+    menu.actions.go_fast = menu.actions.go_left = true;
+    ticks += ROW_TICKS;
+    assert(!browser_grid_move(&menu, &selected, 1000) && !menu.actions.go_left);    // It would change the tab
+    ticks += PAGE_TICKS - ROW_TICKS;
+    assert(browser_grid_move(&menu, &selected, 1000) && selected == (3 * COLUMNS) + PAGE);
+    menu.actions = (typeof(menu.actions)) { .go_right = true, .repeated = true };
+    assert(browser_grid_move(&menu, &selected, 1000) && browser_grid_move(&menu, &selected, 1000));
 
     browser_grid_clear();
     return 0;

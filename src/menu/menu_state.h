@@ -107,6 +107,7 @@ typedef enum {
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
     BROWSER_PICKER_START_FOLDER = 3,
+    BROWSER_PICKER_SONGS = 4,           /**< To play them, not for a setting */
 } browser_picker_t;
 
 typedef struct {

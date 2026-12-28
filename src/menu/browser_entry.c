@@ -92,4 +92,10 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
         }
         strcpy(row->detail, "Playlist");
     }
+    if (entry->type == ENTRY_TYPE_MUSIC && menu->browser.picker == BROWSER_PICKER_SONGS) {
+        char *extension = strrchr(row->text, '.');
+        if (extension && extension != row->text) {
+            *extension = '\0';
+        }
+    }
 }

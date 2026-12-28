@@ -59,14 +59,15 @@ void view_browser_display(menu_t *menu, surface_t *display);
 void view_browser_deinit(menu_t *menu);
 
 /**
- * @brief Let the player pick a file, then go back to the settings.
+ * @brief Let the player pick a file.
  *
  * @param menu Pointer to the menu structure.
  * @param picker What the file is for.
  * @param directory Folder to start in, created if it is missing.
  * @param current The file in use, selected if it is in that folder. NULL or empty for none.
+ * @param return_mode Screen to go back to, a tab or the settings.
  */
-void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory, const char *current);
+void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory, const char *current, menu_mode_t return_mode);
 
 /** @brief Open the search from any tab. Closing it goes back there. An action of a context menu. */
 void view_browser_open_search(menu_t *menu, void *arg);
@@ -171,6 +172,9 @@ void view_music_player_init(menu_t *menu);
  * @param display Pointer to the display surface.
  */
 void view_music_player_display(menu_t *menu, surface_t *display);
+
+/** @brief Go on with the next song when one ends. Only for the screensaver, the view does it itself. */
+void view_music_player_poll(menu_t *menu);
 
 /**
  * @brief Initialize the credits view.

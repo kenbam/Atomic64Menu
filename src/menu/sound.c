@@ -366,6 +366,10 @@ bool sound_is_low (void) {
     return ring_write - ring_read < RING_SAMPLES / 2;
 }
 
+bool sound_is_almost_low (void) {
+    return ring_write - ring_read < (RING_SAMPLES / 2) + (2 * RING_CHUNK);
+}
+
 /**
  * @brief Mix music only if less than half of the ring is left, and not after it was faded out.
  */

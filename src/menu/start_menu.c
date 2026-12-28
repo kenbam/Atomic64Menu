@@ -22,15 +22,20 @@ static component_context_menu_t about_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static void open_music(menu_t *menu, void *arg) {
+    view_browser_pick(menu, BROWSER_PICKER_SONGS, "/menu/music", NULL, menu->mode);
+}
+
 static void toggle_view(menu_t *menu, void *arg) {
     list_view_toggle(menu);
 }
 
-#define ROWS_FOR_ALL    (5)     // The others follow, so that these stay where they are without them
+#define ROWS_FOR_ALL    (6)     // The others follow, so that these stay where they are without them
 
 static component_context_menu_t start_menu = { .row_selected = -1, .list = {
     { .text = "Search...", .action = view_browser_open_search },
     { .text = "Settings", .action = open_screen, .arg = (void *)MENU_MODE_SETTINGS_EDITOR },
+    { .text = "Music", .action = open_music },
     { .text = "Controller Pak", .action = open_screen, .arg = (void *)MENU_MODE_CONTROLLER_PAK },
     { .text = "Virtual paks", .action = open_screen, .arg = (void *)MENU_MODE_VIRTUAL_PAKS },
     { .text = "About ▶", .submenu = &about_menu },

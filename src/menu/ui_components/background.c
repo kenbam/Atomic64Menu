@@ -71,7 +71,7 @@ static inline float fast_sinf(float x) {
 #ifndef RELEASE_TICKS                  // Tests make it shorter
 #define RELEASE_TICKS           (3 * UI_CLOCK_RATE)     // After a change of the look, for someone who tries several
 #endif
-#define FILLS_MAX               (48)
+#define FILLS_MAX               (128)
 #define VISUALIZER_ENERGY_STEP (0.06f)  /**< Per tick of the UI clock */
 #define CACHE_METADATA_MAGIC    (0x424B4731) /* BKG1, the dark overlay is not in the pixels yet */
 #define DARK_CACHE_MAGIC        (0x424B4732) /* BKG2 */
@@ -423,25 +423,29 @@ static void draw_image(const surface_t *image) {
     canvas_image(image, x0, y0, NULL);
 }
 
-static void draw_visualizer_bars_overlay(component_background_t *c) {
+/** At the bottom, or as large as the screen. */
+static void draw_visualizer_bars(component_background_t *c, bool is_large) {
     float base = 0.0f;
     float peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
     const int bars = (int)(sizeof(c->vis_bars) / sizeof(c->vis_bars[0]));
-    const int bar_w = 14;
-    const int gap = 6;
+    const int bar_w = is_large ? 34 : 14;
+    const int gap = is_large ? 8 : 6;
     const int total_w = bars * (bar_w + gap) - gap;
     const int x0 = (DISPLAY_WIDTH - total_w) / 2;
-    const int bottom = DISPLAY_HEIGHT - 34;
-    const int panel_top = bottom - 84;
+    const int bottom = DISPLAY_HEIGHT - (is_large ? 60 : 34);
+    const int panel_top = is_large ? 60 : bottom - 84;
+    const int line = is_large ? 2 : 1;
+    // Large areas that jump with a hard, fast beat can cause seizures.
+    const float rise = is_large ? VISUALIZER_ENERGY_STEP * ui_clock_elapsed() : 1.0f;
     const int max_h = bottom - panel_top - 8;
 
     // Keep playlist/background image visible; darken only the visualizer strip.
-        canvas_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, vis_color(c, RGBA32(0x05, 0x08, 0x0C, 0xFF)));
-    canvas_fill(0, panel_top - 4, DISPLAY_WIDTH, panel_top - 3, vis_color(c, RGBA32(0xC8, 0xD8, 0xFF, 0xFF)));
-    for (int y = panel_top; y < bottom; y += 10) {
-        canvas_fill(0, y, DISPLAY_WIDTH, y + 1, vis_color(c, RGBA32(0x0D, 0x13, 0x18, 0xFF)));
+    add_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, vis_color(c, RGBA32(0x05, 0x08, 0x0C, 0xFF)));
+    add_fill(0, panel_top - 3 - line, DISPLAY_WIDTH, panel_top - 3, vis_color(c, RGBA32(0xC8, 0xD8, 0xFF, 0xFF)));
+    for (int y = panel_top; y < bottom; y += is_large ? 40 : 10) {
+        add_fill(0, y, DISPLAY_WIDTH, y + line, vis_color(c, RGBA32(0x0D, 0x13, 0x18, 0xFF)));
     }
 
     for (int i = 0; i < bars; i++) {
@@ -469,9 +473,9 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         if (ui_clock_elapsed() > 0) {
             // Immediate rise and quick release for minimal visual lag.
             if (target > c->vis_bars[i]) {
-                c->vis_bars[i] = target;
+                c->vis_bars[i] = MIN(target, c->vis_bars[i] + rise);
             } else {
-                c->vis_bars[i] = (c->vis_bars[i] * 0.58f) + (target * 0.42f);
+                c->vis_bars[i] = MAX((c->vis_bars[i] * 0.58f) + (target * 0.42f), c->vis_bars[i] - rise);
             }
 
             // Trail buffers for a cheap WMP/Winamp-style persistence effect.
@@ -508,29 +512,31 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         color_t cap_col = vis_color(c, hsv_to_rgb(hue + 0.15f, 0.55f, 1.00f));
 
         // Trail for persistence.
-        canvas_fill(x, y_t1, x + bar_w, bottom, trail1_col);
+        add_fill(x, y_t1, x + bar_w, bottom, trail1_col);
 
         // Outer bar body
-        canvas_fill(x, y, x + bar_w, bottom, vis_color(c, RGBA32(0x14, 0x1D, 0x28, 0xFF)));
+        add_fill(x, y, x + bar_w, bottom, vis_color(c, RGBA32(0x14, 0x1D, 0x28, 0xFF)));
 
         // Segmented rainbow fill.
         int fill_h = h - 2;
         int fill_top = bottom - 1 - fill_h;
         int split1 = fill_top + (fill_h / 2);
         int split2 = fill_top + ((fill_h * 4) / 5);
-        canvas_fill(x + 1, split1, x + bar_w - 1, bottom - 1, fill_hi);
-        canvas_fill(x + 1, split2, x + bar_w - 1, split1, fill_mid);
-        canvas_fill(x + 1, fill_top, x + bar_w - 1, split2, fill_lo);
+        add_fill(x + 1, split1, x + bar_w - 1, bottom - 1, fill_hi);
+        add_fill(x + 1, split2, x + bar_w - 1, split1, fill_mid);
+        add_fill(x + 1, fill_top, x + bar_w - 1, split2, fill_lo);
 
         // Peak cap (per-bar hold, not global peak).
         int cap_y = bottom - 2 - (int)(c->vis_caps[i] * max_h);
         if (cap_y < y) {
             cap_y = y;
         }
-        canvas_fill(x, cap_y - 1, x + bar_w, cap_y + 2, vis_color(c, RGBA32(0x00, 0x00, 0x00, 0xFF)));
-        canvas_fill(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
+        add_fill(x, cap_y - 1, x + bar_w, cap_y + 2, vis_color(c, RGBA32(0x00, 0x00, 0x00, 0xFF)));
+        add_fill(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
     }
-    }
+    show_fills((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 255);
+    fills.count = 0;
+}
 
 static void draw_visualizer_pulse_wash(component_background_t *c) {
     float base = 0.0f, peak = 0.0f;
@@ -664,18 +670,23 @@ static void draw_scope(const void *arg, const area_t *part) {
     }
 }
 
-static void draw_visualizer_oscilloscope(component_background_t *c) {
+static void draw_visualizer_oscilloscope(component_background_t *c, bool is_large) {
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
     const int left = 26;
     const int right = DISPLAY_WIDTH - 26;
-    const int center_y = DISPLAY_HEIGHT - 72;
-    const int amp = 14 + (int)(peak * 42.0f);
+    const int center_y = is_large ? DISPLAY_CENTER_Y : DISPLAY_HEIGHT - 72;
+    if (is_large) {
+        base = peak = follow_energy(c, peak);
+    }
+    const int amp = is_large ? 30 + (int)(peak * 80.0f) : 14 + (int)(peak * 42.0f);
     const int width = right - left;
 
+    if (!is_large) {
         canvas_fill(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, vis_color(c, RGBA32(0x03, 0x06, 0x0A, 0xFF)));
-    canvas_fill(left, center_y, right, center_y + 1, vis_color(c, RGBA32(0xB0, 0xD8, 0xFF, 0xFF)));
+    }
+    canvas_fill(left, center_y, right, center_y + (is_large ? 2 : 1), vis_color(c, RGBA32(0xB0, 0xD8, 0xFF, 0xFF)));
 
     float energy = peak * 0.75f + base * 0.25f;
     if (!have_meter) energy = 0.10f;
@@ -1336,8 +1347,39 @@ void ui_components_background_draw(void) {
         clear();
     }
     if (animated && background->visualizer_style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) {
-        draw_visualizer_oscilloscope(background);
+        draw_visualizer_oscilloscope(background, false);
     } else if (animated) {
-        draw_visualizer_bars_overlay(background);
+        draw_visualizer_bars(background, false);
+    }
+}
+
+void ui_components_visualizer_draw(ui_background_visualizer_style_t style) {
+    static ui_background_visualizer_style_t last_style;
+    fills.count = 0;
+    if (!background) {
+        clear();
+        return;
+    }
+    if (style != last_style) {
+        visualizer_reset_state(background);
+        last_style = style;
+    }
+    int intensity = background->visualizer_intensity;
+    background->visualizer_intensity = 2;
+    background->vis_tick = ui_clock_ticks() & 0x7FFFu;
+    if (style == UI_BACKGROUND_VISUALIZER_SUNBURST) {
+        draw_visualizer_sunburst(background);
+    } else {
+        clear();
+        if (style == UI_BACKGROUND_VISUALIZER_BARS) {
+            draw_visualizer_bars(background, true);
+        } else {
+            draw_visualizer_oscilloscope(background, true);
+        }
+    }
+    background->visualizer_intensity = intensity;
+    if (fills.count > 0) {
+        show_fills((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 255);
+        fills.count = 0;
     }
 }

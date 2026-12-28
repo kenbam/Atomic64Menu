@@ -767,6 +767,9 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         look_rect((area_t) { x, y + shown, x + width, bottom }, tile->is_selected ? white : black);
         look_text(&label, tile->is_selected ? STL_DARK : STL_DEFAULT, x + 4, bottom - 4, width - 8, tile->name);
     } else if (tile->is_loading && place->shown_for < 1.5f) {
+        if (tile->is_selected) {
+            rim(middle_x, y + (height / 2), width, height, 10, 0.0f);
+        }
         look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
     } else {
         color_t color = look_color(-1, tile->name);
@@ -871,5 +874,5 @@ const look_t look_poster = {
     .detail = LOOK_TYPE(BODY, AUTO_QUIET), .heading = LOOK_TYPE(TITLE, AUTO, .upper = true),
     .fact = LOOK_TYPE(NARROW, AUTO_FACT, .upper = true, .spacing = -7), .body = LOOK_TYPE(BODY, AUTO, .spacing = -4),
     .button_text = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .scroll_stiffness = 2600, .scroll_damping = 102,
+    .bar_stiffness = 2600, .bar_damping = 102, .scroll_stiffness = 2600, .scroll_damping = 102,
 };

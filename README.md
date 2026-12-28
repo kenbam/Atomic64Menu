@@ -185,7 +185,7 @@ Leave it alone and a **screensaver** starts. There are five. Attract Mode shows 
 - Five [screensavers](docs/32_menu_settings.md#screensavers): 3D Pipes, Attract Mode, Living Gradient, Mystify and DVD Logo with your own logo, or a random one
 - [Which game is this?](docs/11_menu_controls.md#when-the-screensaver-runs) Now and then Attract Mode hides a box and asks, with a clue
 - [Background pictures](docs/16_background_images.md), with a dark area behind the text if you want one, and a shimmer on the selected row
-- [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-a-file)
+- [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-music)
 - Four [visualizers](docs/41_music.md#visualizers): Bars, Pulse Wash, Sunburst and Oscilloscope, in three strengths
 - [Sound effects](docs/32_menu_settings.md#sound), with their own set in Friday Night
 - [Your own font](docs/81_faq.md#the-menu-says-that-my-font-cant-be-used), if you make one

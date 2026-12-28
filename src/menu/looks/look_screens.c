@@ -296,7 +296,9 @@ static void redraw_list_at_once (void) {
     static uint32_t frame = 0;
     if (look_active->bar_over_text && fabsf(scroll.speed) > 20.0f) {
         frame++;
-        canvas_custom(rows_clip, draw_nothing, &frame, sizeof(frame));
+        area_t area = rows_clip;
+        area.x0 = look_active->is_ground_seen ? look_active->list.x : area.x0;      // The ground is drawn too
+        canvas_custom(area, draw_nothing, &frame, sizeof(frame));
     }
 }
 
@@ -436,8 +438,10 @@ static void find_gap (row_picture_t *it, const look_row_t *row, const list_row_t
     int width = text->detail[0] && !row->hide_detail ? look_text_width(&look->detail, text->detail) + 1 : 0;
     float end = row->text_x + look_text_width(&look->row_text, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
     it->gap_x0 = MIN(it->picture.width, (int)fmaxf(end, row->drawn_to) + ROW_GAP_MARGIN);
-    it->gap_x1 = width ? (int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN : it->picture.width;
-    it->gap_x1 &= ~3;       // Textures begin at a multiple of 8 bytes.
+    it->gap_x1 = it->picture.width;
+    if (width) {
+        it->gap_x1 = ((int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN) & ~3;      // Textures begin at a multiple of 8 bytes.
+    }
     if (!look->is_ground_seen || it->gap_x1 - it->gap_x0 < 2 * ROW_GAP_MARGIN) {
         it->gap_x0 = it->gap_x1 = it->picture.width;
     }
@@ -658,6 +662,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     selected = MAX(0, MIN(selected, count - 1));
     const float height = look->row_height;
     float grow = look->selected_height ? look->selected_height - height : 0;
+    if (frames_without_list > 1 || look_tab_for == 0.0f) {
+        scroll.started = bar.started = false;   // Another list starts at its place
+    }
     float from = scroll_to(count, selected, height, list->h, (grow / 2) + look->row_spread);
     if (look->bar_stiffness > 0.0f) {
         look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
@@ -713,6 +720,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
     look_row_t *drawn = lists->drawn;
     static const list_row_t *texts[LIST_WINDOW_ROWS];
+    static bool has_picture[LIST_WINDOW_ROWS];      // Only the text on the bar is missing.
+    bool is_moving = fabsf(scroll.speed) > 20.0f || fabsf(bar.speed) > 20.0f;
     int drawn_count = 0;
     row_frame++;
     if (look->row_ground.a || look->get_row_ground) {
@@ -745,23 +754,31 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .hide_detail = is_name, .hide_note = is_name,
         };
         bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
-        if (!on && !is_name && !is_under_bar && draw_row_picture(&row, text)) {
+        bool is_plain = !on && !is_under_bar;
+        look_row_t plain = row;
+        plain.selected = false;
+        if (is_plain && !is_name && draw_row_picture(&plain, text)) {
             continue;
         }
         if (look->row) {
             look->row(&row);
         }
+        // After it, so that nothing the look draws for a row can cover the name.
+        bool is_drawn = !is_plain && !is_name && look->bar_over_text && is_moving && draw_row_picture(&plain, text);
         if (!look->bar_over_text) {
             draw_row_text(&row, text);
         } else if (drawn_count < LIST_WINDOW_ROWS) {
             drawn[drawn_count] = row;
+            has_picture[drawn_count] = is_drawn;
             texts[drawn_count++] = text;
         }
     }
     if (look->bar_over_text) {
         // Texts are drawn faster when nothing else comes between them.
         for (int i = 0; i < drawn_count; i++) {
-            draw_row_text(&drawn[i], texts[i]);
+            if (!has_picture[i]) {
+                draw_row_text(&drawn[i], texts[i]);
+            }
         }
         look->selection(bar_area, bar.speed);
         if (area_intersect(&rows_clip, &bar_area)) {

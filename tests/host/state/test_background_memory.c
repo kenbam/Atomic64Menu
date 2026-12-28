@@ -48,7 +48,7 @@
 
 typedef struct { uint8_t r, g, b, a; } color_t;
 typedef struct { float avg_l, avg_r, peak_l, peak_r; } sound_bgm_meter_t;
-enum { UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE };
+typedef enum { UI_BACKGROUND_VISUALIZER_BARS, UI_BACKGROUND_VISUALIZER_PULSE_WASH, UI_BACKGROUND_VISUALIZER_SUNBURST, UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE } ui_background_visualizer_style_t;
 typedef enum { BACKGROUND_READ_IDLE, BACKGROUND_READ_RUNNING, BACKGROUND_READ_DONE, BACKGROUND_READ_FAILED } background_read_state_t;
 typedef struct { FILE *file; long offset; void *out; size_t size; } async_file_t;
 

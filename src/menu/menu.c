@@ -35,7 +35,6 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
-#include "mp3_player.h"
 #include "heartbeat.h"
 #include "pad.h"
 #include "perf_trace.h"
@@ -431,7 +430,7 @@ void menu_run (boot_params_t *boot_params) {
                 canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
                 if (menu->mode == MENU_MODE_MUSIC_PLAYER) {
-                    mp3player_process();
+                    view_music_player_poll(menu);
                 }
                 menu_bgm_poll(menu);
                 sound_poll();
@@ -566,7 +565,7 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             was_busy = TICKS_SINCE(frame_start) > TICKS_FROM_MS(8);
         }
-        if (!was_busy || sound_is_low()) {
+        if (!was_busy || sound_is_almost_low()) {
             sound_poll();
         }
         remote_end_step("sound");

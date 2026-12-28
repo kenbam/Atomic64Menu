@@ -56,6 +56,7 @@ run test_time_text src/menu/time_text.c
 # Finds the use of a local variable whose function has returned
 ASAN_OPTIONS=detect_stack_use_after_return=1 run test_attract_text src/menu/time_text.c
 run test_text_viewer -I tests/host/mock
+run test_music_player
 run test_wav64_file src/menu/wav64_file.c
 run test_song_file src/menu/song_file.c -Wl,--wrap=read,--wrap=open,--wrap=close
 run test_manual_cache -I tests/host/mock src/menu/manual_file.c
@@ -64,3 +65,4 @@ run test_box_scans -I tests/host/mock src/menu/manual_file.c src/menu/box_scans.
 run test_close_view -I tests/host/mock -lm
 run test_background_memory src/menu/damage.c -lm
 run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c
+run test_load_emulator src/menu/path.c

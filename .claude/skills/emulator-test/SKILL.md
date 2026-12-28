@@ -27,6 +27,14 @@ The menu needs an SDK built from the `libdragon` submodule's commit. Set `N64_IN
 `run.sh` prints one line per segment: frame rate, frame times, audio gaps, SD reads and writes.
 The output folder has the log, the sound as `audio.wav`, and the screenshots.
 
+A release build shows a crash only on the screen, the log says nothing. `run.sh` therefore adds a shot before each `quit`, `reset` and
+`menu` of the script, and `crash_screen.py` reads the text of every shot. With a crash screen of libdragon in one, the run ends with
+exit 3 and a line such as `CRASH SCREEN at shot p1: NULL pointer dereference (read) exception at PC:800713C0 in look_text (...)`.
+Buttons turn the pages of a crash screen, and only page 1 has the PC and the function. If no shot has it, add one soon after the place of the crash.
+`crash_screen.py PICTURE...` prints the whole text. An emulator that was started without `run.sh` or `farm emu` has no such check, so run
+`crash_screen.py --script SCRIPT` before it and `crash_screen.py --run OUT_DIR` after it, with the script as `OUT_DIR/script.txt`.
+A console that hangs without a crash screen isn't found.
+
 Settings go at the end of the command as `NAME=VALUE`:
 
 - `RIG_PROFILE=1` samples the CPU. Read it with `cpu_profile.py segments` or `cpu_profile.py slow`.
@@ -147,7 +155,7 @@ It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
 function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
 libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
-`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, for a crash screen, for a log that is empty or cut off, and for a build with one of the two checks whose log doesn't have its line (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
+`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, for a crash in the log or on the screen, for a log that is empty or cut off, and for a build with one of the two checks whose log doesn't have its line (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
 the console. One check is that the scissor begins at 0 in copy mode: with a left edge of 5, a copy hung a console at once. Other edges weren't measured.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.

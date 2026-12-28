@@ -6,6 +6,7 @@ wait 300
 press START 4 20
 press D 4 8
 press D 4 8
+press D 4 8
 mark open
 press A 4 60
 shot saves

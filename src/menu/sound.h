@@ -79,6 +79,9 @@ void sound_poll(void);
 /** @brief Whether less than half of the music that can be mixed ahead is there. */
 bool sound_is_low(void);
 
+/** @brief The same a little earlier. When it is low, sound_poll() may decode two pieces of a song in one frame. */
+bool sound_is_almost_low(void);
+
 /**
  * @brief Keep the music going inside a long operation, without slowing it down more than needed.
  *

@@ -66,6 +66,9 @@ static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
     [LOOK_GAME] = { { { 26, 52, 290, 424 }, 14, WINDOW }, { { 304, 52, 614, 424 }, 14, DARK } },
 };
 
+/** The rows, see look_atomic.list */
+static const area_t list_area = { 34, 58, 400, 418 };
+
 static struct {
     color_t color, to, wanted;
     look_hue_t at, speed;       // Of the color
@@ -239,12 +242,14 @@ static struct {
     surface_t image;
     int layout;
     rspq_block_t *whole;        // Draws all of it
+    rspq_block_t *list;         // What is behind the rows of a list
     rspq_block_t *trays[LAYOUTS];       // Make the picture for a page
 } baked;
 
 static void free_baked (void) {
     if (baked.whole) {
         rspq_block_free(baked.whole);
+        rspq_block_free(baked.list);
     }
     for (int i = 0; i < LAYOUTS; i++) {
         if (baked.trays[i]) {
@@ -313,6 +318,10 @@ static void bake (int layout) {
             set_picture(&baked.image, FMT_CI8);
             draw_pane((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 2);
         baked.whole = rspq_block_end();
+        rspq_block_begin();
+            set_picture(&baked.image, FMT_CI8);
+            draw_pane(list_area, 2);
+        baked.list = rspq_block_end();
         canvas_forget();        // Until now it was drawn in one color.
     }
     baked.layout = layout;
@@ -351,6 +360,9 @@ static void draw_strip (const void *data, const area_t *clip) {
     if (clip->x0 == 0 && clip->y0 == 0 && clip->x1 == DISPLAY_WIDTH && clip->y1 == DISPLAY_HEIGHT) {
         rspq_block_run(baked.whole);
         rdpq_sync_pipe();       // Back to the own buffer, like in draw_whole of the canvas
+    } else if (memcmp(clip, &list_area, sizeof(list_area)) == 0) {
+        rspq_block_run(baked.list);     // In each frame while the list scrolls
+        rdpq_sync_pipe();
     } else {
         set_picture(&baked.image, FMT_CI8);
         draw_pane(*clip, 2);
