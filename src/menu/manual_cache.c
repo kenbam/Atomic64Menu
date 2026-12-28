@@ -212,6 +212,13 @@ static int find_least_wanted (int want) {
     return last == want_count || wants[want].want == MANUAL_NEEDED ? found : -1;
 }
 
+/** The 3D view around a scan needs memory in every frame, in pieces of about this size. Without it the frames take twice as long. */
+static void leave_memory_for_scene (int bands) {
+    if (manual_file_is_wide() && !look_has_made_room() && !memory_is_free_in_pieces((bands + SCENE_PIECES) * WIDE_PIECE, WIDE_PIECE)) {
+        look_make_room();
+    }
+}
+
 static int get_buffer (int want) {
     bool needed = wants[want].want == MANUAL_NEEDED;
     int buffer = 0;
@@ -225,6 +232,7 @@ static int get_buffer (int want) {
         buffer = find_least_wanted(want);
     }
     if (buffer < 0 && needed) {
+        leave_memory_for_scene(1);      // Closer, the larger scan needs more bands than at the start
         do {
             buffer = add_buffer(true);
         } while (buffer < 0 && look_make_room());
@@ -249,10 +257,10 @@ static bool reserve_page (void) {
     for (int i = 0; i < want_count; i++) {
         needed += wants[i].want == MANUAL_NEEDED;
     }
-    // The 3D view around a scan needs memory in every frame, in pieces of about this size. Without it the frames take twice as long.
-    if (manual_file_is_wide() && !look_has_made_room() && !memory_is_free_in_pieces((needed + SCENE_PIECES) * WIDE_PIECE, WIDE_PIECE)) {
-        look_make_room();
+    if (needed == 0) {
+        return true;        // Nobody looks at it
     }
+    leave_memory_for_scene(needed);
     while (buffer_count < needed) {
         if (add_buffer(true) < 0 && !look_make_room()) {
             return !use_smaller_bands();
