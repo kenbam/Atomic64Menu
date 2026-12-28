@@ -1,4 +1,4 @@
-// Just enough of libdragon for flashcart_utils.c.
+// Just enough of RDK for flashcart_utils.c.
 #pragma once
 #include <assert.h>
 #include <stdbool.h>

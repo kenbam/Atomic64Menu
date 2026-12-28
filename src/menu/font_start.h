@@ -9,7 +9,7 @@
 
 #include "fonts.h"
 
-/** The start of rdpq_font_t, which libdragon keeps to itself. font_start_check.c compares them. */
+/** The start of rdpq_font_t, which RDK keeps to itself. font_start_check.c compares them. */
 typedef struct {
     char magic[3];
     uint8_t version;

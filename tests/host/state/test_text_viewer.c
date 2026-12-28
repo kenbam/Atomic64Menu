@@ -2,7 +2,7 @@
 #include "rdk.h"
 #include "utils/memory.h"
 
-/* libdragon stops the console if there is no memory for a layout. Here that fails the test. */
+/* RDK stops the console if there is no memory for a layout. Here that fails the test. */
 #define LOOK_H__
 #define FONTS_H__
 #define SOUND_H__

@@ -127,7 +127,7 @@ static bool cheats_patch_ipl3 (cic_type_t cic_type, uint32_t target) {
         xor = cheats_calc_x106_xor(cic_get_seed(CIC_x106), patch_offset - X106_ENC_START);
     }
 
-    // NOTE: Libdragon IPL3 could be brute-force signed with any retail CIC seed
+    // NOTE: RDK IPL3 could be brute-force signed with any retail CIC seed
     //       and checksum, and we support only retail libultra IPL3
     if ((cpu_io_read(&ipl3[patch_offset]) ^ xor) != I_JR(REG_T1)) {
         return false;

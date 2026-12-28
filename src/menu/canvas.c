@@ -20,7 +20,7 @@
 #define BUFFERS_MAX         (3)
 #define BUFFERS_4MB         (2)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
-#define RAW_SIZE            (12 * 1024) // For one frame, and the most that was ever needed. What doesn't fit is drawn by libdragon, which takes longer
+#define RAW_SIZE            (12 * 1024) // For one frame, and the most that was ever needed. What doesn't fit is drawn by RDK, which takes longer
 #ifndef BLOCKS_MAX                      // Tests make it smaller
 #define BLOCKS_MAX          (64)        // For one frame
 #endif
@@ -39,7 +39,7 @@
 #define RETRY_RESERVE       (400 * 1024) // What the covers and the page of a game look for
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define RESERVES_MAX        (8)         // Looked for in one piece, as looking takes 10 us
-#define BLOCK_PIECE         (33 * 1024) // The most that libdragon takes at once for a block
+#define BLOCK_PIECE         (33 * 1024) // The most that RDK takes at once for a block
 #define BLOCK_PIECES        (3)
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
@@ -180,7 +180,7 @@ typedef struct {
 
 static area_t lines_clip;       // Of the lines in text_batch.h, which are in the default font
 static area_t lines_visible;
-static bool lines_need_libdragon;
+static bool lines_need_rdk;
 
 static void end_recording (void) {
     if (recording) {
@@ -224,7 +224,7 @@ static int find_key (uint32_t sort_key, int last) {
 }
 
 /**
- * Text is never drawn in fill or copy mode: libdragon would write the clip area into the block of the font, and all later
+ * Text is never drawn in fill or copy mode: RDK would write the clip area into the block of the font, and all later
  * runs of that block would use it again. Fonts without an outline lose letters then.
  */
 static void render (const rdpq_paragraph_t *text, float x, float y) {
@@ -241,7 +241,7 @@ static void send (void) {
         bool is_copy = sendings[i].block == copy_modes[0] || sendings[i].block == copy_modes[1];
         if (sendings[i].raw) {
             const area_t *part = &sendings[i].part;
-            rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
+            rdpq_sync_pipe();               // RDK doesn't see the raw copies before it
             // Copies begin at the part already, see canvas_set_copy_mode()
             rdpq_set_scissor(is_copy ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
@@ -254,7 +254,7 @@ static void send (void) {
         }
     }
     sending_count = 0;
-    // libdragon doesn't know what the raw commands used.
+    // RDK doesn't know what the raw commands used.
     rdpq_sync_pipe();
     rdpq_sync_tile();
     rdpq_sync_load();
@@ -304,7 +304,7 @@ void canvas_log_frames (void) {
 #endif
 
 /**
- * libdragon stops the console when a block runs out of memory, and drawing can't be taken back halfway.
+ * RDK stops the console when a block runs out of memory, and drawing can't be taken back halfway.
  * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
  */
 static void check_recording (void) {
@@ -329,7 +329,7 @@ static void check_recording (void) {
     }
 }
 
-/** Room for commands that run after everything until now, NULL if libdragon has to draw. */
+/** Room for commands that run after everything until now, NULL if RDK has to draw. */
 static void *add_raw (int size) {
     if (!drawing || !drawing->raw || drawing->raw_used + size > RAW_SIZE) {
         return NULL;
@@ -349,9 +349,9 @@ static void add_sending (rspq_block_t *block, void *raw, int size, const area_t 
     drawing->raw_used += size;
 }
 
-/** Returns false if libdragon has to draw the batch. */
+/** Returns false if RDK has to draw the batch. */
 static bool put_batch (void) {
-    void *raw = lines_need_libdragon ? NULL : add_raw(text_batch_count() * sizeof(text_command_t));
+    void *raw = lines_need_rdk ? NULL : add_raw(text_batch_count() * sizeof(text_command_t));
     if (!raw) {
         return false;
     }
@@ -366,7 +366,7 @@ static bool put_batch (void) {
     return count > 0;
 }
 
-/** Returns false if libdragon has to draw the characters. */
+/** Returns false if RDK has to draw the characters. */
 static bool put_paragraphs (const int *order) {
     text_command_t *raw = add_raw(batch.count * sizeof(text_command_t));
     if (!raw) {
@@ -496,7 +496,7 @@ static void draw_line (const void *arg, const area_t *part) {
         return;
     }
     draw_paragraphs();
-    if (text_batch_count() > 0 && (lines_need_libdragon != line->needs_libdragon || memcmp(&lines_clip, &it->clip, sizeof(area_t)) != 0)) {
+    if (text_batch_count() > 0 && (lines_need_rdk != line->needs_rdk || memcmp(&lines_clip, &it->clip, sizeof(area_t)) != 0)) {
         draw_batch();
     }
     if (!text_batch_add(line, it->x, it->y, it->style)) {
@@ -505,7 +505,7 @@ static void draw_line (const void *arg, const area_t *part) {
     }
     if (text_batch_count() == line->count) {
         lines_clip = it->clip;
-        lines_need_libdragon = line->needs_libdragon;
+        lines_need_rdk = line->needs_rdk;
         lines_visible = *part;
     }
     lines_visible = area_join(&lines_visible, part);
@@ -580,7 +580,7 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
     rdpq_sync_pipe();       // See canvas_set_copy_mode()
 }
 
-/** Returns false if libdragon has to copy it. */
+/** Returns false if RDK has to copy it. */
 static bool put_copy (const surface_t *image, int x, int y, const area_t *part, bool see_through) {
     int size = image_copy_get_size(part);
     void *raw = add_raw(size);

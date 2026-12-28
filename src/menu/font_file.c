@@ -211,7 +211,7 @@ static bool read_length (bytes_t *in, size_t *length) {
     return true;
 }
 
-/** The unpackers of libdragon write past the end when the file is damaged. */
+/** The unpackers of RDK write past the end when the file is damaged. */
 static bool unpack (bytes_t in, uint8_t *out, size_t size) {
     size_t done = 0;
     while (in.size > 0) {

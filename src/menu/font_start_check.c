@@ -1,13 +1,13 @@
 /**
  * @file font_start_check.c
- * @brief Stops the build when libdragon changes its fonts
+ * @brief Stops the build when RDK changes its fonts
  * @ingroup menu
  */
 
 #include "font_start.h"
 #include "rdpq_font_internal.h"
 
-#define SAME(a, b) _Static_assert(a == b, "The fonts of libdragon have changed, see font_start.h")
+#define SAME(a, b) _Static_assert(a == b, "The fonts of RDK have changed, see font_start.h")
 
 SAME(offsetof(font_start_t, version), offsetof(rdpq_font_t, version));
 SAME(offsetof(font_start_t, glyphs), offsetof(rdpq_font_t, glyphs));

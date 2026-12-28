@@ -126,7 +126,7 @@ static void take_from_page (item_t *item, component_rect_t from) {
 }
 
 static bool begin (const char *name) {
-    // Without memory for a drawing, libdragon stops the menu.
+    // Without memory for a drawing, RDK stops the menu.
     rspq_wait();    // Until then the memory that the viewer had is not free
     size_t bytes = disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES;
     if (!memory_is_free_in_pieces(bytes, KiB(128))) {

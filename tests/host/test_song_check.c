@@ -53,7 +53,7 @@ bool memory_is_free (size_t bytes) {
     return !no_memory;
 }
 
-/** The buffers of libdragon's mixer: when it keeps them, and how much a new one takes. */
+/** The buffers of RDK's mixer: when it keeps them, and how much a new one takes. */
 static struct { int bytes, second, state; bool is_pair, for_stereo; } mixer;
 
 /** Returns false where the real one stops the console: when the memory that it just freed is not enough and there is no other. */

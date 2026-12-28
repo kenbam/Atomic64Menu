@@ -20,7 +20,7 @@
 #define FREE_PER_FRAME  (4)
 #define KEEP_FRAMES     (120)
 #define TEXT_MAX        (400)
-#define LINE_MAX        (1200)      // libdragon stops at 2048 pixels
+#define LINE_MAX        (1200)      // RDK stops at 2048 pixels
 #define LABEL_CHARS     (256)
 
 typedef struct {

@@ -65,7 +65,7 @@
 #define CHEATS_UNKNOWN      (-1)
 #define DETAILS_PARTS       (32)
 #define DETAILS_PART_CHARS  (1000)
-#define DETAILS_PART_BYTES  (16 * 1024) // Laid out, with room to spare. libdragon doesn't check for memory.
+#define DETAILS_PART_BYTES  (16 * 1024) // Laid out, with room to spare. RDK doesn't check for memory.
 #define DETAILS_OTHER_CHARS (4096)      // Headings, the rows below "Details" and the last sessions
 #define CLIP_OPEN_TICKS     (10)    // Of the UI clock. The page comes first.
 

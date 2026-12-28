@@ -301,7 +301,7 @@ static void set_shade (vertex_t *v, color_t color, float diffuse, float shine) {
     }
 }
 
-void __rdpq_autosync_use (uint32_t resources);  // From libdragon, not in its headers
+void __rdpq_autosync_use (uint32_t resources);  // From RDK, not in its headers
 
 /** The three points that the RSP has. Neighbors share two of them, and sending a point takes longer than all the rest of a triangle. */
 static const vertex_t *sent[3];
@@ -348,7 +348,7 @@ static void draw_triangle (const rdpq_trifmt_t *format, const vertex_t *a, const
         }
         send_point(points[i], place, has_image);
     }
-    // While a block is recorded, libdragon fills the place of a command with 24 or 40 words, slower than all the rest here.
+    // While a block is recorded, RDK fills the place of a command with 24 or 40 words, slower than all the rest here.
     // It doesn't when the size is unknown, but then the RDP changes to another buffer. Between textures that would be too often.
     if (has_image) {
         rdpq_write(20, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (RDPQ_CMD_TRI_SHADE_TEX << 8) | TILE0);

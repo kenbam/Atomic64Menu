@@ -1,7 +1,7 @@
 #include "host.h"
 #include "rdk.h"
 
-/* A builder that reads the settings again for each text, like the one of libdragon. It keeps only their address. */
+/* A builder that reads the settings again for each text, like the one of RDK. It keeps only their address. */
 #define FONTS_H__
 #define DISCOVER_SHELVES_H__
 #define DISCOVER_PLAYED_SECONDS (600)

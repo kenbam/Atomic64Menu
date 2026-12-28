@@ -1,6 +1,6 @@
 /**
  * @file song_file.h
- * @brief Reads of a WAV64 for libdragon, which stops the console when one comes back short
+ * @brief Reads of a WAV64 for RDK, which stops the console when one comes back short
  * @ingroup menu
  */
 

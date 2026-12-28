@@ -235,7 +235,7 @@ static const font_glyph_t *find_glyphs (const rdpq_font_t *font) {
     if (start->version != FONT_VERSION) {
         return NULL;
     }
-    // Compare a few with what libdragon says, in case the struct is different in another version of it.
+    // Compare a few with what RDK says, in case the struct is different in another version of it.
     for (const char *c = "Ag0"; *c; c++) {
         rdpq_font_gmetrics_t metrics;
         int index = rdpq_font_get_glyph_index(font, *c);
@@ -396,7 +396,7 @@ int fonts_get_body (void) {
 }
 
 static struct {
-    rdpq_textparms_t parms;     // The builder of libdragon keeps the address
+    rdpq_textparms_t parms;     // The builder of RDK keeps the address
     int font;
     bool as_default;            // At the lines of the default font
     int16_t column[2];          // The tab stop for the next column, and the end of the list

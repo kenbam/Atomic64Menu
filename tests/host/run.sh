@@ -29,18 +29,18 @@ done
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-# Some tests run with the FatFs of libdragon. With another version than the one in the menu, they prove nothing.
+# Some tests run with the FatFs of RDK. With another version than the one in the menu, they prove nothing.
 fatfs=${FATFS_DIR:-libdragon/src/fatfs}
 sum=$(for file in ff.c ff.h ffconf.h ffunicode.c diskio.h; do tr -d '\r' < "$fatfs/$file" || echo missing; done | sha256sum | cut -d' ' -f1)
 if [ "$sum" != e5d917e98b6d90c70dd5e3c1b39e624388b52fb7f7b9838096d15454f843ac1b ]; then
-    echo "$fatfs is not the FatFs of the libdragon commit that the menu uses. Run git submodule update, or set FATFS_DIR."
-    echo "After a libdragon update, put the new checksum in tests/host/run.sh: $sum"
+    echo "$fatfs is not the FatFs of the RDK commit that the menu uses. Run git submodule update, or set FATFS_DIR."
+    echo "After an RDK update, put the new checksum in tests/host/run.sh: $sum"
     exit 1
 fi
 fatfs=$(realpath "$fatfs")
 
 checks="-std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all"
-# FatFs uses variables that it never sets, see tools/check_fatfs.sh. libdragon compiles it with this option.
+# FatFs uses variables that it never sets, see tools/check_fatfs.sh. RDK compiles it with this option.
 fatfs_checks="$checks -ftrivial-auto-var-init=pattern"
 
 # Fails if a file is missing in the list, because then the cuts can't be built on another machine.
@@ -83,7 +83,7 @@ run_mock() {
     done
 }
 
-# With the FatFs of libdragon instead of a mock.
+# With the FatFs of RDK instead of a mock.
 run_fatfs() {
     ln -s "$fatfs" "$out/fatfs"
     run_needs

@@ -116,10 +116,10 @@ static void turn_on (void) {
     CHECK(f_mount(&fs, "", 1) == FR_OK);
 }
 
-/* What libdragon's fat.c does */
+/* What RDK's fat.c does */
 
 static int set_errno (FRESULT result) {
-    CHECK(result != FR_INT_ERR);    // libdragon stops the console
+    CHECK(result != FR_INT_ERR);    // RDK stops the console
     errno = result == FR_NO_FILE || result == FR_NO_PATH ? ENOENT : result == FR_EXIST ? EEXIST : EIO;
     return result == FR_OK ? 0 : -1;
 }

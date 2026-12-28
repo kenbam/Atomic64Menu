@@ -65,7 +65,7 @@
 
 static menu_t *menu;
 
-/** FIXME: These are used for overriding libdragon's global variables for TV type to allow PAL60 compatibility
+/** FIXME: These are used for overriding RDK's global variables for TV type to allow PAL60 compatibility
  *  with hardware mods that don't really understand the VI output.
  **/
 static tv_type_t tv_type;
@@ -355,7 +355,7 @@ static void menu_deinit (menu_t *menu) {
     path_free(menu->browser.directory);
     free(menu);
 
-    // With interrupts on, libdragon sometimes sees the vblank before its handler has run, and stops at an assert
+    // With interrupts on, RDK sometimes sees the vblank before its handler has run, and stops at an assert
     disable_interrupts();
     display_close();
     enable_interrupts();

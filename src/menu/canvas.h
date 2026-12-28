@@ -26,7 +26,7 @@ void canvas_init (void);
  * @brief Use these instead of display_try_get and display_get.
  *
  * canvas_show() keeps a framebuffer that would only repeat what is on the screen, and it goes to whoever asks next.
- * libdragon shows them in the order it gave them out, so nothing else would get on the screen before that one.
+ * RDK shows them in the order it gave them out, so nothing else would get on the screen before that one.
  */
 surface_t *canvas_try_get_display (void);
 surface_t *canvas_get_display (void);

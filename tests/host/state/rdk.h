@@ -1,4 +1,4 @@
-// The little of libdragon that the tested files use.
+// The little of RDK that the tested files use.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

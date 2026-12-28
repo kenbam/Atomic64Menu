@@ -42,7 +42,7 @@ rspq_block_t *text_commands_get_setup (int font, int atlas, int style, int glyph
     if (setup_count == SETUPS_MAX || !memory_is_free(SETUP_RESERVE) || fonts_loads_each_glyph(font, atlas)) {
         return NULL;
     }
-    // libdragon only does this together with a character, so draw one that is not visible.
+    // RDK only does this together with a character, so draw one that is not visible.
     rdpq_paragraph_char_t one[2] = { { .font_id = font, .atlas_id = atlas, .style_id = style, .x = OFF_SCREEN, .y = OFF_SCREEN, .glyph = glyph } };
     rspq_block_begin();
     rdpq_font_render_paragraph(rdpq_text_get_font(font), one, 0, 0);

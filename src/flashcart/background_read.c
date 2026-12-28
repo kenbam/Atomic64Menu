@@ -18,7 +18,7 @@ static background_read_t *current = NULL;   // The read that sc64_ll started las
 static bool others_first = false;           // Something more urgent used the card, or could not
 
 static bool bus_is_busy (void) {
-    // libdragon would rather have us wait.
+    // RDK would rather have us wait.
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     return dma_busy();

@@ -1,6 +1,6 @@
 /**
  * @file wav64_file.c
- * @brief Check of WAV64 files, because libdragon stops the console on one it cannot play
+ * @brief Check of WAV64 files, because RDK stops the console on one it cannot play
  * @ingroup menu
  */
 
@@ -22,7 +22,7 @@
 #define VADPCM_TABLES       (3)         // To unpack the sound, 8 bytes with lengths and 16 with codes
 #define VADPCM_TABLES_START (20)
 #define VADPCM_TABLE_SIZE   (24)
-#define VADPCM_ZERO_BITS    (139)       // libdragon reads twice the unpacked size, and stops the console if this is not enough
+#define VADPCM_ZERO_BITS    (139)       // RDK reads twice the unpacked size, and stops the console if this is not enough
 #define VADPCM_POINT_SIZE   (8)         // Places where the sound can start
 #define VADPCM_VECTOR_SIZE  (16)
 #define OLD_HEADER_SIZE     (28)        // Without the end of the loop
@@ -158,7 +158,7 @@ bool wav64_file_is_old (const char *path) {
     return result;
 }
 
-/** Checks the header that libdragon gets to see. */
+/** Checks the header that RDK gets to see. */
 static mp3player_err_t check_old (FILE *f, uint64_t file_size) {
     uint8_t old[WAV64_OLD_HEADER_MAX], header[WAV64_NEW_HEADER_SIZE];
     if (file_size < sizeof(old)) {

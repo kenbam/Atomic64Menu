@@ -65,7 +65,7 @@ static font_file_result_t load (const uint8_t *data, size_t size, void **font, s
     return font_file_load(FONT_PATH, font, font_size);
 }
 
-/** Reads what libdragon reads. The sanitizer finds what is not in the file. */
+/** Reads what RDK reads. The sanitizer finds what is not in the file. */
 static uint32_t use_font (const uint8_t *font) {
     uint32_t sum = 0;
     uint32_t glyphs = get32(&font[40]);

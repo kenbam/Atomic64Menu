@@ -283,7 +283,7 @@ int main (void) {
     file[76] = 0x9F;
     CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
 
-    // After an error only zeros are read, and libdragon only makes room for so many bits.
+    // After an error only zeros are read, and RDK only makes room for so many bits.
     CHECK(check_zeros(1, 1, 1) == MP3PLAYER_OK);
     CHECK(check_zeros(8, 8, 7) == MP3PLAYER_OK);
     CHECK(check_zeros(8, 2, 8) == MP3PLAYER_OK);

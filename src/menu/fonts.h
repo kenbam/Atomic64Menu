@@ -116,7 +116,7 @@ float fonts_get_width(const char *text);
 /** @brief All characters of the default font are as wide, a bit less than this. */
 #define FONT_CHAR_WIDTH     (9.2f)
 
-/** @brief What libdragon knows about a glyph. The pixels are relative to where the character is. */
+/** @brief What RDK knows about a glyph. The pixels are relative to where the character is. */
 typedef struct {
     uint8_t advance;
     int8_t x0, y0, x1, y1;
@@ -125,10 +125,10 @@ typedef struct {
     uint8_t tile : 2;
 } font_glyph_t;
 
-/** @brief The glyphs of a font, or NULL if only libdragon can draw it. */
+/** @brief The glyphs of a font, or NULL if only RDK can draw it. */
 const font_glyph_t *fonts_get_glyphs(int font);
 
-/** @brief Whether a texture of a font is too large for the texture memory, so that only libdragon can draw it. */
+/** @brief Whether a texture of a font is too large for the texture memory, so that only RDK can draw it. */
 bool fonts_loads_each_glyph(int font, int atlas);
 
 /** @brief A number that changes with the colors of the styles and with the fonts of the look. */

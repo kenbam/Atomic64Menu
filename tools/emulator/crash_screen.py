@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finds the crash screens of libdragon in the screenshots (.ppm) of the test rig. A release build shows a crash only on the screen.
+"""Finds the crash screens of RDK in the screenshots (.ppm) of the test rig. A release build shows a crash only on the screen.
 
 crash_screen.py PICTURE...: prints the text of each crash screen
 crash_screen.py --script FILE: adds shots to a script before it quits or resets, so that no crash goes unseen
@@ -11,7 +11,7 @@ import sys
 
 WIDTH, HEIGHT = 640, 240
 CHARACTER = 8
-# The letters 32 to 126 of libdragon's font.h
+# The letters 32 to 126 of RDK's font.h
 FONT = bytes.fromhex(
     '0000000000000000183c3c18180018006c6c6c00000000006c6cfe6cfe6c6c00187ec07c06fc180000c6cc183066c600386c3876dccc7600'
     '30306000000000001830606060301800603018181830600000663cff3c6600000018187e1818000000000000001818300000007e00000000'

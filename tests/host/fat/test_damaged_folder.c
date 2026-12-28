@@ -1,5 +1,5 @@
 // Folders with half an entry, as a power cut leaves them on exFAT, and folders and files whose chain of clusters is broken.
-// libdragon stops the console on FR_INT_ERR. sim_card.h checks that it never gets that.
+// RDK stops the console on FR_INT_ERR. sim_card.h checks that it never gets that.
 #include "sim_card.h"
 #include "menu/path.c"
 #include "utils/fs.c"

@@ -1,6 +1,6 @@
 /**
  * @file wav64_file.h
- * @brief Check of WAV64 files, because libdragon stops the console on one it cannot play
+ * @brief Check of WAV64 files, because RDK stops the console on one it cannot play
  * @ingroup menu
  */
 
@@ -30,7 +30,7 @@ bool wav64_file_is_old(const char *path);
 /**
  * @brief Make the header of a mono song of version 4, 5 or 6 one of version 10. The sound after it is the same.
  *
- * It has to pass wav64_file_check() before libdragon gets to see it.
+ * It has to pass wav64_file_check() before RDK gets to see it.
  *
  * @param old The first WAV64_OLD_HEADER_MAX bytes of the file
  * @param header Gets WAV64_NEW_HEADER_SIZE bytes

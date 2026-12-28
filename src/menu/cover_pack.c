@@ -30,7 +30,7 @@
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
 #define MAX_COVERS      (16384)
 #define RETRY_US        (100000)        /**< After a read error. Doubles each time. */
-#define KEEP_FREE       (48 * 1024)     /**< libdragon stops the console when it gets no memory */
+#define KEEP_FREE       (48 * 1024)     /**< RDK stops the console when it gets no memory */
 #define MAX_ERRORS      (6)             /**< In a row, about 6 seconds */
 #define ROWS_PER_STEP (8)
 #define MAX_LOAD_SIZE   (24 * 1024 * 1024)      /**< The rest of the cartridge memory is for the next game */

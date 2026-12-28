@@ -2,7 +2,7 @@
  * @file text_commands.h
  * @brief Commands for the RDP that draw characters
  *
- * Putting them together takes a fraction of the time that libdragon needs.
+ * Putting them together takes a fraction of the time that RDK needs.
  *
  * @ingroup menu
  */
@@ -32,7 +32,7 @@ typedef struct {
  * Don't call it while a block is recorded.
  *
  * @param glyph Any with this texture
- * @return NULL without memory, or if only libdragon can draw it
+ * @return NULL without memory, or if only RDK can draw it
  */
 rspq_block_t *text_commands_get_setup (int font, int atlas, int style, int glyph);
 

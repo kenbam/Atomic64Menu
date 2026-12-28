@@ -56,7 +56,7 @@ static void rdpq_write (int size, int overlay, int id, uint32_t argument) {
     triangles++;
 }
 
-/** What libdragon calculates from it */
+/** What RDK calculates from it */
 static void rdpq_triangle (const rdpq_trifmt_t *format, const float *a, const float *b, const float *c) {
     const float *corners[3] = { a, b, c };
     bool has_image = format->tex_offset >= 0;

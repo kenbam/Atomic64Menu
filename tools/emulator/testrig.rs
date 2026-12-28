@@ -315,7 +315,7 @@ fn screenshot(device: &device::Device, path: std::path::PathBuf, first_field: bo
     let h = source(regs[10], regs[13], 2);
     let mut origin = (regs[1] & 0xFFFFFF) as usize;
     if first_field && regs[0] & 0x40 != 0 {
-        origin = origin.saturating_sub(stride * bytes); // libdragon moves this field of an interlaced picture down by a line
+        origin = origin.saturating_sub(stride * bytes); // RDK moves this field of an interlaced picture down by a line
     }
     crate::ui::video::check_rdram_read(origin as u32, (stride * h * bytes) as u32);
     let mut img = format!("P6 {w} {h} 255\n").into_bytes();

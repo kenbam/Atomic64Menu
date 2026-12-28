@@ -52,7 +52,7 @@ static uint8_t expected (int position) {
     return position * 7 + position / 256;
 }
 
-/** Reads like libdragon, and checks that all of it came and that the rest is silence. */
+/** Reads like RDK, and checks that all of it came and that the rest is silence. */
 static void read_and_check (int position, int length, int there) {
     uint8_t out[1024];
     memset(out, 0xAA, sizeof(out));
@@ -68,7 +68,7 @@ static void read_and_check (int position, int length, int there) {
 static uint8_t old_song[1200];
 static bool is_old_song;
 
-/** An old song: libdragon sees the new header, and after it the sound that comes after the old one. */
+/** An old song: RDK sees the new header, and after it the sound that comes after the old one. */
 static void read_old_song (void) {
     uint8_t header[WAV64_NEW_HEADER_SIZE], out[1024];
     int start = wav64_file_convert_header(old_song, header);

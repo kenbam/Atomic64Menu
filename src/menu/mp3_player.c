@@ -463,7 +463,7 @@ bool mp3player_is_finished (void) {
     return feof(p->f) && (p->buffer_left == 0) && !mp3_decoder_has_piece();
 }
 
-/** libdragon stops the console when the mixer gets no memory. It only takes some if the buffer of the last song doesn't do. */
+/** RDK stops the console when the mixer gets no memory. It only takes some if the buffer of the last song doesn't do. */
 static bool mixer_has_memory (void) {
     const waveform_t *wave = p->is_wav64 ? &p->wav64.wave : &p->wave;
     bool is_vadpcm = p->is_wav64 && wave->format == WAVEFORM_FORMAT_VADPCM;

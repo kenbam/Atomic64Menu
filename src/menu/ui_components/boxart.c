@@ -34,7 +34,7 @@
 #define NATIVE_SIDECAR          ".nimg"
 
 #define IMAGE_CACHE_SIZE        (8)
-#define KEEP_FREE               (48 * 1024)     // libdragon stops the console when it gets no memory
+#define KEEP_FREE               (48 * 1024)     // RDK stops the console when it gets no memory
 #define PICTURE_BYTES           (BOXART_WIDTH_MAX * BOXART_HEIGHT_MAX * 2)
 #define DECODER_BYTES           (56 * 1024)     // While it reads a PNG
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept

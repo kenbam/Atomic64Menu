@@ -31,7 +31,7 @@ typedef struct {
 
 typedef struct {
     int16_t y;                          /**< Of all characters */
-    bool needs_libdragon;               /**< For a texture that text_batch_put can't draw */
+    bool needs_rdk;               /**< For a texture that text_batch_put can't draw */
     int16_t count;
     int16_t group_count;
     line_group_t groups[LINE_GROUPS_MAX];
@@ -39,7 +39,7 @@ typedef struct {
 } line_layout_t;
 
 /**
- * @brief Lay out one line of text with libdragon. What does not fit ends with "…".
+ * @brief Lay out one line of text with RDK. What does not fit ends with "…".
  *
  * @param note  Text behind it, or NULL
  * @return To free with rdpq_paragraph_free

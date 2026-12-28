@@ -13,12 +13,12 @@ typedef enum {
     FONT_FILE_OK,
     FONT_FILE_MISSING,
     FONT_FILE_UNREADABLE,       /**< The card gave an error */
-    FONT_FILE_BAD,              /**< Damaged, or made by a mkfont of another libdragon */
+    FONT_FILE_BAD,              /**< Damaged, or made by a mkfont of another RDK */
     FONT_FILE_NO_MEMORY,
 } font_file_result_t;
 
 /**
- * @brief Read and unpack a font, and check all that libdragon trusts. It stops the menu when something is wrong.
+ * @brief Read and unpack a font, and check all that RDK trusts. It stops the menu when something is wrong.
  *
  * @param data Memory for rdpq_font_load_buf(), to free later. Only set with FONT_FILE_OK.
  */

@@ -7,7 +7,7 @@
  * and the FAT from the card again. A command costs far more than the sectors it transfers,
  * so small reads fetch more than they need. Writes go to the card right away.
  *
- * The linker puts these functions in front of the ones in libdragon, see --wrap in the Makefile.
+ * The linker puts these functions in front of the ones in RDK, see --wrap in the Makefile.
  */
 
 #include <malloc.h>

@@ -100,7 +100,7 @@ bool sound_music_needs_time(void);
  */
 bool sound_allows_card_work(int *waited);
 
-/** @brief Whether the file of the music could not be read since the last call. libdragon goes on with noise then. */
+/** @brief Whether the file of the music could not be read since the last call. RDK goes on with noise then. */
 bool sound_music_take_failure(void);
 
 /**

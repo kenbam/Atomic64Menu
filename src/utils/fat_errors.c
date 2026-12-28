@@ -1,8 +1,8 @@
 /**
  * @file fat_errors.c
- * @brief Keeps libdragon from stopping the console on a damaged card
+ * @brief Keeps RDK from stopping the console on a damaged card
  *
- * FatFs returns FR_INT_ERR when the file system is damaged, and libdragon has an assert against that in all of its functions.
+ * FatFs returns FR_INT_ERR when the file system is damaged, and RDK has an assert against that in all of its functions.
  * The linker puts these functions in front of the ones in FatFs, see --wrap in the Makefile. f_opendir and f_readdir are not here,
  * because only fs.c calls them.
  */

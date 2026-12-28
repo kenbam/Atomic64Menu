@@ -1,4 +1,4 @@
-/* Text that libdragon has to draw: every character once, sorted by texture, also when malloc() has nothing left. */
+/* Text that RDK has to draw: every character once, sorted by texture, also when malloc() has nothing left. */
 
 #include <assert.h>
 #include <stdbool.h>
@@ -54,7 +54,7 @@ static int drawn_count;
 
 static void rdpq_paragraph_render (const rdpq_paragraph_t *text, float x, float y) {
     assert(text->nchars > 0 && drawn_count + text->nchars <= CHARS_MAX);
-    assert(text->chars[text->nchars].font_id == 0);     // Where libdragon stops
+    assert(text->chars[text->nchars].font_id == 0);     // Where RDK stops
     memcpy(&drawn_chars[drawn_count], text->chars, text->nchars * sizeof(text->chars[0]));
     drawn_count += text->nchars;
 }

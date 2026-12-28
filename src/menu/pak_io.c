@@ -3,7 +3,7 @@
  * @brief Read and write a real Controller Pak
  * @ingroup menu
  *
- * This works on single blocks. The transfers of libdragon stop the console with an assert if a pak
+ * This works on single blocks. The transfers of RDK stop the console with an assert if a pak
  * is replaced at the wrong moment, and they write to every bank to count them.
  */
 
@@ -144,7 +144,7 @@ static transfer_t start (int port, int total, pak_progress_t progress, const cha
 }
 
 static pak_err_t finish (transfer_t *t, pak_err_t err) {
-    // Games and libdragon expect the first bank.
+    // Games and RDK expect the first bank.
     pak_err_t bank_err = t->bank != 0 && pak_io_is_present(t->port) ? select_bank(t, 0) : PAK_OK;
     return err != PAK_OK ? err : bank_err;
 }

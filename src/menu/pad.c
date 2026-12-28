@@ -14,7 +14,7 @@
 
 #define CHANGES_MAX     (16)
 #define STICK_CHANGES_MAX   (3)
-#define POLL_MS         (10)        // libdragon reads the controllers once per picture of the TV
+#define POLL_MS         (10)        // RDK reads the controllers once per picture of the TV
 #define STICK_NOISE     (4)         // A worn stick never rests completely
 #define TOO_OLD_MS      (1000)      // Whoever pressed then has pressed again, or meant another screen
 

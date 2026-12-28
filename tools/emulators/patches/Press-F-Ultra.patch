@@ -1,4 +1,4 @@
-The libdragon of the menu has one more argument here.
+The RDK of the menu has one more argument here.
 --- a/src/menu.c
 +++ b/src/menu.c
 @@ -144 +144 @@

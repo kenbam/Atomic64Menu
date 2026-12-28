@@ -1,9 +1,9 @@
 /**
  * @file song_file.c
- * @brief Reads of a WAV64 for libdragon, which stops the console when one comes back short
+ * @brief Reads of a WAV64 for RDK, which stops the console when one comes back short
  * @ingroup menu
  *
- * libdragon opens the song in a file system of ours. Every read there is complete, with zeros for what is missing.
+ * RDK opens the song in a file system of ours. Every read there is complete, with zeros for what is missing.
  * They are silence, except in a song with Huffman codes, where they are noise until the player ends the song.
  */
 
@@ -58,7 +58,7 @@ static int read_song (void *file, uint8_t *out, int length) {
         done += MAX(count, 0);
     }
     memset(out + done, 0, length - done);
-    // The RSP reads it, and libdragon writes there without the cache. It only does this itself for some formats.
+    // The RSP reads it, and RDK writes there without the cache. It only does this itself for some formats.
     data_cache_hit_writeback_invalidate(out, length);
     song.position += length;
     return length;

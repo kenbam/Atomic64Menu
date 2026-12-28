@@ -49,7 +49,7 @@ static bool cart_memory_reserved = false;
 
 /** Debug output to USB goes through the last 8 MB of cartridge memory, where a large game has its data. */
 char __wrap_usb_write (int type, const void *data, int size) {
-    // libdragon prints this from an interrupt, possibly while the card is being read with the same registers.
+    // RDK prints this from an interrupt, possibly while the card is being read with the same registers.
     static const char interrupt_text[] = "VI WARNING";
     if (size > (int)sizeof(interrupt_text) && memcmp(data, interrupt_text, sizeof(interrupt_text) - 1) == 0) {
         return 0;
@@ -188,7 +188,7 @@ static flashcart_t *flashcart = &((flashcart_t) {
 });
 
 #ifdef NDEBUG
-    // HACK: libdragon mocks every debug function if NDEBUG flag is enabled.
+    // HACK: RDK mocks every debug function if NDEBUG flag is enabled.
     //       Code below reverts that and point to real function instead.
     #undef debug_init_sdfs
     bool debug_init_sdfs (const char *prefix, int npart);

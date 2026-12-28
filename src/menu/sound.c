@@ -359,7 +359,7 @@ void sound_poll (void) {
         chunks = free_samples / RING_CHUNK;
     }
 
-    // A song that is read can't have a start screen drawn in between: libdragon stops the console for drawing inside the mixer.
+    // A song that is read can't have a start screen drawn in between: RDK stops the console for drawing inside the mixer.
     sector_cache_hold_step(true);
     uint32_t enough = (level < 2048) ? 2048 : (level > RING_SAMPLES / 2) ? RING_SAMPLES / 2 : level;
     uint32_t start = TICKS_READ();

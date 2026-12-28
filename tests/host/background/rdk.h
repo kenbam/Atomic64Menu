@@ -1,4 +1,4 @@
-// The parts of libdragon that touch the bus. test_background.c simulates them.
+// The parts of RDK that touch the bus. test_background.c simulates them.
 #pragma once
 #include <assert.h>
 #include <stdbool.h>
