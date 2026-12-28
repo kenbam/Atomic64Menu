@@ -100,6 +100,31 @@ static void check_many (void) {
     assert(read_all("sd:/many") == 5000);
 }
 
+/** Games for the Genesis emulator are found by their name. A .bin file is anything, so it stays as it is. */
+static void check_genesis_types (void) {
+    static const struct { const char *name; entry_type_t type; } files[] = {
+        { "a.md", ENTRY_TYPE_EMULATOR }, { "b.GEN", ENTRY_TYPE_EMULATOR }, { "c.smd", ENTRY_TYPE_EMULATOR },
+        { "d.bin", ENTRY_TYPE_OTHER }, { "e.mdx", ENTRY_TYPE_OTHER },
+    };
+    mkdir("sd:/genesis", 0777);
+    char path[64];
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        snprintf(path, sizeof(path), "sd:/genesis/%s", files[i].name);
+        create(path);
+    }
+    entry_t *list = NULL;
+    name_block_t *names = NULL;
+    int32_t count = 0;
+    assert(folder_list_read("sd:/genesis", &settings, &list, &names, &count) && count == 5);
+    for (int i = 0; i < count; i++) {
+        for (size_t j = 0; j < sizeof(files) / sizeof(files[0]); j++) {
+            assert(strcmp(list[i].name, files[j].name) != 0 || list[i].type == files[j].type);
+        }
+    }
+    free(list);
+    name_blocks_free(&names);
+}
+
 int main (void) {
     mkdir("sd:", 0777);
     mkdir("sd:/menu", 0777);
@@ -107,6 +132,7 @@ int main (void) {
     mkdir("sd:/games/menu", 0777);
     mkdir("sd:/games/saves", 0777);
     mkdir("sd:/empty", 0777);
+    check_genesis_types();
     for (int i = 0; i < 50; i++) {
         char path[32];
         snprintf(path, sizeof(path), "sd:/games/%d.z64", i);

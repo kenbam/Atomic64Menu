@@ -2,6 +2,7 @@
 #include "../favorites.h"
 #include "../game_name.h"
 #include "../game_type.h"
+#include "../genesis_header.h"
 #include "../launch_record.h"
 #include "../look.h"
 #include "boot/boot.h"
@@ -35,6 +36,7 @@ typedef struct {
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
 #define ATOMIC_KEYS     "Z: Select\nR: Picture size"
+#define GENESIS_KEYS    "Stick, D-pad: Move\nA: C  B: B\nZ, L, R: A\nStart: Start"
 
 static const emulation_t systems[] = {
     { "nes", CART_LOAD_EMU_TYPE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
@@ -46,6 +48,10 @@ static const emulation_t systems[] = {
     { "gg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ + C▶: Emulator settings", SAVED_HINT },
     { "sg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
     { "chf", CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF, NULL, RESET_HINT },
+    { "md", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
+    { "gen", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
+    { "smd", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
+    { "bin", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
 };
 
 /** What the page reads from the card, in this order. */
@@ -98,6 +104,10 @@ static bool run_step (menu_t *menu) {
             if (!cart_load_read_emulated_game(menu, &game) && file_is_missing(path)) {
                 menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
                 step = STEP_DONE;
+            } else if (game.genesis == GENESIS_NOT_A_GAME && (strcmp(console->extension, "md") == 0 || strcmp(console->extension, "bin") == 0)) {
+                // Markdown or any other file
+                menu_show_error(menu, "This game can't be played here.");
+                step = STEP_DONE;
             }
             break;
         case STEP_EMULATOR:
@@ -115,6 +125,12 @@ static bool run_step (menu_t *menu) {
             can_start = !cart_load_emulator_find_problem(menu, console->emulator, problem, sizeof(problem));
             if (can_start && game.missing_chip) {
                 snprintf(problem, sizeof(problem), "The emulator can't run games with the %s chip yet.\nIf the screen stays black, " RESET_HINT, game.missing_chip);
+            }
+            if (can_start && game.genesis != GENESIS_GAME) {
+                can_start = false;
+                snprintf(problem, sizeof(problem), "%s", game.genesis == GENESIS_TOO_LARGE
+                    ? "This game is too large.\nThe Genesis emulator plays games of up to 2 MB."
+                    : "This isn't a Genesis game.\nThe file may be damaged, or it is for another console.");
             }
             break;
         case STEP_SAVE_HINT:

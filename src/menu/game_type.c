@@ -23,6 +23,11 @@ static const game_system_t systems[] = {
     { "gg", "GG", "Game Gear", CARTRIDGE_GAME_GEAR },
     { "sg", "SG-1000", "SG-1000", CARTRIDGE_MASTER_SYSTEM },
     { "chf", "Channel F", "Fairchild Channel F", CARTRIDGE_OWN },
+    // .md and .bin also name other files. The page of the game looks into them, see genesis_header.h.
+    { "md", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
+    { "gen", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
+    { "smd", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
+    { "bin", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
 };
 #define SYSTEMS_COUNT   (sizeof(systems) / sizeof(systems[0]))
 
@@ -66,7 +71,7 @@ static bool has_words (const char *name, const char *part) {
 const game_system_t *game_type_get_folder_system (const char *name) {
     // Without an extension it is another system. The longer names come later, and the last one counts.
     static const struct { const char *name, *file; } others[] = {
-        { "Famicom", ".nes" }, { "Super NES", ".sfc" }, { "Super Famicom", ".sfc" }, { "Gameboy", ".gb" }, { "Gameboy Color", ".gbc" }, { "Game Boy Advance", "" }, { "Gameboy Advance", "" },
+        { "Famicom", ".nes" }, { "Super NES", ".sfc" }, { "Super Famicom", ".sfc" }, { "Gameboy", ".gb" }, { "Gameboy Color", ".gbc" }, { "Game Boy Advance", "" }, { "Gameboy Advance", "" }, { "Mega Drive", ".md" },
     };
     const game_system_t *found = NULL;
     for (size_t i = 0; i < SYSTEMS_COUNT; i++) {

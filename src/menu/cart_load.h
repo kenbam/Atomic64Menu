@@ -9,6 +9,7 @@
 
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
+#include "genesis_header.h"
 #include "menu_state.h"
 #include "rom_info.h"
 #include "save_history.h"
@@ -69,6 +70,8 @@ typedef enum {
     CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT,
     /** @brief The ROM is designed for a Fairchild Channel F system. */
     CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF,
+    /** @brief The ROM is designed for a Sega Genesis or Mega Drive. */
+    CART_LOAD_EMU_TYPE_GENESIS,
 } cart_load_emu_type_t;
 
 /**
@@ -124,6 +127,7 @@ typedef struct {
     char id[40];            /**< Its size and start, as these games have no header that is the same for all systems. Empty after an error. */
     bool has_nes_battery;   /**< neon64 saves only if the header says so. */
     const char *missing_chip;   /**< In the cartridge of an SNES game, but not in sodium64. Or NULL. */
+    genesis_check_t genesis;    /**< For a file with a name of Genesis games: whether it is one, see genesis_header.h. */
 } emulated_game_t;
 
 /** @brief Read the start of the chosen game, with one search of its folder. Returns false if the file can't be opened. */

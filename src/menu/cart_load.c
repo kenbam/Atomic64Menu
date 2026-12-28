@@ -9,6 +9,7 @@
 #include <rdk.h>
 #include "cart_load.h"
 #include "disk_match.h"
+#include "cart_fill.h"
 #include "emulator_save.h"
 #include "path.h"
 #include "player_start.h"
@@ -451,6 +452,9 @@ bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
         if (game->id[0] && file_has_extensions(path_get(menu->load.emulated_path), snes)) {
             game->missing_chip = snes_header_get_missing_chip(f, info.st_size);
         }
+        if (game->id[0] && genesis_header_has_extension(path_get(menu->load.emulated_path))) {
+            game->genesis = genesis_header_check(path_get(menu->load.emulated_path), start, length, info.st_size);
+        }
         fclose(f);
     }
     free(start);
@@ -489,6 +493,7 @@ static const char *get_emulator_file (cart_load_emu_type_t emu_type) {
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: return "gbc.v64";
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT: return "smsPlus64.z64";
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF: return "Press-F.z64";
+        case CART_LOAD_EMU_TYPE_GENESIS: return "atomic64genesis.z64";
     }
     return "";
 }
@@ -575,6 +580,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
+    uint32_t fill_start = 0;       // What follows the game is filled up to the size that the emulator reads, unless this is 0
 
     path_push(path, (char *)menu->load.emulator.file);
 
@@ -609,12 +615,21 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
             // NOTE: The emulator expects the header to be removed from the ROM being uploaded.
             emulated_file_offset = ((file_get_size(path_get(path)) & 0x3FF) == 0x200) ? 0x200 : 0;
             break;
+        case CART_LOAD_EMU_TYPE_GENESIS:
+            // The emulator always reads 2 MB and a header of 512 bytes more. Nothing of the program before may stay behind a smaller game.
+            fill_start = emulated_rom_offset + (uint32_t)MAX(file_get_size(path_get(path)), 0);
+            break;
         default:
             break;
     }
 
     menu->flashcart_err = flashcart_load_file(path_get(path), emulated_rom_offset, emulated_file_offset);
     if (menu->flashcart_err != FLASHCART_OK) {
+        path_free(path);
+        return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
+    }
+
+    if (fill_start && !cart_fill(fill_start, emulated_rom_offset + GENESIS_MAX_SMD_SIZE, 0xFF)) {
         path_free(path);
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
     }

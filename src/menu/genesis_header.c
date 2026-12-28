@@ -1,0 +1,62 @@
+/**
+ * @file genesis_header.c
+ * @brief Whether a file is a Genesis game that the emulator can play
+ * @ingroup menu
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include "genesis_header.h"
+#include "utils/fs.h"
+
+/** An .smd file begins with a header of 512 bytes, and its blocks have the odd bytes first. "SEGA" is then "EA" at 0x280. */
+static bool is_smd (const uint8_t *start, size_t length) {
+    return length >= 0x282 && start[8] == 0xAA && start[9] == 0xBB && memcmp(start + 0x280, "EA", 2) == 0;
+}
+
+static bool has_sega (const uint8_t *start, size_t length) {
+    for (size_t i = 0x100; i + 4 <= length && i < 0x10D; i++) {
+        if (memcmp(start + i, "SEGA", 4) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint32_t get_long (const uint8_t *at) {
+    return ((uint32_t)at[0] << 24) | (at[1] << 16) | (at[2] << 8) | at[3];
+}
+
+bool genesis_header_has_extension (const char *path) {
+    static const char *extensions[] = { "md", "gen", "smd", "bin", NULL };
+    return file_has_extensions((char *)path, extensions);
+}
+
+genesis_check_t genesis_header_check (const char *path, const uint8_t *start, size_t length, long long size) {
+    static const char *shared[] = { "md", "bin", NULL };
+    bool smd = is_smd(start, length);
+    bool is_game = smd || has_sega(start, length);
+    if (!is_game && length >= 8 && !file_has_extensions((char *)path, shared)) {
+        // The stack and the first instruction
+        uint32_t stack = get_long(start), first = get_long(start + 4);
+        is_game = !(first & 1) && first >= 8 && first < GENESIS_MAX_SIZE && (!stack || (stack >> 16) == 0xFF || stack == 0x1000000);
+    }
+    if (!is_game) {
+        return GENESIS_NOT_A_GAME;
+    }
+    return size > (smd ? GENESIS_MAX_SMD_SIZE : GENESIS_MAX_SIZE) ? GENESIS_TOO_LARGE : GENESIS_GAME;
+}
+
+genesis_check_t genesis_header_check_file (const char *path) {
+    uint8_t start[GENESIS_START_BYTES];
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return GENESIS_NOT_A_GAME;
+    }
+    setbuf(f, NULL);
+    size_t length = fread(start, 1, sizeof(start), f);
+    long long size = !ferror(f) && fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    fclose(f);
+    return size < 0 ? GENESIS_NOT_A_GAME : genesis_header_check(path, start, length, size);
+}

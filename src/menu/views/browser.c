@@ -2471,6 +2471,31 @@ bool view_browser_is_grid (menu_t *menu) {
     return list_view_is_grid(menu) && view_browser_can_be_grid(menu);
 }
 
+/** The page of the selected game for an emulator. A Markdown file that is no Genesis game opens as text. */
+static void open_emulated_game (menu_t *menu) {
+    static const char *markdown[] = { "md", NULL };
+    path_free(menu->load.emulated_path);
+    menu->load.emulated_path = menu->browser.entry->path ? path_create(menu->browser.entry->path)
+        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    menu->load.back_mode = MENU_MODE_BROWSER;
+    bool is_text = file_has_extensions(path_get(menu->load.emulated_path), markdown)
+        && genesis_header_check_file(path_get(menu->load.emulated_path)) == GENESIS_NOT_A_GAME;
+    menu->next_mode = is_text ? MENU_MODE_TEXT_VIEWER : MENU_MODE_LOAD_EMULATOR;
+}
+
+/** A .bin file is anything. The list shows it as it is, and a Genesis game starts when it is opened. */
+static bool is_genesis_bin (menu_t *menu) {
+    static const char *bin[] = { "bin", NULL };
+    if (!file_has_extensions(menu->browser.entry->name, bin)) {
+        return false;
+    }
+    path_t *path = menu->browser.entry->path ? path_create(menu->browser.entry->path)
+        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    bool is_game = genesis_header_check_file(path_get(path)) != GENESIS_NOT_A_GAME;
+    path_free(path);
+    return is_game;
+}
+
 /** What can be done with the selected file and the list it is in. */
 static void open_file_menu (menu_t *menu) {
     for (int i = 0; i < FILE_MENU_ROWS; i++) {
@@ -2763,11 +2788,7 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_LOAD_DISK;
                 break;
             case ENTRY_TYPE_EMULATOR:
-                path_free(menu->load.emulated_path);
-                menu->load.emulated_path = menu->browser.entry->path ? path_create(menu->browser.entry->path)
-                    : path_clone_push(menu->browser.directory, menu->browser.entry->name);
-                menu->load.back_mode = MENU_MODE_BROWSER;
-                menu->next_mode = MENU_MODE_LOAD_EMULATOR;
+                open_emulated_game(menu);
                 break;
             case ENTRY_TYPE_IMAGE:
                 menu->next_mode = MENU_MODE_IMAGE_VIEWER;
@@ -2797,6 +2818,8 @@ static void process (menu_t *menu) {
             default:
                 if (pak_file_is_pak(menu->browser.entry->name) || pak_file_is_note(menu->browser.entry->name)) {
                     open_pak_file(menu);
+                } else if (is_genesis_bin(menu)) {
+                    open_emulated_game(menu);
                 } else {
                     menu->next_mode = MENU_MODE_FILE_INFO;
                 }

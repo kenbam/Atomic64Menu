@@ -19,6 +19,7 @@
 #define PLAYER_START_H__
 #define SECTOR_CACHE_H__
 #define SNES_HEADER_H__
+#define CART_FILL_H__
 #define SOUND_H__
 
 typedef enum { FLASHCART_OK, FLASHCART_ERR_LOAD } flashcart_err_t;
@@ -78,6 +79,15 @@ static flashcart_err_t flashcart_load_rom (char *path, bool swap, flashcart_prog
     return ok ? FLASHCART_OK : FLASHCART_ERR_LOAD;
 }
 static flashcart_err_t flashcart_load_file (char *path, uint32_t to, uint32_t from) { return FLASHCART_OK; }
+static int fills;
+static uint32_t fill_start, fill_end;
+static bool cart_fill (uint32_t start, uint32_t end, uint8_t value) {
+    CHECK(value == 0xFF);
+    fills++;
+    fill_start = start;
+    fill_end = end;
+    return true;
+}
 static size_t flashcart_get_save_size (flashcart_save_type_t type) {
     return type == FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT || type == FLASHCART_SAVE_TYPE_SRAM_1MBIT ? SAVE_SIZE : 32 * KB;
 }
@@ -375,6 +385,58 @@ static void test_any_order (void) {
     CHECK(own_starts > 50 && other_starts > 50 && restores > 20);
 }
 
+/** A Genesis game has no save: no type, no file, no folder, whatever the settings are. The emulator reads 2 MB, so what follows the game is filled. */
+static void test_genesis (void) {
+    CHECK(system("mkdir -p card/genesis") == 0);
+    uint8_t head[0x300] = { 0 };
+    memcpy(&head[0x100], "SEGA MEGA DRIVE ", 16);
+    static const struct { const char *name; size_t size; } games[] = { { "A.md", 300000 }, { "B.gen", 2097152 }, { "C.smd", 2097664 }, { "D.bin", 4096 }, { "E.md", 801 } };
+    put_emulator("card/menu/emulators/atomic64genesis.z64", "Atomic64 Genesis");
+    for (int place = 0; place < 2; place++) {
+        menu.settings.use_saves_folder = place;
+        for (size_t i = 0; i < sizeof(games) / sizeof(games[0]); i++) {
+            char path[64];
+            snprintf(path, sizeof(path), "card/genesis/%s", games[i].name);
+            fill_file(path, games[i].size, 3);
+            FILE *f = fopen(path, "r+b");
+            if (strstr(path, ".smd")) {
+                memcpy(&head[0x280], "EA", 2);
+                head[8] = 0xAA;
+                head[9] = 0xBB;
+            }
+            CHECK(f && fwrite(head, 1, sizeof(head), f) == sizeof(head) && fclose(f) == 0);
+            open_game(path);
+            emulated_game_t game;
+            game_save_t save;
+            cart_load_choose_emulator(&menu, CART_LOAD_EMU_TYPE_GENESIS);
+            CHECK(!strcmp(menu.load.emulator.file, "atomic64genesis.z64"));
+            CHECK(cart_load_read_emulated_game(&menu, &game) && game.genesis == GENESIS_GAME && !game.missing_chip && !game.has_nes_battery);
+            CHECK(!cart_load_get_emulator_save(&menu, CART_LOAD_EMU_TYPE_GENESIS, &game, &save));
+            fills = 0;
+            open_save[0] = '\0';
+            CHECK(cart_load_emulator(&menu, CART_LOAD_EMU_TYPE_GENESIS, NULL) == CART_LOAD_OK);
+            CHECK(!open_save[0] && fills == 1 && fill_start == 0x200000 + games[i].size && fill_end == 0x200000 + GENESIS_MAX_SMD_SIZE);
+        }
+    }
+    // Nothing was created but the games, and an older save is not touched
+    CHECK(system("test -z \"$(find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name 'saves' -o -name 'save_history' \\))\"") == 0);
+    // A text file with a name of games
+    FILE *f = fopen("card/genesis/README.md", "wb");
+    CHECK(f && fputs("# Title\n\nAbout SEGA games.\n", f) >= 0 && fclose(f) == 0);
+    open_game("card/genesis/README.md");
+    emulated_game_t game;
+    CHECK(cart_load_read_emulated_game(&menu, &game) && game.genesis == GENESIS_NOT_A_GAME);
+    fill_file("card/genesis/F.md", 2097153, 3);
+    f = fopen("card/genesis/F.md", "r+b");
+    CHECK(f && fseek(f, 0x100, SEEK_SET) == 0 && fwrite("SEGA", 1, 4, f) == 4 && fclose(f) == 0);
+    open_game("card/genesis/F.md");
+    CHECK(cart_load_read_emulated_game(&menu, &game) && game.genesis == GENESIS_TOO_LARGE);
+    // The other emulators never ask
+    open_game("card/Game.gb");
+    CHECK(cart_load_read_emulated_game(&menu, &game) && game.genesis == GENESIS_GAME);
+    CHECK(system("rm -r card/genesis card/menu/emulators/atomic64genesis.z64") == 0);
+}
+
 int main (void) {
     CHECK(system("mkdir -p card/menu/emulators card/folder") == 0);
     save_history_use_folder("card/menu/save_history");
@@ -384,6 +446,7 @@ int main (void) {
     fill_file("card/Game.z64", 32 * KB, 99);
     menu.load.rom_path = path_create("card/Game.z64");
     strcpy(menu.load.rom_info.settings.mod, "atomic");
+    test_genesis();
     test_paths();
 
     // gb64 saved this game. Our emulator starts it, whatever its file is called, and saves too.

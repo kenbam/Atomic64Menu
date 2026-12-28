@@ -66,6 +66,7 @@ SRCS = \
 	menu/attract_text.c \
 	menu/bookkeeping.c \
 	menu/card_walk.c \
+	menu/cart_fill.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
 	menu/cheat_order.c \
@@ -181,6 +182,7 @@ SRCS = \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/song_file.c \
+	menu/genesis_header.c \
 	menu/snes_header.c \
 	menu/sound.c \
 	menu/start_menu.c \

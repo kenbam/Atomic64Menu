@@ -2,6 +2,7 @@
 #include "rdk.h"
 #include "menu/path.h"
 #include "menu/game_type.h"
+#include "menu/genesis_header.h"
 
 /* The page is built with a menu and a card that have only what it uses. */
 #define CART_LOAD_H__
@@ -25,11 +26,11 @@
 typedef enum { MENU_MODE_HISTORY, MENU_MODE_LOAD_EMULATOR, MENU_MODE_ERROR, MENU_MODE_BOOT, MENU_MODE_OLDER_SAVES } menu_mode_t;
 typedef enum {
     CART_LOAD_EMU_TYPE_NES, CART_LOAD_EMU_TYPE_SNES, CART_LOAD_EMU_TYPE_GAMEBOY, CART_LOAD_EMU_TYPE_GAMEBOY_COLOR,
-    CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF,
+    CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF, CART_LOAD_EMU_TYPE_GENESIS,
 } cart_load_emu_type_t;
 typedef enum { CART_LOAD_OK, CART_LOAD_ERR_EMU_NOT_FOUND } cart_load_err_t;
 typedef enum { PAK_OK } pak_err_t;
-typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; } emulated_game_t;
+typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; genesis_check_t genesis; } emulated_game_t;
 typedef struct { int size; } game_save_t;
 typedef struct { int count; } save_history_t;
 typedef struct { void *image; } component_boxart_t;
@@ -89,9 +90,10 @@ static char page_text[200], first_button[20];
 static void search (void) { frame_searches++; now += search_ms; }
 
 static const char *missing_chip;
+static genesis_check_t genesis;
 static bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
     search();
-    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there, .missing_chip = missing_chip };
+    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there, .missing_chip = missing_chip, .genesis = genesis };
     return is_there;
 }
 static bool file_is_missing (const char *path) { search(); return !is_there; }
@@ -311,6 +313,55 @@ int main (void) {
     CHECK(strstr(page_text, "back here. Atomic64 Game Boy has its own saves."));
     has_look = false;
     is_atomic = has_other = has_emulator = false;
+
+    // Genesis: the keys, no word about saving, and what stops a game before it starts.
+    has_emulator = is_there = true;
+    for (int i = 0; i < 4; i++) {
+        static const char *names[] = { "game.md", "game.gen", "game.smd", "game.bin" };
+        genesis = GENESIS_GAME;
+        open_page(names[i]);
+        while (step != STEP_DONE) frame();
+        frame();
+        CHECK(can_start && !problem[0] && strstr(shown, "Sega Genesis game") && strstr(shown, "Stick, D-pad") && strstr(shown, "Z, L, R") && strstr(shown, "Start"));
+        CHECK(!strstr(shown, "Saving") && !strstr(shown, "save") && !strstr(shown, "RESET"));
+        menu.actions.enter = true;
+        frame();
+        CHECK(was_loaded);
+    }
+    for (int look = 0; look < 2; look++) {
+        has_look = look;
+        genesis = GENESIS_TOO_LARGE;
+        open_page("game.gen");
+        menu.actions.enter = true;          // Before the page knows
+        frame();
+        CHECK(!can_start && !was_loaded && strstr(look ? page_text : shown, "too large") && strstr(look ? page_text : shown, "up to 2 MB"));
+        CHECK(!look || (page.problem && page.button_count == 1 && strcmp(first_button, "Older saves") == 0));
+        genesis = GENESIS_NOT_A_GAME;
+        open_page("game.smd");
+        while (step != STEP_DONE) frame();
+        frame();
+        CHECK(!can_start && strstr(look ? page_text : shown, "isn't a Genesis game"));
+        menu.actions.enter = true;
+        frame();
+        CHECK(!was_loaded);
+    }
+    has_look = false;
+    // Markdown and other files are not games: the existing text, and no page
+    for (int i = 0; i < 2; i++) {
+        genesis = GENESIS_NOT_A_GAME;
+        open_page(i ? "README.bin" : "README.md");
+        frame();
+        CHECK(menu.next_mode == MENU_MODE_ERROR && step == STEP_DONE && !was_loaded);
+    }
+    // Without the emulator that comes first
+    genesis = GENESIS_TOO_LARGE;
+    has_emulator = false;
+    open_page("game.md");
+    while (step != STEP_DONE) frame();
+    frame();
+    CHECK(!can_start && strstr(shown, "NO EMULATOR") && !strstr(shown, "too large"));
+    genesis = GENESIS_GAME;
+    is_there = false;
 
     // The game is gone.
     is_there = false;
