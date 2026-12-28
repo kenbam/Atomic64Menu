@@ -58,8 +58,8 @@ Genesis: https://github.com/kenbam/Atomic64Genesis
 
 
 def find_gaps(readme):
-    """Returns the lines of the README that still wait for something."""
-    return [line for line in readme.splitlines() if re.search(r'\b(VERSION|DATE)\b', line) or re.search(r'^\|.*\|\s*\|', line)]
+    """Returns the lines of the README that still wait for something. A row without any text is the head of a table of pictures."""
+    return [line for line in readme.splitlines() if re.search(r'\b(VERSION|DATE)\b', line) or re.search(r'^\|.*[^|\s].*\|\s*\|', line)]
 
 
 def read_text(path):
