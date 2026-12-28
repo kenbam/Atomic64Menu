@@ -73,9 +73,9 @@ static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
 static bool music_failed = false;           // Its file could not be read
-static volatile bool starting = false;       // The ring was empty and gets START_SAMPLES before it is heard
+static volatile bool starting = false;       // A new song gets START_SAMPLES before it is heard
 static volatile uint32_t underruns = 0;
-static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
+static volatile uint32_t song_end = 0;       // Where the last song ends in the ring. Running dry here is no gap
 
 static bool bgm_meter_enabled = false;
 static bool sound_initialized = false;
@@ -106,7 +106,9 @@ static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
 
 /** Runs in the audio interrupt. `out` is uncached, so sound effects are mixed in a cached buffer. */
 static void fill_buffer (short *out, size_t samples) {
-    uint32_t available = (music_held || starting) ? 0 : (ring_write - ring_read);
+    uint32_t end = starting ? song_end : ring_write;
+    int32_t left = music_held ? 0 : (int32_t)(end - ring_read);
+    uint32_t available = left > 0 ? left : 0;
     uint32_t count = (available < samples) ? available : samples;
     uint32_t start = ring_read & (RING_SAMPLES - 1);
     uint32_t first = RING_SAMPLES - start;
@@ -127,7 +129,7 @@ static void fill_buffer (short *out, size_t samples) {
 
     if (count < samples) {
         memset(dst + count * 2, 0, (samples - count) * sizeof(uint32_t));
-        if (count > 0 && ring_read != fade_end) {
+        if (count > 0 && ring_read != song_end) {
             underruns++;
         }
     }
@@ -317,6 +319,7 @@ void sound_poll (void) {
     }
     if (!mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
         starting = false;   // A song can be shorter than START_SAMPLES
+        song_end = ring_write;
         return;
     }
 
@@ -324,6 +327,9 @@ void sound_poll (void) {
     // Decoding is slow, so hurry only when it is about to run dry.
     uint32_t filled = ring_write - ring_read;
     if (filled == 0) {
+        song_end = ring_write;
+    }
+    if (ring_write == song_end) {
         starting = true;
     }
     uint32_t free_samples = RING_SAMPLES - filled;
@@ -374,13 +380,13 @@ bool sound_is_almost_low (void) {
  * @brief Mix music only if less than half of the ring is left, and not after it was faded out.
  */
 void sound_poll_if_low (void) {
-    if (ring_write != fade_end && sound_is_low()) {
+    if (ring_write != song_end && sound_is_low()) {
         sound_poll();
     }
 }
 
 bool sound_allows_card_work (int *waited) {
-    bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != fade_end
+    bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != song_end
         && ring_write - ring_read < RING_SAMPLES / 2 && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
     if (music_needs_time && *waited < CARD_WORK_WAIT_POLLS) {
         (*waited)++;
@@ -411,20 +417,30 @@ void sound_music_flush (void) {
  * @brief Fade out the music that was mixed already, so the next song can load meanwhile.
  */
 void sound_music_fade_out (void) {
-    if (!sound_initialized || music_held || starting) {
+    if (!sound_initialized || music_held) {
         sound_music_flush();
-        fade_end = ring_write;
+        song_end = ring_write;
         return;
     }
 
     disable_interrupts();
+    if (starting) {
+        // The new song was never heard, but the end of the one before it still is.
+        if ((int32_t)(song_end - ring_read) > 0) {
+            ring_write = song_end;
+        } else {
+            ring_read = song_end = ring_write;
+        }
+        enable_interrupts();
+        return;
+    }
     uint32_t start = ring_read;
     if (ring_write - start > FADE_SAMPLES) {
         // The RSP writes whole chunks, so the end has to stay on a chunk boundary.
         ring_write = (start + FADE_SAMPLES) & ~(RING_CHUNK - 1);
     }
     uint32_t end = ring_write;
-    fade_end = end;
+    song_end = end;
     enable_interrupts();
 
     if (end - start <= FADE_MARGIN) {
