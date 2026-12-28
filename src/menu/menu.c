@@ -589,9 +589,10 @@ void menu_run (boot_params_t *boot_params) {
             game_viewer_poll();
             bool is_loading = rom_preload_poll() || (!menu->safe_start && cover_pack_poll());
             bool counts_space = false;
+            static int space_waited = 0;
             if (!menu_is_tab(menu->mode) && menu->mode != MENU_MODE_FLASHCART) {
                 card_space_pause();
-            } else if (!is_loading) {
+            } else if (!is_loading && sound_allows_card_work(&space_waited)) {
                 counts_space = card_space_poll();      // Its reads would hold up the others
             }
             card_tasks_look_for_games(menu, has_time && !is_loading && !counts_space, TICKS_SINCE(frame_start) < TICKS_FROM_MS(MUCH_TIME_MS));

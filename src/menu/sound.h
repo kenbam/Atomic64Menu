@@ -89,6 +89,9 @@ bool sound_is_almost_low(void);
  */
 void sound_poll_if_low(void);
 
+/** @brief Whether a song plays and less than half of the music that can be mixed ahead is there. */
+bool sound_music_needs_time(void);
+
 /**
  * @brief Whether a job that can wait may do its next step on the card now. Ask once per poll before every step that
  * writes, or that blocks for longer than a read. With a slow card, a few of them in a row stop the music.

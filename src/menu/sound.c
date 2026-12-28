@@ -385,10 +385,13 @@ void sound_poll_if_low (void) {
     }
 }
 
-bool sound_allows_card_work (int *waited) {
-    bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != song_end
+bool sound_music_needs_time (void) {
+    return sound_initialized && !music_held && !music_failed && ring_write != song_end
         && ring_write - ring_read < RING_SAMPLES / 2 && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
-    if (music_needs_time && *waited < CARD_WORK_WAIT_POLLS) {
+}
+
+bool sound_allows_card_work (int *waited) {
+    if (sound_music_needs_time() && *waited < CARD_WORK_WAIT_POLLS) {
         (*waited)++;
         return false;
     }

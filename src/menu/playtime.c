@@ -25,6 +25,7 @@
 #define CLOCK_SLACK (60 * 60)
 #define LONGEST_GUESS (4 * 60 * 60)
 #define MONTHS_WAIT_US (1000000)
+#define MONTHS_MUSIC_WAIT_US (10000000) // With little music ahead, as it holds the card for up to 200 ms
 
 static char *playtime_path = NULL;
 static char *months_path = NULL;
@@ -613,9 +614,10 @@ void playtime_poll (playtime_db_t *db, bool is_busy) {
     if (is_busy || busy_at_us == 0) {
         busy_at_us = get_ticks_us();
     }
+    uint64_t wait_us = sound_music_needs_time() ? MONTHS_MUSIC_WAIT_US : MONTHS_WAIT_US;
     if (save_retry_is_due(&retry)) {
         playtime_save(db);
-    } else if ((months_are_due || save_retry_is_due(&months_retry)) && get_ticks_us() - busy_at_us > MONTHS_WAIT_US) {
+    } else if ((months_are_due || save_retry_is_due(&months_retry)) && get_ticks_us() - busy_at_us > wait_us) {
         playtime_save_months(db, time(NULL));
     }
 }
