@@ -1,10 +1,12 @@
 #include <setjmp.h>
+#include <stdarg.h>
 #include <unistd.h>
 
 #include "flashcart/flashcart.h"
 #include "host.h"
 #include "libdragon.h"
 #include "menu/playtime.h"
+#include "utils/file_printf.h"
 
 static uint32_t session;    // seconds of the game that just ended
 static uint32_t tracker[4]; // active, ROM hash, seconds; indexed by setting id
@@ -102,6 +104,47 @@ static void test_unreadable_list (void) {
     CHECK(tracker[2] == 0 && tracker[3] == 0);
     free(list);
     playtime_free(&db);
+}
+
+/** The whole test writes with src/utils/file_printf.c, as the menu does. */
+int __wrap_fprintf (FILE *f, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    int length = file_vprintf(f, format, arguments);
+    va_end(arguments);
+    return length;
+}
+
+static bool no_memory;              // for a line that is longer than the buffer in file_printf.c
+void *__real_malloc (size_t size);
+void *__wrap_malloc (size_t size) { return no_memory && size > 256 ? NULL : __real_malloc(size); }
+
+/** A line in the middle of the list can't be written. The old list stays, and later the new one is saved. */
+static void test_no_memory (void) {
+    playtime_db_t db = {0};
+    char path[400] = "sd:/";
+    memset(path + 4, 'x', 300);
+    write_file("playtime.ini", OLD_FILE);
+    playtime_load(&db);
+    playtime_start_session(&db, path, 1700000100);
+    playtime_start_session(&db, "sd:/last.z64", 1700000200);
+    CHECK(playtime_save(&db));
+    char *before = read_file("playtime.ini");
+    CHECK(strstr(before, path) && strstr(before, "last.z64") > strstr(before, path));
+
+    playtime_get(&db, "sd:/a.z64")->total_seconds = 12345;
+    no_memory = true;
+    CHECK(!playtime_save(&db) && db.dirty);
+    CHECK(file_is("playtime.ini", before) && !read_file("playtime.ini.tmp"));
+    no_memory = false;
+    CHECK(playtime_save(&db) && !db.dirty);
+    char *after = read_file("playtime.ini");
+    CHECK(strstr(after, "0_total=12345\n") && strstr(after, path));
+    free(before);
+    free(after);
+    remove("playtime.ini");
+    playtime_free(&db);
+    memset(tracker, 0, sizeof(tracker));
 }
 
 /** Saves fail while the card is full. The time of a game that ended is added once, when it has room. */
@@ -1008,6 +1051,7 @@ int main (int argc, char **argv) {
     test_months_odd_file();
     playtime_free(&months_db);
     memset(tracker, 0, sizeof(tracker));
+    test_no_memory();
     test_unreadable_list();
     test_full_card();
     test_cut_save();

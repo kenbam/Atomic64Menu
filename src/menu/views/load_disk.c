@@ -70,6 +70,7 @@ static bool search_done;                // Everything on the card is known
 static int button_selected;             // On the page of a look
 static bool shows_text;                 // All about the disk, in place of that page
 static component_rect_t art_area;       // On that page
+static bool wants_box;                  // The 3D box, in the next frame
 
 static bookkeeping_item_t *moved_item;  // History or favorite with the old path of the disk
 
@@ -415,7 +416,7 @@ static void process (menu_t *menu) {
         request_start();
     } else if (menu->actions.look && game_model_is_enabled(menu) && step > STEP_METADATA) {
         sound_play_effect(SFX_PICKUP);
-        game_viewer_open(menu, create_model(menu, true), get_art_area());
+        wants_box = true;
     } else if (menu->actions.lz_context && has_other_game) {
         const char *next = disk_library_next_game(&disk, path_get(game));
         if (next) {
@@ -802,6 +803,7 @@ static void load (menu_t *menu) {
 }
 
 static void deinit (menu_t *menu) {
+    wants_box = false;
     game_viewer_close();
     launch_scene_end(menu->next_mode == MENU_MODE_BOOT);
     in_3d = false;
@@ -899,6 +901,10 @@ void view_load_disk_display (menu_t *menu, surface_t *display) {
     prepare(menu);
     bool shown = false;
     if (menu->next_mode == MENU_MODE_LOAD_DISK) {
+        if (wants_box) {
+            wants_box = false;
+            game_viewer_open(menu, create_model(menu, true), get_art_area());
+        }
         if (game_viewer_is_open()) {
             bool start = game_viewer_display(menu, display, start_requested ? get_waiting_text() : NULL);
             shown = game_viewer_is_open();

@@ -23,7 +23,8 @@ run() {
 run test_ini_file
 run test_settings src/menu/settings.c src/menu/save_retry.c
 # The simulated power cuts jump out of functions, which leaks.
-ASAN_OPTIONS=detect_leaks=0 run test_playtime src/menu/playtime.c src/menu/playtime_months.c src/menu/playtime_waiting.c src/menu/save_retry.c src/menu/time_text.c
+ASAN_OPTIONS=detect_leaks=0 run test_playtime src/menu/playtime.c src/menu/playtime_months.c src/menu/playtime_waiting.c src/menu/save_retry.c src/menu/time_text.c \
+    src/utils/file_printf.c -Wl,--wrap=fprintf,--wrap=malloc
 run test_launch_record src/menu/launch_record.c
 run test_bookkeeping src/menu/bookkeeping.c src/menu/save_retry.c src/menu/game_type.c src/menu/path.c
 run test_disk_pairs src/menu/disk_pairs.c
@@ -66,6 +67,9 @@ run test_manual_cache -I tests/host/mock src/menu/manual_file.c
 run test_manual_viewer -I tests/host/mock src/menu/path.c -lm
 run test_box_scans -I tests/host/mock src/menu/manual_file.c src/menu/box_scans.c src/menu/path.c
 run test_close_view -I tests/host/mock -lm
+run test_box_memory -I tests/host/mock -Wno-unused-variable -ffunction-sections -Wl,--gc-sections -lm
+run test_game_model -I tests/host/mock -Wno-unused-variable -ffunction-sections -Wl,--gc-sections -lm
+run test_game_viewer -I tests/host/mock -Wno-unused-variable -Wno-unused-value -lm
 run test_background_memory src/menu/damage.c -lm
 run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c
 run test_load_emulator src/menu/path.c src/menu/game_type.c

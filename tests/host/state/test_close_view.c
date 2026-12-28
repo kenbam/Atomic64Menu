@@ -82,6 +82,7 @@ static bool game_model_get_side (game_model_t *model, game_model_kind_t kind, ga
     return true;
 }
 static const char *game_model_get_label (const game_model_t *model) { return "folder"; }
+static bool game_model_has_made_room (const game_model_t *model) { return false; }
 static const char *game_model_get_scans (const game_model_t *model, bool *has_front) { *has_front = has_front_scan; return "folder"; }
 
 static bool in_pack = true, is_loaded = true, is_open;

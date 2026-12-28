@@ -19,7 +19,7 @@ typedef enum {
     IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_BACK, IMAGE_BOX_FRONT, IMAGE_BOX_BACK, IMAGE_BOX_TOP, IMAGE_BOX_LEFT, IMAGE_BOX_RIGHT,
 } file_image_type_t;
 #include "menu/box_pack.h"
-typedef struct { char *path; surface_t *image; bool loading, try_again, is_scan, is_packed; box_pack_entry_t packed; } component_boxart_t;
+typedef struct { char *path; surface_t *image; bool loading, try_again, is_scan, is_packed; box_pack_entry_t packed; surface_t reserved; } component_boxart_t;
 typedef struct {
     uint64_t check_code; char game_code[4], title[21]; file_image_type_t image; int step; char *directory; bool failed;
 } boxart_search_t;
@@ -39,6 +39,7 @@ enum {
 #define ui_components_box_draw(...)         ((void)0)
 #define memory_is_free(size)                true
 #define memory_left()                       ((size_t)1 << 20)
+#define memory_is_free_in_pieces(size, piece)   true
 #define native_image_save(...)              ((void)0)
 #define native_image_open(...)              ((FILE *)NULL)
 #define native_image_open_sidecar(...)      ((FILE *)NULL)

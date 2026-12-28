@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "browser_grid.h"
 #include "canvas.h"
 #include "cartridge_model.h"
 #include "console_model.h"
@@ -88,6 +89,9 @@ static bool made_room = false;      // In the memory of the look
 /** Before the models are made, or they would lie between the free pieces. begin() checks if it was enough. */
 static void make_room (size_t bytes) {
     made_room = game_viewer_make_room();
+    if (!memory_is_free_in_pieces(bytes, KiB(128))) {
+        browser_grid_free_kept();
+    }
     while (look_is_active() && !memory_is_free_in_pieces(bytes, KiB(128)) && look_make_room()) {
         made_room = true;
     }
@@ -123,7 +127,18 @@ static void take_from_page (item_t *item, component_rect_t from) {
 
 static bool begin (const char *name) {
     // Without memory for a drawing, libdragon stops the menu.
-    if (!memory_is_free_in_pieces(disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES, KiB(128))) {
+    rspq_wait();    // Until then the memory that the viewer had is not free
+    size_t bytes = disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES;
+    if (!memory_is_free_in_pieces(bytes, KiB(128))) {
+        // Rather a box with drawn sides than no scene
+        for (int i = 0; i < 2; i++) {
+            game_model_t *model = i == 0 ? cartridge.model : disk.model;
+            if (model) {
+                game_model_drop_scans(model);
+            }
+        }
+    }
+    if (!memory_is_free_in_pieces(bytes, KiB(128))) {
         launch_scene_end(false);
         return false;
     }
@@ -230,6 +245,7 @@ void launch_scene_end (bool starts_game) {
     }
     if (made_room && !starts_game) {
         made_room = false;
+        rspq_wait();    // The background of the look needs the memory of the models
         look_made_room();
     }
 }

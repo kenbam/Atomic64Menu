@@ -246,6 +246,7 @@ SRCS = \
 	utils/config_names.c \
 	utils/date_text.c \
 	utils/fat_errors.c \
+	utils/file_printf.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/memory.c \

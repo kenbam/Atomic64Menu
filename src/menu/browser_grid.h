@@ -71,6 +71,9 @@ void browser_grid_leave_to_game(const browser_grid_list_t *list);
  */
 void browser_grid_leave(const browser_grid_list_t *list);
 
+/** @brief Free the covers that were kept for the next grid, for something that needs the memory now. */
+void browser_grid_free_kept(void);
+
 /** @brief The list has other files or another order now. */
 void browser_grid_refresh(void);
 
