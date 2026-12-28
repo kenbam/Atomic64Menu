@@ -77,7 +77,32 @@ static void write_register (io32_t *address, uint32_t value) {
 
 const volatile suspend_config_t config = { .tv_type = 1 };
 
+/** The command that the PIF gets again. The errors of the last answers have to go, and nothing else may change. */
+static void test_controller_command (void) {
+    static const struct { uint8_t block[JOYBUS_SIZE]; bool sent; int errors; } cases[] = {
+        { { 0xFF, 1, 4, 1, 0, 0, 0, 0, 0xFF, 1, 0x84, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE }, true, 10 },
+        { { 1, 4, 1, 0, 0, 0, 0, 1, 0x84, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE }, true, 8 },
+        { { 0, 0xFF, 1, 0x84, 1, 0, 0, 0, 0, 0xFE }, true, 3 },
+        { { 0xFF, 1, 0x83, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 1, 3, 0, 5, 0, 1, 0xFF, 0xFE }, true, 2 },
+        { { 0xFF, 1, 4, 1, 0, 0, 0, 0, 0xFF, 35, 1, 3, 5, 0 }, false, 0 },
+        { { 0xFF, 3, 33, 2, 5, 0 }, false, 0 },
+        { { 0xFE }, false, 0 },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        uint8_t block[JOYBUS_SIZE], wanted[JOYBUS_SIZE];
+        memcpy(block, cases[i].block, JOYBUS_SIZE);
+        memcpy(wanted, cases[i].block, JOYBUS_SIZE);
+        assert(make_controller_command(block) == cases[i].sent);
+        if (cases[i].sent) {
+            wanted[cases[i].errors] &= JOYBUS_LENGTH_MASK;
+            wanted[JOYBUS_SIZE - 1] = JOYBUS_RUN;
+            assert(memcmp(block, wanted, JOYBUS_SIZE) == 0);
+        }
+    }
+}
+
 int main (void) {
+    test_controller_command();
     const state_header_t header = { .dpc_current = LIST_END, .dpc_end = LIST_END };
 
     // The game that runs now has a full sync going
