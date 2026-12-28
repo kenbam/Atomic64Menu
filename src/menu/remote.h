@@ -20,6 +20,9 @@ void remote_add_step (const char *line);
 /** @brief The page of a game is open. Tests print the path, and "start" compares it. */
 void remote_page_opened (const char *path);
 
+/** @brief The button of the page that A presses, for the line that "start" prints. */
+void remote_page_button (const char *text);
+
 /** @brief The path of the game whose page the script wants to open, or NULL. The caller frees it. */
 char *remote_take_page (void);
 
@@ -65,6 +68,7 @@ void remote_ignore_held (void);
 #define remote_song(path, hz, channels)         ((void)0)
 #define remote_in_view(name)                    ((void)(name))
 #define remote_page_opened(path)                ((void)(path))
+#define remote_page_button(text)                ((void)(text))
 #define remote_get_buttons(port)                pad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        pad_get_buttons_pressed(port)
 #define remote_get_direction(port, axes)        pad_get_direction(port, axes)

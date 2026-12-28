@@ -27,7 +27,7 @@ the screen, or the game is missing, the script ends there with a line `NOT VALID
 so put a `wait` between the two. The names of the views are those in the `SEG` lines, such as `BROWSER`, `ERROR`, `3D` and `3D_CLOSE`.
 
 `open` also opens games for the emulators. `start /folder/game.smc` presses `A`, but only if `open` opened the page of exactly this game and
-no button was pressed since. A test build without `CARD_WRITES=1` stops before the game starts, as always.
+no button was pressed since. It prints `START` with the path and the button that it pressed, such as `[Play with mod]`. A test build without `CARD_WRITES=1` stops before the game starts, as always.
 
 Build with `-DTEST_DEFAULT_SETTINGS` for the same start whatever `config.ini` says, and `-DTEST_LOOK=N` for a look, the grid and the
 Files tab. The file on the card stays as it is. Start the script with `wait 500` and `expect BROWSER`.

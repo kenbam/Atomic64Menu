@@ -53,6 +53,7 @@ static char *page_to_open = NULL;
 static const char *last_view = "";
 static char *game_of_page = NULL;   // Without the "sd:"
 static char song[256];             // Loaded since the last mark
+static const char *button_of_page = NULL;
 static bool is_untouched = false;   // No button since open
 static bool failed = false;         // The menu is not where the script wants it, so no step may follow
 
@@ -295,7 +296,12 @@ void remote_fail (const char *reason) {
 void remote_page_opened (const char *path) {
     free(game_of_page);
     game_of_page = strdup(strip_fs_prefix((char *)path));
+    button_of_page = NULL;
     remote_note("PAGE %s\n", game_of_page);
+}
+
+void remote_page_button (const char *text) {
+    button_of_page = text;
 }
 
 /** Only the page that "open" opened, because a button could have opened a menu or chosen something else on it. */
@@ -436,7 +442,7 @@ void remote_update (void) {
             remote_fail("start: this is not the page of the game as open left it");
             break;
         } else if (step->kind == 'g' && frame == 0) {
-            debugf("START %s\n", step->path);
+            debugf(button_of_page ? "START %s [%s]\n" : "START %s\n", step->path, button_of_page);
             free(step->path);
             step->path = NULL;
             step->buttons.a = 1;

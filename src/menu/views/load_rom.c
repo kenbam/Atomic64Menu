@@ -944,6 +944,7 @@ static bool process_buttons (menu_t *menu) {
         return false;
     }
     update_buttons(menu);
+    remote_page_button(buttons.text[buttons.selected]);
     if (menu->actions.enter) {
         buttons.action[buttons.selected](menu, buttons.arg[buttons.selected]);
         return true;
