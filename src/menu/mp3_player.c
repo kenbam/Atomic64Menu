@@ -12,6 +12,7 @@
 #include "mp3_decoder.h"
 #include "mp3_filter.h"
 #include "mp3_player.h"
+#include "remote.h"
 #include "song_file.h"
 #include "sound.h"
 #include "utils/fs.h"
@@ -361,6 +362,8 @@ mp3player_err_t mp3player_load (char *path) {
     p->is_wav64 = is_wav64;
     p->loaded = true;
     sound_music_take_failure();
+    // How much time a song costs depends on its format.
+    remote_song(path, is_wav64 ? (int)p->wav64.wave.frequency : p->info.hz, is_wav64 ? p->wav64.wave.channels : p->info.channels);
     return MP3PLAYER_OK;
 }
 

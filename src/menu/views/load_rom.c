@@ -945,6 +945,7 @@ static bool process_buttons (menu_t *menu) {
         return false;
     }
     update_buttons(menu);
+    remote_page_button(buttons.text[buttons.selected]);
     if (menu->actions.enter) {
         buttons.action[buttons.selected](menu, buttons.arg[buttons.selected]);
         return true;
@@ -2324,6 +2325,7 @@ void view_load_rom_init (menu_t *menu) {
     page_is_open = true;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
+    remote_page_opened(path_get(menu->load.rom_path));
 
     load_failure_reset();
     open_page(menu);

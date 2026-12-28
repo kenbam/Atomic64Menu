@@ -121,6 +121,11 @@ def run(script, out, timeout=120):
     finally:
         console.terminate()
         console.wait()
+    with open(os.path.join(out, "log.txt"), encoding="utf8") as log:
+        wrong_page = next((line for line in log if "NOT VALID" in line), None)
+    if wrong_page:
+        print(wrong_page.rstrip())
+        sys.exit(3)
     used = find_real_input(os.path.join(out, "log.txt"))
     if used:
         with open(os.path.join(out, "log.txt"), "a", encoding="utf8") as log:

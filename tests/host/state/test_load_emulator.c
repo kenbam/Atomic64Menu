@@ -9,6 +9,7 @@
 #define LAUNCH_RECORD_H__
 #define PLAYER_START_H__
 #define PLAYERS_H__
+#define REMOTE_H__
 #define SOUND_H__
 #define TIME_TEXT_H__
 #define VIRTUAL_PAK_H__
@@ -18,6 +19,7 @@
 #define SECTOR_CACHE_H__
 #define UTILS_FS_H__
 #define LOOK_H__
+#define remote_page_opened(path)    ((void)(path))
 
 typedef enum { MENU_MODE_HISTORY, MENU_MODE_LOAD_EMULATOR, MENU_MODE_ERROR, MENU_MODE_BOOT, MENU_MODE_OLDER_SAVES } menu_mode_t;
 typedef enum {

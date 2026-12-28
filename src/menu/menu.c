@@ -92,6 +92,39 @@ static void test_look_switches (void) {
 }
 #endif
 
+#ifdef FEATURE_PERF_TRACE
+/** Only from a tab, so that a message on the screen ends the script. */
+static void open_page_for_test (menu_t *menu) {
+    static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
+    char *wanted = remote_take_page();
+    if (!wanted) {
+        return;
+    }
+    path_t *path = path_init(menu->storage_prefix, wanted);
+    free(wanted);
+    if (!menu_is_tab(menu->mode) || menu->next_mode != menu->mode) {
+        remote_fail("open: a message or a page is open");
+    } else if (!file_exists(path_get(path))) {
+        remote_fail("open: no such game");
+    } else {
+        menu->load.back_mode = menu->mode;
+        if (file_has_extensions(path_get(path), n64_rom_extensions)) {
+            path_free(menu->load.rom_path);
+            menu->load.rom_path = path;
+            menu->load.load_history_id = -1;
+            menu->load.load_favorite_id = -1;
+            menu->next_mode = MENU_MODE_LOAD_ROM;
+        } else {
+            path_free(menu->load.emulated_path);
+            menu->load.emulated_path = path;
+            menu->next_mode = MENU_MODE_LOAD_EMULATOR;      // It tells about files that no emulator plays
+        }
+        return;
+    }
+    path_free(path);
+}
+#endif
+
 static bool use_look (menu_t *menu) {
     return look_use(menu->safe_start ? 0 : menu->settings.look, menu->safe_start ? 0 : menu->settings.ui_theme);
 }
@@ -168,6 +201,10 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
+#ifdef TEST_DEFAULT_SETTINGS
+    settings_set_defaults(&menu->settings);     // For tests: the same start whatever config.ini says
+    menu->settings.first_run = false;
+#endif
     path_pop(path);
 
     path_push(path, MENU_DISK_PAIRS_FILE);
@@ -460,6 +497,10 @@ void menu_run (boot_params_t *boot_params) {
             look_poll(menu);
             remote_end_step("look");
             start_tab_remember(menu);
+
+#ifdef FEATURE_PERF_TRACE
+            open_page_for_test(menu);
+#endif
 
             if (menu->mode == MENU_MODE_BOOT) {
                 remote_stop_before_game();

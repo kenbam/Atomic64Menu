@@ -152,6 +152,8 @@ typedef struct {
 void settings_init (char *path);
 /** @brief The settings to load */
 void settings_load (settings_t *settings);
+/** @brief Forget what config.ini says, for tests that must not depend on the card. The file stays as it is. */
+void settings_set_defaults (settings_t *settings);
 
 /** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
 bool settings_is_unreadable (void);
