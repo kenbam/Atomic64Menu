@@ -495,7 +495,7 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
 }
 
 /** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
-static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first, int last, bool visible) {
+static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first, int last, bool visible, bool goes_on_too) {
     int step = (first <= last) ? 1 : -1;
     for (int i = first; i != last + step; i += step) {
         uint64_t key = get_key(list, i);
@@ -506,6 +506,9 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
         bool again = slot && slot->failed && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
         bool goes_on = slot && is_unfinished(slot);
         if (key == 0 || (slot && !again && !goes_on) || (!slot && is_missing(key)) || (!goes_on && no_memory.memory > 0)) {
+            continue;
+        }
+        if (goes_on && !goes_on_too) {
             continue;
         }
         if (goes_on && must_wait(slot)) {
@@ -569,8 +572,10 @@ bool browser_grid_prepare(menu_t *menu, const browser_grid_list_t *list, bool de
     int next = backwards ? page - 1 : page_end + 1;
     int next_end = backwards ? page - PAGE : page_end + PAGE;
     waits_for_folder = false;
-    if (!load_cover(menu, list, list->selected, list->selected, true) || !load_cover(menu, list, page, page_end, true)
-        || !load_cover(menu, list, next, next_end, false)) {
+    // A search on the card takes several frames, so the covers in the pack come first.
+    if (!load_cover(menu, list, list->selected, list->selected, true, false) || !load_cover(menu, list, page, page_end, true, false)
+        || !load_cover(menu, list, list->selected, list->selected, true, true) || !load_cover(menu, list, page, page_end, true, true)
+        || !load_cover(menu, list, next, next_end, false, true)) {
         return true;
     }
     return waits_for_folder && !game_check_poll();
