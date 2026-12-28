@@ -41,7 +41,7 @@ press D 4 8
 press D 4 8
 press A 4 20
 shot erase-question
-press A 4 700
+press A 4 1000
 shot erased
 press A 4 60
 shot empty
@@ -53,7 +53,7 @@ press A 4 60
 shot file
 press A 4 20
 shot restore-question
-press A 4 700
+press A 4 1000
 shot restored
 press A 4 60
 press B 4 20
