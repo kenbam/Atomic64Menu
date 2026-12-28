@@ -124,7 +124,7 @@ static pak_err_t move_block (transfer_t *t, int block, uint8_t *data, bool write
     }
     if (t->progress && (t->done++ % PROGRESS_BLOCKS) == 0) {
         // The checks at the end aren't counted. Stay below 1, which can mean that it's over.
-        float progress = t->done < t->total ? (float)t->done / (float)t->total : 0.99f;
+        float progress = t->done < t->total * 0.99f ? (float)t->done / (float)t->total : 0.99f;
         t->progress((t->part + progress) / t->parts, t->message);
     }
     sound_poll_if_low();
@@ -172,7 +172,6 @@ static void start_part (transfer_t *t, int part, int total) {
 
 static pak_err_t read_bank (transfer_t *t, int bank, uint8_t *data) {
     pak_err_t err = PAK_OK;
-    start_part(t, bank, BANK_BLOCKS);
     for (int i = 0; i < BANK_BLOCKS && err == PAK_OK; i++) {
         err = move_block(t, (bank * BANK_BLOCKS) + i, data + (i * PAK_BLOCK_SIZE), false);
     }
@@ -198,6 +197,7 @@ pak_err_t pak_io_read_banks (int port, int banks, uint8_t *bank_data, pak_use_ba
     t.parts = banks;
     pak_err_t err = pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
     for (int bank = 0; bank < banks && err == PAK_OK; bank++) {
+        start_part(&t, bank, BANK_BLOCKS);
         err = read_bank(&t, bank, bank_data);
         if (bank == 0) {
             memcpy(first_page, bank_data, sizeof(first_page));
@@ -286,16 +286,21 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
     uint8_t new_page[PAK_PAGE_SIZE];
     const uint8_t *new_first = new_page;
 
-    transfer_t t = start(port, 0, progress, message);
+    transfer_t t = start(port, 0, NULL, message);
     t.parts = banks;
     pak_err_t err = pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
     if (err == PAK_OK) {
         // The time between reading and writing is enough to swap paks.
         err = check_same_pak(&t, first_page);
     }
+    t.progress = progress;      // This check isn't a part of the bar
     for (int bank = 0; bank < banks && err == PAK_OK; bank++) {
         const uint8_t *current = source->get_current(source->context, bank);
+        int read = 0;
         if (!current) {
+            // How much there is to write isn't known yet, so expect a whole bank, written and read back.
+            read = BANK_BLOCKS;
+            start_part(&t, bank, read + (BANK_BLOCKS * 2));
             err = read_bank(&t, bank, source->bank_data);
             current = source->bank_data;
         }
@@ -305,7 +310,8 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
         if (err != PAK_OK) {
             break;
         }
-        start_part(&t, bank, count_changed(pages, current) * 2);
+        start_part(&t, bank, read + (count_changed(pages, current) * 2));
+        t.done = read;
         if (bank == 0) {
             memcpy(new_page, pages[0], sizeof(new_page));
             if (order == PAK_LABEL_FIRST) {

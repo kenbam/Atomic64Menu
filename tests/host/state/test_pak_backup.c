@@ -294,6 +294,18 @@ static int commands_to_restore (const pak_change_t *change) {
     return sim_commands - start;
 }
 
+static float last_progress;
+static const char *last_message;
+static bool bar_was_wrong;
+
+/** Each message has a bar of its own. It starts at the left and never goes back. */
+static void watch_bar (float progress, const char *message) {
+    bool is_new = !last_message || strcmp(message, last_message) != 0;
+    bar_was_wrong |= is_new ? progress > 0.01f : progress < last_progress || progress >= 1.0f;
+    last_progress = progress;
+    last_message = message;
+}
+
 /** Whole paks, in memory for one bank at a time, with an error in the middle of each step. */
 static void test_banks (int banks) {
     static uint8_t restored[4 * BANK], saved[4 * BANK];
@@ -319,6 +331,15 @@ static void test_banks (int banks) {
     largest = 0;
     CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK && file_has(path, before, size) && largest <= BANK);
     change.path = "restore.pak";
+
+    // The bar with a backup, and for an empty pak without one. That one is read while it is written.
+    for (int saves = 3; saves >= 0; saves -= 3) {
+        insert_with_saves(0, banks, saves);
+        last_message = NULL;
+        bar_was_wrong = false;
+        CHECK(pak_change_apply(0, &change, 0, path, watch_bar) == PAK_OK && !bar_was_wrong);
+        CHECK(strcmp(last_message, "Writing the Controller Pak") == 0 && last_progress > (banks - 0.5f) / banks);
+    }
 
     // The pak goes away or is swapped while it is read: no backup is left, not even half of one.
     int to_read = (size / PAK_BLOCK_SIZE) + 8;
