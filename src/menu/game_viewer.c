@@ -36,7 +36,7 @@
 #define FACT_CHARS      (108)       // Two lines
 #define FACT_LINE       (60)
 #define LINE_HEIGHT     (19)
-#define RECORD_BYTES    (KiB(160))  // More than a scene takes: up to 127 KB
+#define RECORD_BYTES    (KiB(115))  // A scene takes up to 82 KB, and one more piece fits
 #define PIECE_BYTES     (KiB(33))   // The largest piece of a block, with what malloc adds
 #define BACKGROUNDS     (4)
 #define BACKGROUND_LINES (480)      // With 4 pixels in each, they fit into the memory for textures
