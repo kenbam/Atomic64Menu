@@ -509,6 +509,9 @@ $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=d
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
 # Newlib has a second printf without floating point numbers. The full one does both, which saves 12 KB.
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --defsym=_vfiprintf_r=_vfprintf_r --defsym=_svfiprintf_r=_svfprintf_r
+# The functions that draw the 3D box in every frame stay together
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --section-ordering-file=$(SOURCE_DIR)/hot_code.ld
+$(BUILD_DIR)/$(PROJECT_NAME).elf: $(SOURCE_DIR)/hot_code.ld
 # src/utils/fat_errors.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += $(addprefix --wrap=f_,open close read write lseek stat unlink mkdir rename utime)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
@@ -531,6 +534,7 @@ $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@# A game keeps 64-bit values in registers. cheat_early is where the handler of the game goes later.
 	@! command -v python3 > /dev/null || python3 -B tools/check_handlers.py $(BUILD_DIR)/$(PROJECT_NAME).elf \
 		0x800001A8 cheat_stub=0x80000190:cheat_stub_end cheat_early=0x80000120:cheat_early_end --leave 0x80000120 --jumps-leave || { rm $<; exit 1; }
+	@! command -v python3 > /dev/null || N64_NM=$(N64_NM) python3 -B tools/check_hot_code.py $(BUILD_DIR)/$(PROJECT_NAME).elf $(SOURCE_DIR)/hot_code.ld || { rm $<; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
