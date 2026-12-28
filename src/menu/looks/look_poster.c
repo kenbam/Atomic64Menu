@@ -815,7 +815,9 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         return;
     }
     if (tile->is_selected) {
-        sheet(middle_x, y + (height / 2), width + (10 * out), height + (10 * out), 0.0f, white);
+        // While it scrolls, 2 pixels still show where it is.
+        float frame = 4 + (6 * out);
+        sheet(middle_x, y + (height / 2), width + frame, height + frame, 0.0f, white);
     }
     if (tile->image) {
         int shown = height - label_height;
