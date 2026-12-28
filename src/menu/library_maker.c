@@ -1138,10 +1138,11 @@ void library_maker_stop (void) {
     // The games stay in the library, so they still have to get into the file.
     bool changed = maker.changed;
     int new_count = maker.new_count;
-    bool is_too_long = maker.is_too_long;
+    bool has_old_texts = maker.has_old_texts, is_too_long = maker.is_too_long;
     end_saving();
     forget_known();
     memset(&maker, 0, sizeof(maker));
+    maker.has_old_texts = has_old_texts;
     maker.is_too_long = is_too_long;
     if (changed) {
         maker.changed = true;
