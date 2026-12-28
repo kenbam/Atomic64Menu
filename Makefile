@@ -311,7 +311,8 @@ DEPS = $(OBJS:.o=.d)
 
 $(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch
 	@mkdir -p $(BUILD_DIR)
-	@patch -s -o $@ $< tools/emulator/rdpq_debug.patch
+	@patch -s -r - -o $@.tmp $< tools/emulator/rdpq_debug.patch
+	@mv $@.tmp $@
 
 $(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
 	@echo "    [CC] $<"
@@ -319,7 +320,8 @@ $(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
 
 $(BUILD_DIR)/libdragon/joypad_accessory.c: $(LIBDRAGON_DIR)/src/joybus/joypad_accessory.c $(SOURCE_DIR)/libdragon/joypad_accessory.patch
 	@mkdir -p $(dir $@)
-	@patch -s -F0 -o $@ $< $(SOURCE_DIR)/libdragon/joypad_accessory.patch
+	@patch -s -F0 -r - -o $@.tmp $< $(SOURCE_DIR)/libdragon/joypad_accessory.patch
+	@mv $@.tmp $@
 
 $(BUILD_DIR)/libdragon/joypad_accessory.o: $(BUILD_DIR)/libdragon/joypad_accessory.c
 	@echo "    [CC] $<"
