@@ -403,6 +403,7 @@ pub fn vi_field(device: &mut device::Device) {
     let Some(rig) = guard.as_mut() else { return };
     rig.clock = device.cpu.clock_rate;
     SLOT.lock().unwrap().field += 1;
+    answer_request(device, rig);
     if !rig.record.is_empty() {
         if rig.recorded % rig.record_every == 0 {
             screenshot(device, rig.out.join(format!("{}-{:04}.ppm", rig.record, rig.recorded / rig.record_every)));
@@ -519,12 +520,54 @@ pub fn vi_field(device: &mut device::Device) {
     }
 }
 
+/// With RIG_MENU=FILE the ROM of a run can be all of the cartridge memory, and what the bootloader reads from the card is FILE.
+fn read_menu(rig: &Rig) -> Vec<u8> {
+    let path = std::env::var_os("RIG_MENU").map_or(rig.out.join("menu.n64"), std::path::PathBuf::from);
+    std::fs::read(path).unwrap()
+}
+
+/// A program can look into the cartridge memory while a game runs, as sc64deployer does over USB. It moves a file "request" to RIG_OUT
+/// with a line "read ADDRESS LENGTH FILE", "write ADDRESS FILE", "press BUTTONS" or "quit", numbers in hex. The rig deletes it when it is done.
+fn answer_request(device: &mut device::Device, rig: &mut Rig) {
+    let path = rig.out.join("request");
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let number = |i: usize| usize::from_str_radix(words[i], 16).expect("number in a request");
+    let cart = &mut device.cart.rom;
+    match words[0] {
+        "read" => {
+            // sc64deployer has the EEPROM at the same address
+            const EEPROM: usize = 0x500_2000;
+            let eeprom = &device.ui.storage.saves.eeprom.data;
+            let bytes: Vec<u8> = (number(1)..number(1) + number(2))
+                .map(|a| *a.checked_sub(EEPROM).and_then(|a| eeprom.get(a)).or(cart.get(a)).unwrap_or(&0))
+                .collect();
+            std::fs::write(rig.out.join(words[3]), bytes).unwrap();
+        }
+        "write" => {
+            for (i, byte) in std::fs::read(rig.out.join(words[2])).unwrap().iter().enumerate() {
+                cart_write(cart, number(1) + i, *byte);
+            }
+        }
+        "press" => {
+            rig.steps.insert(rig.pos, Step::Press(button(words[1]), 10));
+            rig.left = 0;
+        }
+        "quit" => {
+            rig.steps.insert(rig.pos, Step::Quit);
+            rig.left = 0;
+        }
+        other => panic!("unknown request {other}"),
+    }
+    std::fs::remove_file(&path).unwrap();
+}
+
 /// Only at the reset itself. Before it, the running program can still load a game over the menu.
 pub fn on_reset(device: &mut device::Device) {
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
     if std::mem::take(&mut rig.menu_back) {
-        let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
+        let rom = read_menu(rig);
         device.cart.rom[..rom.len()].copy_from_slice(&rom);
     }
 }
@@ -706,7 +749,7 @@ static WRITEBACK_FIELDS: LazyLock<u64> = LazyLock::new(|| env_u64("RIG_WRITEBACK
 pub fn load_menu(rom: &mut [u8]) {
     let guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_ref() else { return };
-    let menu = std::fs::read(rig.out.join("menu.n64")).unwrap();
+    let menu = read_menu(rig);
     rom[..menu.len()].copy_from_slice(&menu);
 }
 
