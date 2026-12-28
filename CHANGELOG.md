@@ -16,6 +16,7 @@
 	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
 
 - **Fixed**
+	- Pictures on the 3D box no longer stay blurred after you looked through grids of covers.
 	- The reflection of the 3D box no longer ends in a dark edge.
 	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.
 
