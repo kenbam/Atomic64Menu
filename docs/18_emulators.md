@@ -5,7 +5,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 
 | Games | Emulator | How to get it |
 | --- | --- | --- |
-| **NES** `.nes` | [Atomic64 NES](https://github.com/kenbam/atomic64-nes), based on [Neon64 2.0](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | in the download |
+| **NES** `.nes` | [Atomic64 NES](https://github.com/kenbam/Atomic64NES), based on [Neon64 2.0](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | in the download |
 | **SNES** `.sfc`, `.smc` | [n64-snes](https://github.com/kenbam/n64-snes), this project's version of [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon, with the later work of [ironangelo](https://github.com/ironangelo/sodium64) | in the download |
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | in the download, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |

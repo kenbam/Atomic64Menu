@@ -9,7 +9,7 @@ The menu ships our own forks, never the original releases:
 
 | Systems | Fork | Branch |
 | --- | --- | --- |
-| NES, Atomic64 NES (was neon64v2, still that name in `sources.json`) | https://github.com/kenbam/atomic64-nes | `master` |
+| NES, Atomic64 NES (was neon64v2, still that name in `sources.json`) | https://github.com/kenbam/Atomic64NES | `master` |
 | SNES | https://github.com/kenbam/n64-snes | `main` |
 | Master System, Game Gear, SG-1000 | https://github.com/kenbam/smsPlus64 | `main` |
 | Genesis, not a fork | https://github.com/kenbam/Atomic64Genesis | `main` |
