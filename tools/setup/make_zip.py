@@ -50,7 +50,7 @@ The menu looks at your games while you use it. Then Discover and the search over
 Guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
 Box art and manuals: {EXTRAS_PAGE}
 Licenses and where the pictures come from: {ABOUT}
-NES:  https://github.com/kenbam/neon64v2, from neon64 by Adam Gashlin (hcs)
+NES:  https://github.com/kenbam/atomic64-nes, based on Neon64 2.0 by Adam Gashlin (hcs)
 SNES: https://github.com/kenbam/n64-snes, from sodium64 by Hydr8gon and ironangelo
 Sega: https://github.com/kenbam/smsPlus64, from smsPlus64 by Frank Hoedemakers
 Genesis: https://github.com/kenbam/Atomic64Genesis

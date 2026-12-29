@@ -1,8 +1,8 @@
 {
  "neon64v2": {
-  "url": "https://github.com/kenbam/neon64v2", "based on": ["https://github.com/hcs64/neon64v2"], "commit": "7e4bd14dd16c13c1ca77a564cfdfa05d4c3836e4", "date": "2026-12-28",
-  "file": "neon64bu.rom", "title": "neon64", "author": "Adam Gashlin (hcs), with the later work of kenbam", "license": "ISC", "text": "LICENSE.txt", "systems": "NES",
-  "more texts": {"emu2413 by Mitsutaka Okazaki, for the table of instruments in the FM sound of neon64": "docs/licenses/emu2413.txt"}
+  "url": "https://github.com/kenbam/atomic64-nes", "based on": ["https://github.com/hcs64/neon64v2"], "commit": "7e4bd14dd16c13c1ca77a564cfdfa05d4c3836e4", "date": "2026-12-28",
+  "file": "neon64bu.rom", "title": "Atomic64 NES", "author": "Adam Gashlin (hcs), with the later work of kenbam", "license": "ISC", "text": "LICENSE.txt", "systems": "NES",
+  "more texts": {"emu2413 by Mitsutaka Okazaki, for the table of instruments in the FM sound of Atomic64 NES": "docs/licenses/emu2413.txt"}
  },
  "sodium64": {
   "url": "https://github.com/kenbam/n64-snes", "based on": ["https://github.com/ironangelo/sodium64", "https://github.com/Hydr8gon/sodium64"], "commit": "95f1388567e65ce8868b8f71d7247823557a2266", "date": "2026-12-29",
@@ -45,6 +45,6 @@
  },
  "bass": {
   "url": "https://github.com/ARM9/bass", "commit": "1d8cb37f40e6c9ffad4a11b2eab68852092226ae", "date": "2019-02-22",
-  "title": "bass, only to build neon64", "author": "byuu (Near), with changes by ARM9", "license": "GPL-3.0", "tool": true
+  "title": "bass, only to build Atomic64 NES", "author": "byuu (Near), with changes by ARM9", "license": "GPL-3.0", "tool": true
  }
 }

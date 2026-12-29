@@ -8,6 +8,10 @@
 	- Water in the Sonic games and other changes of color in the middle of the picture look right.
 	- More than 20 games that showed nothing or stopped now play, among them Shining Force, NBA Jam, Mercs and Pac-Man 2. Sports games of Electronic Arts are no longer too dark.
 
+- **NES**
+	- The emulator is now called Atomic64 NES. It is based on Neon64 2.0 by Adam Gashlin. Your saves and the name of the file stay the same.
+	- Games no longer freeze after a few seconds on the Analogue 3D.
+
 - **SNES**
 	- Mega Man X2 and X3 play. They need an Expansion Pak for their Cx4 chip.
 	- Super Mario Kart, Pilotwings, F-Zero and other games run faster, with the latest work of ironangelo.
@@ -21,7 +25,6 @@
 
 - **Fixed**
 	- The scroll bar of a long page no longer flickers at the top while the page is at the bottom.
-	- NES games no longer freeze after a few seconds on the Analogue 3D.
 
 ## 1.3.0
 

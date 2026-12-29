@@ -51,7 +51,7 @@ The choice is `in_game_panel` in the `.ini` file of the ROM.
 It is always off for:
 - Games started with cheats or a mod.
 - 64DD disks.
-- Emulators, except for NES games in the neon64 that comes with the menu. There it is always on.
+- Emulators, except for NES games in the Atomic64 NES that comes with the menu. There it is always on.
 - Games larger than 63 MB.
 - Games made with RDK or libdragon.
 

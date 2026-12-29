@@ -46,7 +46,7 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
 The menu doesn't change the boot code of an emulator, because that isn't the one of a retail game. The emulator puts the handler into its memory itself.
 
 - An emulator that can do it has `PANL` at 0x18 of its header. The menu then stages the panel and writes `EMULATOR_MARK`, see `suspend_stage_emulator()`.
-- `src/panel.asm` in neon64v2 is the other half: it looks for the mark, copies the three pieces from the cartridge, moves its own exception vector
+- `src/panel.asm` in Atomic64 NES is the other half: it looks for the mark, copies the three pieces from the cartridge, moves its own exception vector
   to 0x80000120 and puts a jump to the handler in its place. It needs the memory from 0x80000090 to 0x800003F0 free, and the top 8 KB.
 - Emulators set `Count` all the time, so the handler counts reads of the buttons there. The menu changes three words for that, see `PANEL_COUNT_OFFSET`.
 - In the emulator-test rig this needs `RIG_EMULATOR=gopher64-spn` or another build with the change of `sc64.busy_until` in `cop0.rs`. Without it the SC64
