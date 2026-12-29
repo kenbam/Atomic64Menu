@@ -33,24 +33,25 @@ static void draw (menu_t *menu, surface_t *d) {
         "\n"
         "Version: %s, built %s\n"
         "\n"
-        "Thank you, Mateusz Faderewski (Polprzewodnikowy), for\n"
-        "N64FlashcartMenu, on which this menu is based, and for\n"
-        "the SummerCart64. Thank you, Robin Jones (NetworkFusion)\n"
-        "and everybody who worked on it with you:\n"
-        " github.com/n64brew/N64FlashcartMenu\n"
-        "Suprapote, Christopher Bonhage, IlDucci, Ross Gouldthorpe,\n"
-        "VicesOfTheMind, thekovic, dpranker, LuEnCam, XLuma, Fazana,\n"
-        "Giovanni Bajo, Guillermo Horacio Romero Villa, kaylagator,\n"
-        "floppyD, Andrew C. Dvorak, Jose Diaz-Gonzalez\n"
+        "^%02XMade by kenbam^%02X\n"
+        "github.com/kenbam/Atomic64Menu\n"
         "\n"
-        "With RDK, libspng, mini.c, minimp3, miniz, a list from\n"
-        "ares, box art from n64-tools and libretro, and facts and\n"
-        "cheats from many others. The README names them.\n"
-        "Menu in the game: after the save states by John\n"
-        "Steinmeyer and drumstix576, and work by Jay Oster.\n"
-        "github.com/kenbam/Atomic64Menu, license: AGPL-3.0",
+        "The looks, Discover, playtime and the firmware that\n"
+        "counts it, the 3D boxes and cartridges, the manuals, a\n"
+        "place for each player, and Atomic64 Genesis were all made\n"
+        "for this menu.\n"
+        "\n"
+        "^%02XThank you^%02X\n"
+        "Mateusz Faderewski (Polprzewodnikowy), for\n"
+        "the SummerCart64 and N64FlashcartMenu, the base of this.\n"
+        "Robin Jones (NetworkFusion) and everybody who worked on it.\n"
+        "The makers of RDK and of the emulators. John Steinmeyer,\n"
+        "drumstix576 and Jay Oster, for the menu in the game.\n"
+        "The README has all names and sources.\n"
+        "License: AGPL-3.0",
         MENU_VERSION,
-        BUILD_TIMESTAMP
+        BUILD_TIMESTAMP,
+        STL_YELLOW, STL_DEFAULT, STL_YELLOW, STL_DEFAULT
     );
 
     ui_components_actions_bar_text_draw(
