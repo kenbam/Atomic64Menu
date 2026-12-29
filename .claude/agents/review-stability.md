@@ -42,6 +42,8 @@ with the code, with file and line, and the input or timing that triggers them.
   `emulator-test`: it finds memory that was changed or freed before the end of the frame.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
   begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
+- **More than 256 lines in the texture memory.** A console puts line 257 over the first one, and the emulator doesn't. Only parts up to 4 pixels
+  wide have room for that many. The copy of a scroll bar then showed its end at the top as well.
 - **Raw commands.** RDK doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or

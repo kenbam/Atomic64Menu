@@ -20,6 +20,7 @@
 #define CLAMP               ((1 << 19) | (1 << 9))
 #define COPY_STEP           (0x10000400)    // Four pixels at once, and one line
 #define TEXTURE_WORDS       (512)           // Of 8 bytes
+#define TEXTURE_LINES       (256)           // A console puts the next ones over the first. The emulator doesn't.
 
 #define START_COMMANDS      (5)             // Of 8 bytes
 #define STRIP_COMMANDS      (5)
@@ -30,8 +31,13 @@ static int get_words (const area_t *part) {
     return (part->x1 - part->x0 + 3) / 4;
 }
 
+/** How many fit in the texture memory. */
+static int get_lines (const area_t *part) {
+    return MIN(TEXTURE_WORDS / get_words(part), TEXTURE_LINES);
+}
+
 int image_copy_get_size (const area_t *part) {
-    int lines = TEXTURE_WORDS / get_words(part);
+    int lines = get_lines(part);
     int strips = (part->y1 - part->y0 + lines - 1) / lines;
     return ((START_COMMANDS + (strips * STRIP_COMMANDS) + END_COMMANDS + 1) / 2) * 16;
 }
@@ -50,7 +56,7 @@ void image_copy_put (void *buffer, const surface_t *image, int x, int y, const a
     *out++ = SET_TILE | PIXELS_16_BIT | (get_words(part) << 9);
     *out++ = CLAMP;
 
-    int lines = TEXTURE_WORDS / get_words(part);
+    int lines = get_lines(part);
     int x0 = part->x0, x1 = part->x1 - 1, s0 = x0 - x, s1 = x1 - x;
     for (int y0 = part->y0; y0 < part->y1; y0 += lines) {
         int y1 = MIN(y0 + lines, part->y1) - 1;

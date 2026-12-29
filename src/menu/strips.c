@@ -8,6 +8,7 @@
 #include "utils/utils.h"
 
 #define TEXTURE_MEMORY  (4096)
+#define TEXTURE_LINES   (256)       // A console puts the next ones over the first. The emulator doesn't.
 #define PIXELS_MAX       (1024)
 
 bool strips_can_draw (const surface_t *image) {
@@ -21,7 +22,7 @@ int strips_begin (const surface_t *image, int width) {
     int pitch = ((width * 2) + 7) & ~7;
     rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), FMT_RGBA16, image->stride / 2, image->height);
     rdpq_set_tile(TILE0, FMT_RGBA16, 0, pitch, NULL);
-    return TEXTURE_MEMORY / pitch;
+    return MIN(TEXTURE_MEMORY / pitch, TEXTURE_LINES);
 }
 
 void strips_copy (const surface_t *image, const area_t *area, int s, int t) {
