@@ -34,7 +34,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 
 ### SNES
 - The `C` buttons are A, B, X and Y as on the SNES. `A` is Start, `B` is Select, and `Start` opens the settings of the emulator.
-- Many games are playable, and busy scenes are slower than on a SNES. On an N64 with an Expansion Pak, Super Mario World, A Link to the Past and Super Metroid run at full speed or within 1 % of it, Donkey Kong Country between 97 and 99 %, and F-Zero, Super Mario Kart and Pilotwings at about 90 %.
+- Many games are playable, and busy scenes are slower than on a SNES. On an N64 with an Expansion Pak, Super Mario World, A Link to the Past and Super Metroid run at full speed or within 1 % of it, Donkey Kong Country and Mega Man X2 between 97 and 99 %, and F-Zero, Super Mario Kart, Pilotwings and Mega Man X3 between 90 and 95 %.
 - Mega Man X2 and X3, which have a Cx4 chip, need an Expansion Pak.
 - Games with a Super FX, SA-1 or S-DD1 chip do not run, such as Star Fox, Yoshi's Island, Super Mario RPG, Kirby Super Star and Star Ocean. The page of the game says so, and **Start anyway** tries it.
 - The game saves by itself.
