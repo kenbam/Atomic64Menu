@@ -42,7 +42,7 @@ typedef struct {
     int playtime;
     struct { bool enter, back, options, go_up, go_down; } actions;
     struct { bool emulator_file; } load_pending;
-    struct { path_t *emulated_path; menu_mode_t back_mode; struct { const char *file; bool is_atomic, has_other; } emulator; } load;
+    struct { path_t *emulated_path; menu_mode_t back_mode; struct { const char *file; bool is_atomic, has_other, has_panel; } emulator; } load;
     struct { int device_type, tv_type; bool detect_cic_seed; void *cheat_list; } *boot_params;
 } menu_t;
 typedef struct {
@@ -149,6 +149,7 @@ static bool file_has_extensions (const char *path, const char *extensions[]) { r
 #define pak_error_text(err)                     ("")
 #define launch_record(...)                      (true)
 #define sector_cache_on_access(...)             ((void)0)
+#define cart_load_stage_emulator_panel(...)     ((void)0)
 #define flashcart_load_save(...)                ((void)0)
 #define sound_play_effect(...)                  ((void)0)
 #define canvas_begin(display)                   ((void)0)
@@ -176,6 +177,9 @@ static void look_draw_game (const look_game_t *game) {
     snprintf(page_text, sizeof(page_text), "%s", game->text);
     snprintf(first_button, sizeof(first_button), "%s", game->button_count ? game->buttons[0] : "");
 }
+
+const char *suspend_get_obstacle (const char game_code[4], size_t rom_size) { return NULL; }
+bool suspend_read_panel (void) { return true; }
 
 #include "menu/views/load_emulator.c"
 

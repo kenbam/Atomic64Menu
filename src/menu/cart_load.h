@@ -99,6 +99,9 @@ bool cart_load_can_choose_game_boy (menu_t *menu);
  */
 bool cart_load_emulator_find_problem(menu_t *menu, cart_load_emu_type_t emu_type, char *text, size_t size);
 
+/** @brief Leave the panel in the game for the emulator that is loaded, or take it away. */
+void cart_load_stage_emulator_panel (menu_t *menu, cart_load_emu_type_t emu_type, bool enabled);
+
 /** @brief Whether the neon64 on the card is one that saves without the player asking for it. */
 bool cart_load_neon64_has_autosave (menu_t *menu);
 

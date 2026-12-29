@@ -43,11 +43,13 @@ static row_t get_exit_row (void) {
 static void draw_rows (row_t selected) {
     screen_draw_text(ROW_CONTINUE, "CONTINUE", selected == ROW_CONTINUE);
     if (config.can_suspend) {
-        screen_draw_text(ROW_SUSPEND, "SUSPEND", selected == ROW_SUSPEND);
+        screen_draw_text(ROW_SUSPEND, (config.can_suspend == SUSPEND_EXPERIMENTAL) ? "SUSPEND   EXPERIMENTAL" : "SUSPEND", selected == ROW_SUSPEND);
     }
     screen_draw_text(get_exit_row(), "EXIT TO MENU", selected == ROW_EXIT);
     if (selected == ROW_SUSPEND) {
         draw_message(config.has_place ? "REPLACES YOUR OLD PLACE." : "KEEPS YOUR PLACE.", "NOT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
+    } else if ((selected == ROW_EXIT) && config.is_emulator) {
+        draw_message("AFTER A SAVE IN THE GAME", "WAIT TEN SECONDS FIRST.", "");
     } else if (selected == ROW_EXIT) {
         // Only the save on the cartridge can be asked for, not one on a Controller Pak
         draw_message("UNSAVED PROGRESS IS LOST.", "NOT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");

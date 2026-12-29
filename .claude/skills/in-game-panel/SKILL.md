@@ -41,6 +41,17 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.
 See what is left with `mips64-elf-size -A build/resident/resident.elf`.
 
+## Emulators
+
+The menu doesn't change the boot code of an emulator, because that isn't the one of a retail game. The emulator puts the handler into its memory itself.
+
+- An emulator that can do it has `PANL` at 0x18 of its header. The menu then stages the panel and writes `EMULATOR_MARK`, see `suspend_stage_emulator()`.
+- `src/panel.asm` in neon64v2 is the other half: it looks for the mark, copies the three pieces from the cartridge, moves its own exception vector
+  to 0x80000120 and puts a jump to the handler in its place. It needs the memory from 0x80000090 to 0x800003F0 free, and the top 8 KB.
+- Emulators set `Count` all the time, so the handler counts reads of the buttons there. The menu changes three words for that, see `PANEL_COUNT_OFFSET`.
+- In the emulator-test rig this needs `RIG_EMULATOR=gopher64-spn` or another build with the change of `sc64.busy_until` in `cop0.rs`. Without it the SC64
+  looks busy for ever and the panel closes after a second.
+
 ## Test a change
 
 1. Build, and set the rig up as in the emulator-test skill.
@@ -113,11 +124,10 @@ It can't hear the sound, see the TV, or press the reset button. It says so at th
 
 ## The two lists
 
-`suspendable_games` in `src/suspend/tested_games.c` has the games that offer Suspend. A game gets in after parts 1 and 3 of
+All games that can have the panel offer Suspend, marked as experimental. `suspendable_games` in `src/suspend/tested_games.c` has the games where it isn't. A game gets in after parts 1 and 3 of
 `tests/console/panel_auto` passed in the emulator with 1, 2 and 4 controllers, with and without paks, and then on a console.
 Never start a game in an automatic test on a console if it sends any pak command in the emulator with paks in all four ports. Ogre Battle 64
-rewrites the file table of a pak after Start on its title, and somebody's saves may be on it. The test code only stops after the first command. A menu built with `SUSPEND_ANY_GAME=1` offers it in all games, also for
-`suspend_test.py`. Add the game to `docs/25_menu_in_the_game.md` too.
+rewrites the file table of a pak after Start on its title, and somebody's saves may be on it. The test code only stops after the first command. Add the game to `docs/25_menu_in_the_game.md` too.
 
 `tested_games` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of
 play, 20 times open and continue, a save, an exit, and the save still there. `src/suspend/candidates.txt` has games that

@@ -3,6 +3,8 @@
 #include "layout.h"
 #include "registers.h"
 
+/* Half a second. Emulators read the buttons once per frame. */
+#define HOLD_READS              30
 #define STACK_SIZE              0x600
 #define FRAME_SIZE              0x110
 #define SAVED(index)            (0x10 + (index) * 8)
@@ -23,7 +25,7 @@ panel_start:
 .org panel_start + PANEL_CONFIG_OFFSET
 .global config
 config:
-    .space 20
+    .space 24
 
 # Lists for transfer in stub.S. They are read from the cartridge.
 .org panel_start + PANEL_OPEN_OFFSET
@@ -42,6 +44,14 @@ close_transfers:
     .word PI(PI_CART_ADDR), SC64_BUFFER_ADDRESS, PI(PI_WR_LEN), PANEL_SIZE - 1
     .word PI(PI_STATUS), PI_STATUS_CLEAR_INTR, KEY, SC64_KEY_LOCK
     .word 0, resume, 0, 0
+
+.org panel_start + PANEL_COUNT_OFFSET
+    .word hold_now
+    addiu $t0, $k1, 1
+    .word hold_time
+    sw $t0, %lo(hold_start)($k0)
+    .word hold_limit
+    li $t1, HOLD_READS
 1:
     addiu $k0, $k0, %lo(stack_end - FRAME_SIZE)
 .irp register, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31

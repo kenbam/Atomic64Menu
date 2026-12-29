@@ -22,6 +22,8 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 ## What works
 ### NES
 - The homebrew games tested run at full speed. If the chip in a cartridge is not known, you see "Unsupported mapper".
+- Hold `R`, `Z` and `Start` for half a second to go back to the menu, as in [N64 games](./25_menu_in_the_game.md). It needs a SummerCart64 and an Expansion Pak.
+- On the Analogue 3D, NES games need the neon64 from the version of the menu after 1.3.0. Older ones freeze after some seconds, because that console loses some of the data for the sound and the picture. It is not known whether an update of the Analogue 3D alone also helps: the older neon64 was only tried with its firmware 1.5.1, and 1.6.1 still loses data, which the new neon64 sends again.
 - For a European game that runs too fast, hold `L` and `R` and choose **Reboot PAL**.
 - **Games save by themselves.** After you save in a game, wait 10 seconds before you switch the console off. To be sure, hold `L` and `R`, choose **Save**, wait for "Save ok!" and then 5 more seconds, because the save still goes to the SD card. Another version of neon64 may only save this way, and then the page of the game says so.
 - If the power goes out while a save is written, you keep the save before it.

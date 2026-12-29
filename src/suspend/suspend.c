@@ -4,6 +4,7 @@
  * @ingroup suspend
  */
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,7 +105,7 @@ bool suspend_read_panel (void) {
     return read;
 }
 
-void suspend_stage (size_t rom_size, size_t save_size, bool can_suspend, bool has_place, const state_origin_t *origin) {
+void suspend_stage (size_t rom_size, size_t save_size, suspend_support_t support, bool has_place, const state_origin_t *origin) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
         case TV_PAL: tv_type = BOOT_TV_TYPE_PAL; break;
@@ -113,7 +114,7 @@ void suspend_stage (size_t rom_size, size_t save_size, bool can_suspend, bool ha
     }
     const suspend_config_t config = {
         .tv_type = tv_type,
-        .can_suspend = can_suspend && suspend_has_room(rom_size),
+        .can_suspend = suspend_has_room(rom_size) ? support : SUSPEND_NOT,
         .save_address = (save_size <= EEPROM_MAX_SIZE) ? EEPROM_CART_ADDRESS : SAVE_CART_ADDRESS,
         .save_size = save_size,
         .has_place = has_place,
@@ -143,6 +144,21 @@ void suspend_stage (size_t rom_size, size_t save_size, bool can_suspend, bool ha
     for (size_t i = 0; i < sizeof(state_origin_t); i += sizeof(uint32_t)) {
         io_write(ORIGIN_CART_ADDRESS + i, ((const uint32_t *) (origin))[i / sizeof(uint32_t)]);
     }
+}
+
+void suspend_stage_emulator (size_t rom_size, size_t save_size, bool enabled) {
+    if (!flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL)) {
+        return;
+    }
+    if (enabled) {
+        suspend_stage(rom_size, save_size, SUSPEND_NOT, false, &(state_origin_t) { 0 });
+        io_write(PANEL_CART_ADDRESS + PANEL_CONFIG_OFFSET + offsetof(suspend_config_t, is_emulator), true);
+        const uint32_t *change = (const uint32_t *) (panel_file->panel + PANEL_COUNT_OFFSET);
+        for (int i = 0; i < PANEL_COUNT_WORDS; i += 2) {
+            io_write(STUB_COPY_ADDRESS + (change[i] - STUB_ADDRESS), change[i + 1]);
+        }
+    }
+    io_write(EMULATOR_CART_ADDRESS, enabled ? EMULATOR_MARK : 0);
 }
 
 /** Makes the exception handler look for a clean moment from the start. */

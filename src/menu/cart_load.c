@@ -17,6 +17,7 @@
 #include "rom_mod.h"
 #include "snes_header.h"
 #include "sound.h"
+#include "suspend/suspend.h"
 #include "flashcart/sector_cache.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -29,6 +30,8 @@
 #define EMU_LOCATION            "/menu/emulators"
 #endif
 #define EMULATED_ROM_ID_BYTES   (4096)
+#define PANEL_FLAG_OFFSET       (0x18)                  // In the header of an emulator that lets the panel in
+#define PANEL_FLAG              "PANL"
 #define NEON64_AUTOSAVE_TITLE   "Neon64 2.0 autosave"   // See tools/emulators/build.sh
 #define GAME_SHARE              (0.8f)      // The saves are the rest of the progress
 #define SAVE_STEP_MS            (12)
@@ -498,6 +501,22 @@ static const char *get_emulator_file (cart_load_emu_type_t emu_type) {
     return "";
 }
 
+/** Whether the file of an emulator has a text at this place of its header. */
+static bool header_has (menu_t *menu, const char *emulator, size_t offset, const char *text) {
+    path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
+    path_push(path, (char *)emulator);
+    char header[0x34];      // With the title at the end
+    bool ok = false;
+    FILE *f = fopen(path_get(path), "rb");
+    if (f) {
+        setbuf(f, NULL);
+        ok = fread(header, 1, sizeof(header), f) == sizeof(header) && memcmp(&header[offset], text, strlen(text)) == 0;
+        fclose(f);
+    }
+    path_free(path);
+    return ok;
+}
+
 void cart_load_choose_emulator (menu_t *menu, cart_load_emu_type_t emu_type) {
     const char *file = get_emulator_file(emu_type);
     menu->load.emulator = (emulator_choice_t) { .file = file };
@@ -506,6 +525,7 @@ void cart_load_choose_emulator (menu_t *menu, cart_load_emu_type_t emu_type) {
         menu->load.emulator = emulator_choice_game_boy(path_get(folder), file, menu->settings.game_boy_emulator);
         path_free(folder);
     }
+    menu->load.emulator.has_panel = header_has(menu, menu->load.emulator.file, PANEL_FLAG_OFFSET, PANEL_FLAG);
 }
 
 bool cart_load_can_choose_game_boy (menu_t *menu) {
@@ -525,18 +545,7 @@ static bool is_atomic_loaded (void) {
 }
 
 bool cart_load_neon64_has_autosave (menu_t *menu) {
-    path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
-    path_push(path, (char *)get_emulator_file(CART_LOAD_EMU_TYPE_NES));
-    char header[0x34];      // With the title at the end
-    bool ok = false;
-    FILE *f = fopen(path_get(path), "rb");
-    if (f) {
-        setbuf(f, NULL);
-        ok = fread(header, 1, sizeof(header), f) == sizeof(header) && memcmp(&header[0x20], NEON64_AUTOSAVE_TITLE, strlen(NEON64_AUTOSAVE_TITLE)) == 0;
-        fclose(f);
-    }
-    path_free(path);
-    return ok;
+    return header_has(menu, get_emulator_file(CART_LOAD_EMU_TYPE_NES), 0x20, NEON64_AUTOSAVE_TITLE);
 }
 
 /** Says so only if a file is surely missing, and not if the card can't be read. */
@@ -682,6 +691,11 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     path_free(path);
 
     return CART_LOAD_OK;
+}
+
+void cart_load_stage_emulator_panel (menu_t *menu, cart_load_emu_type_t emu_type, bool enabled) {
+    size_t rom_size = 0x200000 + (size_t)MAX(file_get_size(path_get(menu->load.emulated_path)), 0);
+    suspend_stage_emulator(rom_size, flashcart_get_save_size(get_emulator_save_type(emu_type)), enabled);
 }
 
 /**

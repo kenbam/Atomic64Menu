@@ -56,8 +56,5 @@ bool suspend_is_tested_game (const char game_code[4], uint8_t version) {
 }
 
 bool suspend_is_suspendable_game (const char game_code[4], uint8_t version) {
-#ifdef SUSPEND_ANY_GAME
-    return true;
-#endif
     return is_listed(suspendable_games, game_code, version);
 }

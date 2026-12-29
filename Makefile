@@ -563,11 +563,6 @@ $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\
 
 RESIDENT_FLAGS = -march=vr4300 -mtune=vr4300 -mabi=o64 -msoft-float -G0 -g -MMD -MP -iquote $(SOURCE_DIR) -iquote $(SOURCE_DIR)/suspend/resident
 
-# SUSPEND_ANY_GAME=1 also offers Suspend in games that didn't pass on a console yet, to test them
-ifdef SUSPEND_ANY_GAME
-N64_CFLAGS += -DSUSPEND_ANY_GAME
-endif
-
 # PANEL_AUTO=1 builds a menu that tests the panel without a person, see tests/console/panel_auto. Never for a release:
 # it starts games by itself. AUTO_FAULT=1 or 2 puts a game back with a mistake, which the test has to find.
 # AUTO_FAULT=3 looks as if the game wrote to a Controller Pak when it is suspended. Then the test needs --pak-writes.
@@ -575,7 +570,7 @@ ifdef PANEL_AUTO
 ifneq ($(findstring NDEBUG,$(FLAGS)),)
 $(error PANEL_AUTO is not for a release)
 endif
-AUTO_FLAGS = -DPANEL_AUTO -DSUSPEND_ANY_GAME -DAUTO_FAULT=$(or $(AUTO_FAULT),0)
+AUTO_FLAGS = -DPANEL_AUTO -DAUTO_FAULT=$(or $(AUTO_FAULT),0)
 N64_CFLAGS += $(AUTO_FLAGS)
 RESIDENT_FLAGS += $(AUTO_FLAGS)
 OBJS += $(BUILD_DIR)/suspend/auto/panel_auto.o $(BUILD_DIR)/suspend/auto/auto_blob.o

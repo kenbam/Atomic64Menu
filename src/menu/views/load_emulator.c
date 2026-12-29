@@ -7,6 +7,7 @@
 #include "../look.h"
 #include "boot/boot.h"
 #include "flashcart/sector_cache.h"
+#include "suspend/suspend.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
 #include "../player_start.h"
@@ -41,8 +42,11 @@ typedef struct {
 #define GENESIS_MB_TEXT GENESIS_MB_TEXT_EXPAND(GENESIS_MAX_MB)
 #define GENESIS_KEYS    "Stick/D-pad: Move\nA: Button C  B: Button B\nZ, L, R: Button A\nStart: Start"
 
+#define NES_KEYS        "Z: Select\nL + R: Emulator menu"
+#define NES_PANEL_KEYS  NES_KEYS "\nR + Z + Start: Exit"
+
 static const emulation_t systems[] = {
-    { "nes", CART_LOAD_EMU_TYPE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
+    { "nes", CART_LOAD_EMU_TYPE_NES, NES_KEYS, RESET_HINT },
     { "sfc", CART_LOAD_EMU_TYPE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
     { "smc", CART_LOAD_EMU_TYPE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
     { "gb", CART_LOAD_EMU_TYPE_GAMEBOY, GAME_BOY_KEYS, GAME_BOY_HINT },
@@ -99,6 +103,11 @@ static void write_played (menu_t *menu, const char *path) {
     }
 }
 
+/** Without an Expansion Pak there is no room for it. */
+static bool can_have_panel (menu_t *menu) {
+    return menu->load.emulator.has_panel && !suspend_get_obstacle("\0\0\0", 0);
+}
+
 /** Returns true if it needs another step of the same kind. */
 static bool run_step (menu_t *menu) {
     char *path = path_get(menu->load.emulated_path);
@@ -116,6 +125,9 @@ static bool run_step (menu_t *menu) {
         case STEP_EMULATOR:
             cart_load_choose_emulator(menu, console->emulator);
             keys = console->keys;
+            if (console->emulator == CART_LOAD_EMU_TYPE_NES && can_have_panel(menu)) {
+                keys = NES_PANEL_KEYS;
+            }
             if (menu->load.emulator.is_atomic) {
                 keys = ATOMIC_KEYS;
                 save_hint = SAVED_HINT;
@@ -412,6 +424,7 @@ static void load (menu_t *menu) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));
         return;
     }
+    bool in_game_panel = can_have_panel(menu) && suspend_read_panel();
     cart_load_err_t err = cart_load_emulator(menu, console->emulator, draw_progress);
 
     if (err == CART_LOAD_ERR_EMU_NOT_FOUND) {
@@ -432,6 +445,7 @@ static void load (menu_t *menu) {
         return;
     }
     cart_load_draw_end();
+    cart_load_stage_emulator_panel(menu, console->emulator, in_game_panel);
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH;

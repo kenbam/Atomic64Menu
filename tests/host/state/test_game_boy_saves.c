@@ -446,6 +446,8 @@ static void test_genesis (void) {
     CHECK(system("rm -r card/genesis card/menu/emulators/atomic64genesis.z64") == 0);
 }
 
+void suspend_stage_emulator (size_t rom_size, size_t save_size, bool enabled) {}
+
 int main (void) {
     CHECK(system("mkdir -p card/menu/emulators card/folder") == 0);
     save_history_use_folder("card/menu/save_history");

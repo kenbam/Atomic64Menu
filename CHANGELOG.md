@@ -1,5 +1,18 @@
 # Changelog
 
+## Next version
+
+- **Better**
+	- NES games open the menu in the game: hold `R`, `Z` and `Start` for half a second, and choose Exit to menu. It needs an Expansion Pak.
+	- **About this menu** says who made it and what is new in it, before the thanks.
+
+- **Suspend a game**
+	- All games that can have `Menu in the game` offer Suspend now. It is marked as experimental, except in Super Mario 64 (USA).
+
+- **Fixed**
+	- The scroll bar of a long page no longer flickers at the top while the page is at the bottom.
+	- NES games no longer freeze after a few seconds on the Analogue 3D.
+
 ## 1.3.0
 
 - **Games for other systems**

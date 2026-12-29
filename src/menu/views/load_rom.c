@@ -882,7 +882,7 @@ static void set_in_game_panel (menu_t *menu, void *arg) {
     if (!notice && !suspend_is_tested_game(menu->load.rom_info.game_code, menu->load.rom_info.version)) {
         notice = suspend_is_suspendable_game(menu->load.rom_info.game_code, menu->load.rom_info.version)
             ? "This game only had a short test with it.\n\nIf it stops or looks wrong, turn this off again."
-            : "This game wasn't tested with it, so it can't be suspended.\n\nIf it stops or looks wrong, turn this off again.";
+            : "This game wasn't tested with it, and Suspend is experimental.\nSave in the game too.\n\nIf it stops or looks wrong, turn this off again.";
     }
 }
 
@@ -2233,8 +2233,8 @@ static void load (menu_t *menu) {
         panel_auto_stage(goes_on);
 #endif
         need_suspended(menu);
-        bool can_suspend = suspend_is_suspendable_game(menu->load.rom_info.game_code, menu->load.rom_info.version);
-        suspend_stage(rom_size, get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), can_suspend, !goes_on && suspended.exists, &origin);
+        bool is_tested = suspend_is_suspendable_game(menu->load.rom_info.game_code, menu->load.rom_info.version);
+        suspend_stage(rom_size, get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), is_tested ? SUSPEND_TESTED : SUSPEND_EXPERIMENTAL, !goes_on && suspended.exists, &origin);
     }
 }
 

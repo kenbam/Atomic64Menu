@@ -27,6 +27,10 @@
 /** @brief Where suspend_config_t is in the panel, and behind it the transfers that open the panel. */
 #define PANEL_CONFIG_OFFSET     0x08
 #define PANEL_OPEN_OFFSET       0x20
+/** @brief What an emulator needs changed in the exception handler: an address and the new word. It counts the reads of the buttons then,
+ * because emulators set the clock of the CPU all the time. */
+#define PANEL_COUNT_OFFSET      0xD0
+#define PANEL_COUNT_WORDS       6
 /** @brief More memory that is borrowed while a state is taken or loaded. */
 #define SCRATCH_ADDRESS         0x807FA000
 #define SCRATCH_SIZE            0x4000
@@ -71,6 +75,9 @@
 #define FAILURE_SUSPENDING      0x4641494C  // And the game did not go on
 #define FAILURE_NOT_SUSPENDED   0x4E4F5045  // The game went on
 #define FAILURE_GOING_ON        0x474F4F4E
+/** @brief Has EMULATOR_MARK when the panel is there for an emulator, which then puts the handler into its memory itself. */
+#define EMULATOR_CART_ADDRESS   0x13F07008
+#define EMULATOR_MARK           0x50414E4C
 /** @brief state_origin_t in state_format.h. The menu writes it for the game that starts. */
 #define ORIGIN_CART_ADDRESS     0x13F07010
 /** @brief Holds SCRATCH_ADDRESS until it is certain that a state can be loaded. */

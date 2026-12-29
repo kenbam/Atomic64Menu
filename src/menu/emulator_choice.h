@@ -23,6 +23,7 @@ typedef struct {
     const char *file;       /**< Name in the folder */
     bool is_atomic;         /**< Atomic64 Game Boy, which has saves of its own */
     bool has_other;         /**< The setting decides between two. */
+    bool has_panel;         /**< It lets the panel in the game in, see src/suspend */
     bool is_unreadable;     /**< The card can't tell which emulator it is, so no save may be touched. */
 } emulator_choice_t;
 

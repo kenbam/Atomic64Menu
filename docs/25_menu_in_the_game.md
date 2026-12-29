@@ -4,7 +4,7 @@
 Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
 
 - **Continue** goes on with the game. `B` does the same.
-- **Suspend** keeps your place, so that you can switch the console off. Only some games have it, see below.
+- **Suspend** keeps your place, so that you can switch the console off. In most games it is experimental, see below.
 - **Exit to menu** starts the menu, as the reset button would. Progress since your last save in the game is lost.
 
 While the game saves, the panel doesn't open, because leaving then would keep half a save. It takes about a second until the
@@ -21,7 +21,7 @@ that you can switch it off. If the game just goes on, try again in a moment. It 
 The next time, the page of the game has `Continue`. Once you went on from there, the game starts from the beginning again, and the
 place is in the options as `Continue from`.
 
-- Only games that went on after a power off on a console have it. So far that is Super Mario 64 (USA).
+- It is experimental in every game but Super Mario 64 (USA), the only one that is known to go on after a power off on a console. Others may stop or look wrong when they go on. Then start the game from the beginning, with your last save.
 - Your place is not a save. Save in the game too.
 - The game runs on for a second first. If it writes to a Controller Pak, the menu waits for the end, or says that it isn't
   possible right now.
@@ -50,7 +50,8 @@ The choice is `in_game_panel` in the `.ini` file of the ROM.
 
 It is always off for:
 - Games started with cheats or a mod.
-- 64DD disks and emulators.
+- 64DD disks.
+- Emulators, except for NES games in the neon64 that comes with the menu. There it is always on.
 - Games larger than 63 MB.
 - Games made with RDK or libdragon.
 

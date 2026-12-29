@@ -175,11 +175,17 @@ check_held:
     sw $zero, PAGE(hold_start)($k0)
 
     lw $k1, PAGE(hold_start)($k0)
+.global hold_now
+hold_now:                       # see PANEL_COUNT_OFFSET
     mfc0 $t0, C0_COUNT
     beqzl $k1, leave
     sw $t0, PAGE(hold_start)($k0)
+.global hold_time
+hold_time:
     subu $t0, $t0, $k1
     b check_time
+.global hold_limit
+hold_limit:
     lui $t1, HALF_SECOND >> 16
 
     ipl3_word 0x800002B8, stub, STUB_ADDRESS
