@@ -319,7 +319,7 @@ int main (void) {
     has_look = false;
     is_atomic = has_other = has_emulator = false;
 
-    // Genesis: the keys, no word about saving, and what stops a game before it starts.
+    // Genesis: the keys, how to leave a game that has no save, and what stops a game before it starts.
     has_emulator = is_there = true;
     for (int i = 0; i < 4; i++) {
         static const char *names[] = { "game.md", "game.gen", "game.smd", "game.bin" };
@@ -328,7 +328,7 @@ int main (void) {
         while (step != STEP_DONE) frame();
         frame();
         CHECK(can_start && !problem[0] && strstr(shown, "Sega Genesis game") && strstr(shown, "Stick/D-pad") && strstr(shown, "Z, L, R") && strstr(shown, "Start"));
-        CHECK(!strstr(shown, "Saving") && !strstr(shown, "save") && !strstr(shown, "RESET"));
+        CHECK(strstr(shown, "RESET brings you back here.") && !strstr(shown, "After a save"));
         menu.actions.enter = true;
         frame();
         CHECK(was_loaded);

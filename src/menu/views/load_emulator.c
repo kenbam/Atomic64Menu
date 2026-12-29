@@ -55,10 +55,10 @@ static const emulation_t systems[] = {
     { "gg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ + C▶: Emulator settings", SAVED_HINT },
     { "sg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
     { "chf", CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF, NULL, RESET_HINT },
-    { "md", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
-    { "gen", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
-    { "smd", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
-    { "bin", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, "" },
+    { "md", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, RESET_HINT },
+    { "gen", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, RESET_HINT },
+    { "smd", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, RESET_HINT },
+    { "bin", CART_LOAD_EMU_TYPE_GENESIS, GENESIS_KEYS, RESET_HINT },
 };
 
 /** What the page reads from the card, in this order. */

@@ -7,6 +7,7 @@
 
 - **Genesis**
 	- Games of 3 and 4 MB play.
+	- Lists and grids show Genesis games as a Genesis cartridge.
 	- Games with a battery save, such as Sonic The Hedgehog 3, Phantasy Star II and Shining Force.
 	- Water in the Sonic games and other changes of color in the middle of the picture look right.
 	- More than 20 games that showed nothing or stopped now play, among them Shining Force, NBA Jam, Mercs and Pac-Man 2. Sports games of Electronic Arts are no longer too dark.

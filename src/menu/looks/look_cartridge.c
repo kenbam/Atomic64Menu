@@ -41,6 +41,12 @@ static const look_plate_t game_gear[] = {
     { PLATE_RIB, 30, 80, 70, 81, 4, 5 },
     { PLATE_LABEL, 10, 10, 90, 76, 0, 0 },
 };
+static const look_plate_t genesis[] = {
+    { PLATE_BODY, 1, 20, 99, 96, 0, 0 }, { PLATE_BODY, 2, 14, 98, 98, 0, 0 }, { PLATE_BODY, 4, 9, 96, 99, 0, 0 },
+    { PLATE_BODY, 7, 5, 93, 99, 0, 0 }, { PLATE_BODY, 11, 2, 89, 99, 0, 0 }, { PLATE_BODY, 16, 1, 84, 99, 0, 0 },
+    { PLATE_RIB, 4, 48, 11, 49, 8, 6 }, { PLATE_RIB, 89, 48, 96, 49, 8, 6 },
+    { PLATE_LABEL, 15, 9, 85, 82, 0, 0 },
+};
 
 static const look_shape_t shapes[] = {
     [CARTRIDGE_NES] = { nes, COUNT(nes), 98 / 92.0f, { 143, 141, 139, 255 }, { 181, 44, 28, 255 } },
@@ -49,6 +55,7 @@ static const look_shape_t shapes[] = {
     [CARTRIDGE_GAME_BOY_COLOR] = { game_boy, COUNT(game_boy), 96 / 84.0f, { 122, 99, 176, 255 }, { 27, 116, 128, 255 } },
     [CARTRIDGE_MASTER_SYSTEM] = { master_system, COUNT(master_system), 88 / 132.0f, { 43, 43, 51, 255 }, { 29, 86, 176, 255 } },
     [CARTRIDGE_GAME_GEAR] = { game_gear, COUNT(game_gear), 92 / 98.0f, { 51, 51, 59, 255 }, { 26, 114, 87, 255 } },
+    [CARTRIDGE_GENESIS] = { genesis, COUNT(genesis), 92 / 132.0f, { 40, 40, 44, 255 }, { 196, 32, 44, 255 } },
 };
 
 const look_shape_t *look_cartridge_shape (cartridge_t cartridge) {

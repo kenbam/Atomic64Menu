@@ -19,6 +19,7 @@ typedef enum {
     CARTRIDGE_GAME_BOY_COLOR,
     CARTRIDGE_MASTER_SYSTEM,
     CARTRIDGE_GAME_GEAR,
+    CARTRIDGE_GENESIS,
 } cartridge_t;
 
 /** @brief A system that runs in an emulator. */

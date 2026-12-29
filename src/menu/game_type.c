@@ -24,10 +24,10 @@ static const game_system_t systems[] = {
     { "sg", "SG-1000", "SG-1000", CARTRIDGE_MASTER_SYSTEM },
     { "chf", "Channel F", "Fairchild Channel F", CARTRIDGE_OWN },
     // .md and .bin also name other files. The page of the game looks into them, see genesis_header.h.
-    { "md", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
-    { "gen", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
-    { "smd", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
-    { "bin", "Genesis", "Sega Genesis", CARTRIDGE_OWN },
+    { "md", "Genesis", "Sega Genesis", CARTRIDGE_GENESIS },
+    { "gen", "Genesis", "Sega Genesis", CARTRIDGE_GENESIS },
+    { "smd", "Genesis", "Sega Genesis", CARTRIDGE_GENESIS },
+    { "bin", "Genesis", "Sega Genesis", CARTRIDGE_GENESIS },
 };
 #define SYSTEMS_COUNT   (sizeof(systems) / sizeof(systems[0]))
 
