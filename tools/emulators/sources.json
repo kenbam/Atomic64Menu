@@ -27,6 +27,11 @@
    "z80 by Nicolas Allemand, which N64-Z80 was made from, in Atomic64 Genesis": "z80/reference/z80.LICENSE"
   }
  },
+ "atomic64gameboy": {
+  "url": "https://github.com/kenbam/Atomic64GameBoy", "commit": "18b58387dada0ed0a41c85c1ab5725c55c2d7c00", "date": "2026-12-29",
+  "file": "atomic-gb.z64", "title": "Atomic64 Game Boy", "author": "kenbam", "license": "MIT", "text": "LICENSE", "systems": "Game Boy, Game Boy Color",
+  "more texts": {"gb64 by James Lambert with changes by UsaRandom, the CPU in Atomic64 Game Boy": "asm/LICENSE"}
+ },
  "Press-F-Ultra": {
   "url": "https://github.com/celerizer/Press-F-Ultra", "commit": "3b9929445be3ac42cafafd81ff60532dee09b559", "date": "2025-08-18",
   "file": "Press-F.z64", "title": "Press F Ultra", "author": "Keith Bourdon (celerizer)", "license": "MIT", "text": "LICENSE", "systems": "Channel F"

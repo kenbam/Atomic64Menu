@@ -96,6 +96,7 @@ They are in `menu/emulators` of the download. The menu starts them and has no co
 | [N64-Z80](https://github.com/mike-r129/N64-Z80) by mike-r129, made from [z80](https://github.com/superzazu/z80) by Nicolas Allemand | `db55991622bfba22ae04d7fa5e53fe006137f842` | MIT | The processor in smsPlus64 |
 | [ed64-pro-pub](https://github.com/krikzz/ed64-pro-pub) by krikzz | as in smsPlus64 by Frank Hoedemakers | MIT | In smsPlus64, for the EverDrive-64 PRO |
 | [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis) by this project | `28b061823289edab3d3905fd5989770a9446b89d` | MIT | Genesis. Its README lists what it uses: m64k by Giovanni Bajo and mike-r129, N64-Z80 by mike-r129, z80 by Nicolas Allemand, ares by the ares team (MIT, ISC) |
+| [Atomic64 Game Boy](https://github.com/kenbam/Atomic64GameBoy) by this project | `18b58387dada0ed0a41c85c1ab5725c55c2d7c00` | MIT | Game Boy and Game Boy Color. The CPU is from [gb64](https://github.com/lambertjamesd/gb64) by James Lambert, with changes by UsaRandom (MIT) |
 | [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | `3b9929445be3ac42cafafd81ff60532dee09b559` | MIT | Channel F |
 | [libpressf](https://github.com/celerizer/libpressf) by Keith Bourdon | `bb7b54c0c93931057e315455f08cd077fea3a60d` | MIT | In Press-F-Ultra |
 | [FastLZ](https://github.com/ariya/FastLZ) by Ariya Hidayat | `b1342dabcf5257ab303743c9332fe75e9147a011` | MIT | In Press-F-Ultra |

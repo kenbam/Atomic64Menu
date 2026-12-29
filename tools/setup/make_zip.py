@@ -54,6 +54,7 @@ NES:  https://github.com/kenbam/Atomic64NES, based on Neon64 2.0 by Adam Gashlin
 SNES: https://github.com/kenbam/n64-snes, from sodium64 by Hydr8gon and ironangelo
 Sega: https://github.com/kenbam/smsPlus64, from smsPlus64 by Frank Hoedemakers
 Genesis: https://github.com/kenbam/Atomic64Genesis
+Game Boy: https://github.com/kenbam/Atomic64GameBoy
 """
 
 

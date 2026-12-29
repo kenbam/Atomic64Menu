@@ -2,6 +2,9 @@
 
 ## Next version
 
+- **Game Boy**
+	- The download has an emulator for Game Boy and Game Boy Color: Atomic64 Game Boy. Games save by themselves. If you use gb64 already, it stays your emulator until you choose the other one in the settings, and each keeps its own saves.
+
 - **Genesis**
 	- Games of 3 and 4 MB play.
 	- Games with a battery save, such as Sonic The Hedgehog 3, Phantasy Star II and Shining Force.

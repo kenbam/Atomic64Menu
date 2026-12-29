@@ -61,6 +61,10 @@ step atomic64genesis
 quiet make "${compilers[@]}"
 cp n64/atomic64genesis.z64 "$out/"
 
+step atomic64gameboy
+quiet make APP=player PICTURE=1 "${compilers[@]}"
+cp player.z64 "$out/atomic-gb.z64"
+
 step Press-F-Ultra
 rm -rf src/libpressf src/FastLZ
 cp -r "$sources/libpressf" "$sources/FastLZ" src/

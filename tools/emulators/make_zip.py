@@ -28,7 +28,7 @@ INTRO = f"""Emulators for {NAME}
 These programs run games of other consoles on the N64. Other people wrote most of them. They are built from the source at the
 commits below, and what was changed is in the source. No games are in here.
 
-To add them to a card by hand: copy the five programs to the folder menu/emulators on it.
+To add them to a card by hand: copy the six programs to the folder menu/emulators on it.
 
 Source:  {HOME_PAGE}/releases/download/{RELEASE}/emulators-source.zip
 Guide:   {HOME_PAGE}/blob/main/docs/18_emulators.md
