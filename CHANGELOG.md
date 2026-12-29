@@ -8,6 +8,10 @@
 	- Water in the Sonic games and other changes of color in the middle of the picture look right.
 	- More than 20 games that showed nothing or stopped now play, among them Shining Force, NBA Jam, Mercs and Pac-Man 2. Sports games of Electronic Arts are no longer too dark.
 
+- **SNES**
+	- Mega Man X2 and X3 play. They need an Expansion Pak for their Cx4 chip.
+	- Super Mario Kart, Pilotwings, F-Zero and other games run faster, with the latest work of ironangelo.
+
 - **Better**
 	- NES games open the menu in the game: hold `R`, `Z` and `Start` for half a second, and choose Exit to menu. It needs an Expansion Pak.
 	- **About this menu** says who made it and what is new in it, before the thanks.

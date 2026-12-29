@@ -139,7 +139,8 @@ static bool run_step (menu_t *menu) {
         case STEP_PROBLEM:
             can_start = !cart_load_emulator_find_problem(menu, console->emulator, problem, sizeof(problem));
             if (can_start && game.missing_chip) {
-                snprintf(problem, sizeof(problem), "The emulator can't run games with the %s chip yet.\nIf the screen stays black, " RESET_HINT, game.missing_chip);
+                snprintf(problem, sizeof(problem), "The emulator can't run games with the %s chip %s.\nIf the screen stays black, " RESET_HINT,
+                    game.missing_chip, strcmp(game.missing_chip, "Cx4") == 0 ? "without an Expansion Pak" : "yet");
             }
             if (can_start && game.genesis != GENESIS_GAME) {
                 can_start = false;

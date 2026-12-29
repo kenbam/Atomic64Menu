@@ -458,7 +458,7 @@ bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
         game->has_nes_battery = length >= 8 && memcmp(start, "NES\x1A", 4) == 0 && (start[6] & 2);
         static const char *snes[] = { "sfc", "smc", NULL };
         if (game->id[0] && file_has_extensions(path_get(menu->load.emulated_path), snes)) {
-            game->missing_chip = snes_header_get_missing_chip(f, info.st_size);
+            game->missing_chip = snes_header_get_missing_chip(f, info.st_size, is_memory_expanded());
         }
         if (game->id[0] && genesis_header_has_extension(path_get(menu->load.emulated_path))) {
             game->genesis = genesis_header_check(path_get(menu->load.emulated_path), start, length, info.st_size);
