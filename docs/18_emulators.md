@@ -8,7 +8,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | **NES** `.nes` | [Atomic64 NES](https://github.com/kenbam/Atomic64NES), based on [Neon64 2.0](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | in the download |
 | **SNES** `.sfc`, `.smc` | [n64-snes](https://github.com/kenbam/n64-snes), this project's version of [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon, with the later work of [ironangelo](https://github.com/ironangelo/sodium64) | in the download |
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | in the download, and the two Channel F system files, see below |
-| **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [Atomic64 Game Boy](https://github.com/kenbam/Atomic64GameBoy), a new emulator of this project. The CPU is from gb64 | in the download after 1.3.0. For 1.3.0 itself, copy `atomic-gb.z64` from [its page](https://github.com/kenbam/Atomic64GameBoy/releases/tag/latest-build) to `menu/emulators` |
+| **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [Atomic64 Game Boy](https://github.com/kenbam/Atomic64GameBoy), a new emulator of this project. The CPU is from gb64 | in the download |
 | the same, if you prefer it | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | **Genesis** `.md`, `.gen`, `.smd` | [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), a new emulator of this project and a work in progress | in the download |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64), this project's version of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers | in the download |
@@ -23,7 +23,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 ### NES
 - The homebrew games tested run at full speed. If the chip in a cartridge is not known, you see "Unsupported mapper".
 - Hold `R`, `Z` and `Start` for half a second to go back to the menu, as in [N64 games](./25_menu_in_the_game.md). It needs a SummerCart64 and an Expansion Pak.
-- On the Analogue 3D, NES games need Atomic64 NES, which comes with the menu after 1.3.0. Older ones freeze after some seconds, because that console loses some of the data for the sound and the picture. It is not known whether an update of the Analogue 3D alone also helps: the older neon64 was only tried with its firmware 1.5.1, and 1.6.1 still loses data, which Atomic64 NES sends again.
+- On the Analogue 3D, NES games need Atomic64 NES, which comes with the menu since 1.4.0. Older ones freeze after some seconds, because that console loses some of the data for the sound and the picture. It is not known whether an update of the Analogue 3D alone also helps: the older neon64 was only tried with its firmware 1.5.1, and 1.6.1 still loses data, which Atomic64 NES sends again.
 - For a European game that runs too fast, hold `L` and `R` and choose **Reboot PAL**.
 - **Games save by themselves.** After you save in a game, wait 10 seconds before you switch the console off. To be sure, hold `L` and `R`, choose **Save**, wait for "Save ok!" and then 5 more seconds, because the save still goes to the SD card. Neon64 itself may only save this way, and then the page of the game says so.
 - If the power goes out while a save is written, you keep the save before it.

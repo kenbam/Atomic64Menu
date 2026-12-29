@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 1.4.0
 
 - **Game Boy**
 	- The download has an emulator for Game Boy and Game Boy Color: Atomic64 Game Boy. Games save by themselves. If you use gb64 already, it stays your emulator until you choose the other one in the settings, and each keeps its own saves.
