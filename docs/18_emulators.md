@@ -53,8 +53,8 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 ### Genesis
 - A work in progress. One game was played at length. Others may run slowly, look wrong or stop.
 - The stick or the D-pad moves. `A` is C, `B` is B, `Z`, `L` and `R` are A, and `Start` is Start. Three-button pads only.
-- Games of up to 2 MB. The page of a larger game says so, and it doesn't start.
-- Games with a battery save by themselves. After you saved in the game, wait ten seconds before you press `RESET` or switch the console off. A few games keep their saves in another kind of memory, such as Wonder Boy in Monster World and NBA Jam. Those don't save yet.
+- Games of up to 4 MB. The page of a larger game says so, and it doesn't start.
+- Games with a battery save by themselves. After you saved in the game, wait ten seconds before you press `RESET` or switch the console off. Games of more than 2 MB, such as Phantasy Star IV, don't save yet. Neither do those with a memory chip of their own maker, such as NBA Jam.
 - It is made for the SummerCart64. Other flashcarts are untested.
 - A `.md` or `.bin` file is a game if its header says "SEGA" or it is an `.smd` file. `.md` files that are not games, such as `README.md`, open as text.
 - A `.bin` file shows in the list like any other file. Open it, and it starts if it is a Genesis game.

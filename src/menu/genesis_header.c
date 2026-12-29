@@ -59,6 +59,10 @@ bool genesis_header_has_save (const uint8_t *start, size_t length, long long siz
     }
     uint8_t kind = start[0x1B2];
     uint32_t from = get_long(start + 0x1B4), to = get_long(start + 0x1B8);
+    if (kind == 0xE8 && to == from) {
+        // Serial memory. Its address is always the same, whatever the header says
+        return size <= 0x200000;
+    }
     bool is_serial = (kind & 0x18) == 0x08;
     return (kind & 0x40) && !is_serial && from >= 0x200000 && from >= size && from < 0x400000 && to > from;
 }

@@ -11,10 +11,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GENESIS_MAX_MB          2               /**< What the emulator has room for. The only place that says so. */
+#define GENESIS_MAX_MB          4               /**< What the emulator has room for. The only place that says so. */
 #define GENESIS_MAX_SIZE        (GENESIS_MAX_MB * 1048576)
 #define GENESIS_SIZE_NOTE       (0x200000 - 16) /**< Where cart_load writes "GSIZ" and the size of the file, right below the game. */
 #define GENESIS_MAX_SMD_SIZE    (GENESIS_MAX_SIZE + 512)
+#define GENESIS_READ_SIZE       (0x200000 + 512)    /**< The emulator reads this much of a smaller game. What follows the game is filled. */
 #define GENESIS_START_BYTES     (0x2E0)         /**< How much of the start of a file the functions here need. */
 
 typedef enum {

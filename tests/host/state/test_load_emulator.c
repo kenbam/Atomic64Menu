@@ -346,7 +346,7 @@ int main (void) {
         open_page("game.gen");
         menu.actions.enter = true;          // Before the page knows
         frame();
-        CHECK(!can_start && !was_loaded && strstr(look ? page_text : shown, "too large") && strstr(look ? page_text : shown, "up to 2 MB"));
+        CHECK(!can_start && !was_loaded && strstr(look ? page_text : shown, "too large") && strstr(look ? page_text : shown, "up to 4 MB"));
         CHECK(!look || (page.problem && page.button_count == 1 && strcmp(first_button, "Older saves") == 0));
         genesis = GENESIS_NOT_A_GAME;
         open_page("game.smd");

@@ -1,4 +1,4 @@
-// Which files the Genesis emulator may play, the 2 MB it always reads, and that nothing is saved.
+// Which files the Genesis emulator may play, the 2 MB it always reads, and which games save.
 #include <stdint.h>
 
 #include "host.h"
@@ -71,8 +71,8 @@ static void test_sega (void) {
 static void test_vectors (void) {
     // Without "SEGA" a .gen or .smd file plays if the emulator would start it
     static const struct { uint32_t stack, first; bool game; } cases[] = {
-        { 0xFF0000, 0x200, true }, { 0, 0x200, true }, { 0x1000000, 0x200, true }, { 0xFFFFFE, 8, true }, { 0xFF0000, 0x1FFFFE, true },
-        { 0xFF0000, 0x201, false }, { 0xFF0000, 6, false }, { 0xFF0000, 0x200000, false }, { 0x800000, 0x200, false }, { 0xFE0000, 0x200, false },
+        { 0xFF0000, 0x200, true }, { 0, 0x200, true }, { 0x1000000, 0x200, true }, { 0xFFFFFE, 8, true }, { 0xFF0000, 0x3FFFFE, true },
+        { 0xFF0000, 0x201, false }, { 0xFF0000, 6, false }, { 0xFF0000, 0x400000, false }, { 0x800000, 0x200, false }, { 0xFE0000, 0x200, false },
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         make_game(false, cases[i].stack, cases[i].first);
@@ -102,19 +102,19 @@ static void test_smd (void) {
 }
 
 static void test_sizes (void) {
-    // Plain: 2 MB at most. An .smd has 512 bytes more.
+    // Plain: 4 MB at most. An .smd has 512 bytes more.
     make_game(true, 0xFF0000, 0x200);
     const char *plain[] = { "g.md", "g.gen", "g.bin", "g.smd" };
     for (int i = 0; i < 4; i++) {
-        CHECK(check(plain[i], 2097151) == GENESIS_GAME && check(plain[i], 2097152) == GENESIS_GAME);
-        CHECK(check(plain[i], 2097153) == GENESIS_TOO_LARGE && check(plain[i], 2097664) == GENESIS_TOO_LARGE && check(plain[i], 1LL << 32) == GENESIS_TOO_LARGE);
+        CHECK(check(plain[i], 4194303) == GENESIS_GAME && check(plain[i], 4194304) == GENESIS_GAME);
+        CHECK(check(plain[i], 4194305) == GENESIS_TOO_LARGE && check(plain[i], 4194816) == GENESIS_TOO_LARGE && check(plain[i], 1LL << 32) == GENESIS_TOO_LARGE);
         CHECK(check(plain[i], 0) == GENESIS_GAME);
     }
     make_smd();
     const char *packed[] = { "g.smd", "g.md" };
     for (int i = 0; i < 2; i++) {
-        CHECK(check(packed[i], 2097663) == GENESIS_GAME && check(packed[i], 2097664) == GENESIS_GAME);
-        CHECK(check(packed[i], 2097665) == GENESIS_TOO_LARGE);
+        CHECK(check(packed[i], 4194815) == GENESIS_GAME && check(packed[i], 4194816) == GENESIS_GAME);
+        CHECK(check(packed[i], 4194817) == GENESIS_TOO_LARGE);
     }
     // A large file that is no game is not a game, so that a large text can open as text.
     memset(file, 'a', sizeof(file));
@@ -138,7 +138,9 @@ static void test_battery (void) {
     CHECK(genesis_header_has_save(file, sizeof(file), 1048576) && genesis_header_has_save(file, sizeof(file), 2097152));
     CHECK(!genesis_header_has_save(file, sizeof(file), 3145728) && !genesis_header_has_save(file, 0x1BB, 1048576));
     put_battery(0xE8, 0x200001, 0x200001);      // Serial memory
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(genesis_header_has_save(file, sizeof(file), 2097152) && !genesis_header_has_save(file, sizeof(file), 2097153));
+    put_battery(0xE8, 0x30D41, 0x30D41);        // Sports Talk Baseball
+    CHECK(genesis_header_has_save(file, sizeof(file), 1048576));
     put_battery(0xE8, 0x200001, 0x203FFF);
     CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
     put_battery(0xE0, 0x200000, 0x20FFFF);
@@ -155,7 +157,7 @@ static void test_battery (void) {
     CHECK(genesis_header_has_save(file, sizeof(file), 1049088));
 }
 
-/** What the emulator does not play is only read, and 2 MB from 0x200000 is all that it reads. */
+/** What the emulator does not play is only read, and at least 2 MB from 0x200000 are read. */
 static void test_fill (void) {
     const uint32_t base = 0x200000;
     for (int round = 0; round < 12; round++) {
@@ -165,16 +167,16 @@ static void test_fill (void) {
         for (uint32_t i = 0; i < size; i++) {
             cart[base + i] = i * 7 + 1;                             // The game
         }
-        CHECK(cart_fill(base + size, base + GENESIS_MAX_SMD_SIZE, 0xFF));
+        CHECK(cart_fill(base + size, base + GENESIS_READ_SIZE, 0xFF));
         for (uint32_t i = 0; i < size; i++) {
             CHECK(cart[base + i] == (uint8_t)(i * 7 + 1));
         }
-        for (uint32_t i = size; i < GENESIS_MAX_SMD_SIZE; i++) {
+        for (uint32_t i = size; i < GENESIS_READ_SIZE; i++) {
             CHECK(cart[base + i] == 0xFF);
         }
         CHECK(cart[base - 1] == 0x5A && cart[0] == 0x5A);
         // Nothing behind the end, though the memory is written in pages
-        CHECK(cart[base + GENESIS_MAX_SMD_SIZE] == 0x5A && cart[base + 0x204000] == 0x5A);
+        CHECK(cart[base + GENESIS_READ_SIZE] == 0x5A && cart[base + 0x204000] == 0x5A);
     }
     CHECK(cart_fill(5, 5, 0xFF) && cart_fill(9, 5, 0xFF));
     // The note below the game replaces an old one and keeps the rest of its page

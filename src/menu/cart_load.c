@@ -632,7 +632,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
             emulated_file_offset = ((file_get_size(path_get(path)) & 0x3FF) == 0x200) ? 0x200 : 0;
             break;
         case CART_LOAD_EMU_TYPE_GENESIS:
-            // The emulator always reads 2 MB and a header of 512 bytes more. Nothing of the program before may stay behind a smaller game.
+            // The emulator reads at least 2 MB and a header of 512 bytes more. Nothing of the program before may stay behind a smaller game.
             genesis_size = (uint32_t)MAX(file_get_size(path_get(path)), 0);
             fill_start = emulated_rom_offset + genesis_size;
             break;
@@ -646,7 +646,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
     }
 
-    if (fill_start && !cart_fill(fill_start, emulated_rom_offset + GENESIS_MAX_SMD_SIZE, 0xFF)) {
+    if (fill_start && !cart_fill(fill_start, emulated_rom_offset + GENESIS_READ_SIZE, 0xFF)) {
         path_free(path);
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
     }

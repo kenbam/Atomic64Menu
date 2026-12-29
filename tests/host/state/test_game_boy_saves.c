@@ -391,13 +391,13 @@ static void test_any_order (void) {
     CHECK(own_starts > 50 && other_starts > 50 && restores > 20);
 }
 
-/** A Genesis game without a battery has no save: no type, no file, no folder, whatever the settings are. The emulator reads 2 MB, so what follows the game is filled. */
+/** A Genesis game without a battery has no save: no type, no file, no folder, whatever the settings are. The emulator reads at least 2 MB, so what follows the game is filled. */
 static void test_genesis (void) {
     CHECK(system("mkdir -p card/genesis") == 0);
     CHECK(system("find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name saves -o -name save_history \\) | sort > before_genesis.txt") == 0);
     uint8_t head[0x300] = { 0 };
     memcpy(&head[0x100], "SEGA MEGA DRIVE ", 16);
-    static const struct { const char *name; size_t size; } games[] = { { "A.md", 300000 }, { "B.gen", 2097152 }, { "C.smd", 2097664 }, { "D.bin", 4096 }, { "E.md", 801 } };
+    static const struct { const char *name; size_t size; } games[] = { { "A.md", 300000 }, { "B.gen", 2097152 }, { "C.smd", 2097664 }, { "D.bin", 4096 }, { "E.md", 801 }, { "G.md", 4194304 } };
     put_emulator("card/menu/emulators/atomic64genesis.z64", "Atomic64 Genesis");
     for (int place = 0; place < 2; place++) {
         menu.settings.use_saves_folder = place;
@@ -424,7 +424,7 @@ static void test_genesis (void) {
             open_save[0] = '\0';
             CHECK(cart_load_emulator(&menu, CART_LOAD_EMU_TYPE_GENESIS, NULL) == CART_LOAD_OK);
             CHECK(!memcmp(note, "GSIZ", 4) && ((uint32_t)note[4] << 24 | note[5] << 16 | note[6] << 8 | note[7]) == file_get_size(path));
-            CHECK(!open_save[0] && fills == 1 && fill_start == 0x200000 + games[i].size && fill_end == 0x200000 + GENESIS_MAX_SMD_SIZE);
+            CHECK(!open_save[0] && fills == 1 && fill_start == 0x200000 + games[i].size && fill_end == 0x200000 + GENESIS_READ_SIZE);
         }
     }
     // Nothing was created but the games, and an older save is not touched
@@ -448,7 +448,7 @@ static void test_genesis (void) {
     open_game("card/genesis/README.md");
     emulated_game_t game;
     CHECK(cart_load_read_emulated_game(&menu, &game) && game.genesis == GENESIS_NOT_A_GAME);
-    fill_file("card/genesis/F.md", 2097153, 3);
+    fill_file("card/genesis/F.md", 4194305, 3);
     f = fopen("card/genesis/F.md", "r+b");
     CHECK(f && fseek(f, 0x100, SEEK_SET) == 0 && fwrite("SEGA", 1, 4, f) == 4 && fclose(f) == 0);
     open_game("card/genesis/F.md");
