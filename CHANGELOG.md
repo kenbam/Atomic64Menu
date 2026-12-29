@@ -6,7 +6,7 @@
 	- Games of 3 and 4 MB play.
 	- Games with a battery save, such as Sonic The Hedgehog 3, Phantasy Star II and Shining Force.
 	- Water in the Sonic games and other changes of color in the middle of the picture look right.
-	- About 30 games that showed nothing, stopped or were much too dark now play, among them Shining Force, Street Fighter II', Mercs, Pac-Man 2 and the sports games of Electronic Arts.
+	- More than 20 games that showed nothing or stopped now play, among them Shining Force, NBA Jam, Mercs and Pac-Man 2. Sports games of Electronic Arts are no longer too dark.
 
 - **Better**
 	- NES games open the menu in the game: hold `R`, `Z` and `Start` for half a second, and choose Exit to menu. It needs an Expansion Pak.
