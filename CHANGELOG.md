@@ -14,6 +14,9 @@
 - **NES**
 	- The emulator is now called Atomic64 NES. It is based on Neon64 2.0 by Adam Gashlin. Your saves and the name of the file stay the same.
 	- Games no longer freeze after a few seconds on the Analogue 3D.
+	- Punch-Out!! (Golf Tournament) no longer stops after a few seconds. Kaijuu Monogatari, the Japanese Holy Diver and the Nantettatte!! Baseball cartridges with a small one in them play.
+	- Backgrounds and timers of Namco 163 games are right in more places.
+	- Old copies of MMC5 games save. Games with 32 KB of battery memory start, and say that they can't be saved yet.
 
 - **SNES**
 	- Mega Man X2 and X3 play. They need an Expansion Pak for their Cx4 chip.
