@@ -121,6 +121,40 @@ static void test_sizes (void) {
     CHECK(check("g.md", 5000000) == GENESIS_NOT_A_GAME);
 }
 
+static void put_battery (uint8_t kind, uint32_t from, uint32_t to) {
+    memcpy(&file[0x1B0], "RA", 2);
+    file[0x1B2] = kind;
+    file[0x1B3] = ' ';
+    for (int i = 0; i < 4; i++) {
+        file[0x1B4 + i] = from >> (24 - 8 * i);
+        file[0x1B8 + i] = to >> (24 - 8 * i);
+    }
+}
+
+static void test_battery (void) {
+    make_game(true, 0xFF0000, 0x200);
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    put_battery(0xF8, 0x200001, 0x203FFF);
+    CHECK(genesis_header_has_save(file, sizeof(file), 1048576) && genesis_header_has_save(file, sizeof(file), 2097152));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 3145728) && !genesis_header_has_save(file, 0x1BB, 1048576));
+    put_battery(0xE8, 0x200001, 0x200001);      // Serial memory
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    put_battery(0xE8, 0x200001, 0x203FFF);
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    put_battery(0xE0, 0x200000, 0x20FFFF);
+    CHECK(genesis_header_has_save(file, sizeof(file), 1048576));
+    put_battery(0xA0, 0x200000, 0x20FFFF);      // No battery
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    put_battery(0xF8, 0xFF0000, 0xFFFFFF);
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    file[0x1B0] = 'r';
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    make_smd();
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1049088));
+    memcpy(&file[0x2D8], "A \x20", 3);
+    CHECK(genesis_header_has_save(file, sizeof(file), 1049088));
+}
+
 /** What the emulator does not play is only read, and 2 MB from 0x200000 is all that it reads. */
 static void test_fill (void) {
     const uint32_t base = 0x200000;
@@ -157,6 +191,7 @@ int main (void) {
     test_vectors();
     test_smd();
     test_sizes();
+    test_battery();
     test_fill();
     return 0;
 }

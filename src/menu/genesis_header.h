@@ -15,7 +15,7 @@
 #define GENESIS_MAX_SIZE        (GENESIS_MAX_MB * 1048576)
 #define GENESIS_SIZE_NOTE       (0x200000 - 16) /**< Where cart_load writes "GSIZ" and the size of the file, right below the game. */
 #define GENESIS_MAX_SMD_SIZE    (GENESIS_MAX_SIZE + 512)
-#define GENESIS_START_BYTES     (0x290)         /**< How much of the start of a file genesis_header_check() needs. */
+#define GENESIS_START_BYTES     (0x2E0)         /**< How much of the start of a file the functions here need. */
 
 typedef enum {
     GENESIS_GAME,
@@ -38,7 +38,14 @@ bool genesis_header_has_extension (const char *path);
  */
 genesis_check_t genesis_header_check (const char *path, const uint8_t *start, size_t length, long long size);
 
-/** @brief The same for a file. One that can't be read is not a game. */
+/**
+ * @brief Whether the game has battery memory that the emulator keeps, by its header.
+ *
+ * It has to lie behind the game, so a game of more than 2 MB has none. The emulator decides the same way.
+ */
+bool genesis_header_has_save (const uint8_t *start, size_t length, long long size);
+
+/** @brief genesis_header_check() for a file. One that can't be read is not a game. */
 genesis_check_t genesis_header_check_file (const char *path);
 
 #endif

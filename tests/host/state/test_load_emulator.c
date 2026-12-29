@@ -30,7 +30,7 @@ typedef enum {
 } cart_load_emu_type_t;
 typedef enum { CART_LOAD_OK, CART_LOAD_ERR_EMU_NOT_FOUND } cart_load_err_t;
 typedef enum { PAK_OK } pak_err_t;
-typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; genesis_check_t genesis; } emulated_game_t;
+typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; genesis_check_t genesis; bool has_genesis_save; } emulated_game_t;
 typedef struct { int size; } game_save_t;
 typedef struct { int count; } save_history_t;
 typedef struct { void *image; } component_boxart_t;
@@ -91,9 +91,10 @@ static void search (void) { frame_searches++; now += search_ms; }
 
 static const char *missing_chip;
 static genesis_check_t genesis;
+static bool has_genesis_save;
 static bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
     search();
-    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there, .missing_chip = missing_chip, .genesis = genesis };
+    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there, .missing_chip = missing_chip, .genesis = genesis, .has_genesis_save = has_genesis_save };
     return is_there;
 }
 static bool file_is_missing (const char *path) { search(); return !is_there; }
@@ -332,6 +333,13 @@ int main (void) {
         frame();
         CHECK(was_loaded);
     }
+    has_genesis_save = true;
+    genesis = GENESIS_GAME;
+    open_page("game.md");
+    while (step != STEP_DONE) frame();
+    frame();
+    CHECK(can_start && strstr(shown, "wait 10 seconds"));
+    has_genesis_save = false;
     for (int look = 0; look < 2; look++) {
         has_look = look;
         genesis = GENESIS_TOO_LARGE;

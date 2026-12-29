@@ -154,6 +154,9 @@ static bool run_step (menu_t *menu) {
                     ? SAVED_HINT
                     : "To save, hold L and R and choose Save.\nAfter 5 seconds, " RESET_HINT;
             }
+            if (console->emulator == CART_LOAD_EMU_TYPE_GENESIS && game.has_genesis_save) {
+                save_hint = SAVED_HINT;
+            }
             break;
         case STEP_BOXART:
             // Each place is another search of a folder

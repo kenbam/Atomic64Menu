@@ -2,6 +2,11 @@
 
 ## Next version
 
+- **Genesis**
+	- Games with a battery save, such as Sonic The Hedgehog 3, Phantasy Star II and Shining Force.
+	- Water in the Sonic games and other changes of color in the middle of the picture look right.
+	- A fault is gone that stopped some games, among them Shining Force.
+
 - **Better**
 	- NES games open the menu in the game: hold `R`, `Z` and `Start` for half a second, and choose Exit to menu. It needs an Expansion Pak.
 	- **About this menu** says who made it and what is new in it, before the thanks.

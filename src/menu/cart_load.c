@@ -424,7 +424,7 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
     return err;
 }
 
-static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_type) {
+static flashcart_save_type_t get_emulator_save_type (menu_t *menu, cart_load_emu_type_t emu_type) {
     switch (emu_type) {
         // Neon64 v2 saves at 0x08010000, which banked SRAM doesn't map. v1.2 and v0.3 work with this type too.
         case CART_LOAD_EMU_TYPE_NES: return FLASHCART_SAVE_TYPE_SRAM_1MBIT;
@@ -434,6 +434,11 @@ static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_ty
         // TODO: Saves might be less problematic by using the FAKE type.
         case CART_LOAD_EMU_TYPE_GAMEBOY: return FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: return FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
+        case CART_LOAD_EMU_TYPE_GENESIS: {
+            // Most games have no battery
+            emulated_game_t game;
+            return cart_load_read_emulated_game(menu, &game) && game.has_genesis_save ? FLASHCART_SAVE_TYPE_SRAM_256KBIT : FLASHCART_SAVE_TYPE_NONE;
+        }
         default: return FLASHCART_SAVE_TYPE_NONE;
     }
 }
@@ -457,6 +462,7 @@ bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
         }
         if (game->id[0] && genesis_header_has_extension(path_get(menu->load.emulated_path))) {
             game->genesis = genesis_header_check(path_get(menu->load.emulated_path), start, length, info.st_size);
+            game->has_genesis_save = game->genesis == GENESIS_GAME && genesis_header_has_save(start, length, info.st_size);
         }
         fclose(f);
     }
@@ -475,7 +481,7 @@ path_t *cart_load_get_emulator_save_path (menu_t *menu, int player) {
 }
 
 bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, const emulated_game_t *game, game_save_t *save) {
-    flashcart_save_type_t type = get_emulator_save_type(emu_type);
+    flashcart_save_type_t type = get_emulator_save_type(menu, emu_type);
     if (type == FLASHCART_SAVE_TYPE_NONE || !game->id[0] || menu->load.emulator.is_unreadable) {
         return false;
     }
@@ -586,7 +592,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     }
 
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
-    flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
+    flashcart_save_type_t save_type = get_emulator_save_type(menu, emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
     uint32_t fill_start = 0;       // What follows the game is filled up to the size that the emulator reads, unless this is 0
@@ -695,7 +701,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
 
 void cart_load_stage_emulator_panel (menu_t *menu, cart_load_emu_type_t emu_type, bool enabled) {
     size_t rom_size = 0x200000 + (size_t)MAX(file_get_size(path_get(menu->load.emulated_path)), 0);
-    suspend_stage_emulator(rom_size, flashcart_get_save_size(get_emulator_save_type(emu_type)), enabled);
+    suspend_stage_emulator(rom_size, flashcart_get_save_size(get_emulator_save_type(menu, emu_type)), enabled);
 }
 
 /**

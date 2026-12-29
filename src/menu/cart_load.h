@@ -131,6 +131,7 @@ typedef struct {
     bool has_nes_battery;   /**< neon64 saves only if the header says so. */
     const char *missing_chip;   /**< In the cartridge of an SNES game, but not in sodium64. Or NULL. */
     genesis_check_t genesis;    /**< For a file with a name of Genesis games: whether it is one, see genesis_header.h. */
+    bool has_genesis_save;      /**< It has battery memory that the emulator keeps. */
 } emulated_game_t;
 
 /** @brief Read the start of the chosen game, with one search of its folder. Returns false if the file can't be opened. */

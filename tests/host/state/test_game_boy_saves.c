@@ -391,7 +391,7 @@ static void test_any_order (void) {
     CHECK(own_starts > 50 && other_starts > 50 && restores > 20);
 }
 
-/** A Genesis game has no save: no type, no file, no folder, whatever the settings are. The emulator reads 2 MB, so what follows the game is filled. */
+/** A Genesis game without a battery has no save: no type, no file, no folder, whatever the settings are. The emulator reads 2 MB, so what follows the game is filled. */
 static void test_genesis (void) {
     CHECK(system("mkdir -p card/genesis") == 0);
     CHECK(system("find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name saves -o -name save_history \\) | sort > before_genesis.txt") == 0);
@@ -429,6 +429,19 @@ static void test_genesis (void) {
     }
     // Nothing was created but the games, and an older save is not touched
     CHECK(system("find card \\( -name '*.sav' -o -name '*.atomic' -o -name '*.bak*' -o -name saves -o -name save_history \\) | sort > after_genesis.txt; cmp -s before_genesis.txt after_genesis.txt") == 0);
+    // One with a battery has a save of 32 KB
+    menu.settings.use_saves_folder = false;
+    fill_file("card/genesis/Battery.md", 300000, 3);
+    memset(head, 0, sizeof(head));
+    memcpy(&head[0x100], "SEGA MEGA DRIVE ", 16);
+    memcpy(&head[0x1B0], "RA\xF8 \x00\x20\x00\x01\x00\x20\x3F\xFF", 12);
+    FILE *b = fopen("card/genesis/Battery.md", "r+b");
+    CHECK(b && fwrite(head, 1, sizeof(head), b) == sizeof(head) && fclose(b) == 0);
+    open_game("card/genesis/Battery.md");
+    cart_load_choose_emulator(&menu, CART_LOAD_EMU_TYPE_GENESIS);
+    open_save[0] = '\0';
+    CHECK(cart_load_emulator(&menu, CART_LOAD_EMU_TYPE_GENESIS, NULL) == CART_LOAD_OK);
+    CHECK(!strcmp(open_save, "card/genesis/Battery.sav") && file_get_size(open_save) == 32768);
     // A text file with a name of games
     FILE *f = fopen("card/genesis/README.md", "wb");
     CHECK(f && fputs("# Title\n\nAbout SEGA games.\n", f) >= 0 && fclose(f) == 0);

@@ -48,6 +48,21 @@ genesis_check_t genesis_header_check (const char *path, const uint8_t *start, si
     return size > (smd ? GENESIS_MAX_SMD_SIZE : GENESIS_MAX_SIZE) ? GENESIS_TOO_LARGE : GENESIS_GAME;
 }
 
+bool genesis_header_has_save (const uint8_t *start, size_t length, long long size) {
+    if (is_smd(start, length)) {
+        // Only the odd bytes are here: of "RA", of the kind, and of the address 0x20....
+        const uint8_t *odd = start + 0x200 + 0x1B0 / 2;
+        return length >= 0x2DB && size <= 0x200200 && odd[0] == 'A' && odd[1] == ' ' && odd[2] == 0x20;
+    }
+    if (length < 0x1BC || memcmp(start + 0x1B0, "RA", 2) != 0) {
+        return false;
+    }
+    uint8_t kind = start[0x1B2];
+    uint32_t from = get_long(start + 0x1B4), to = get_long(start + 0x1B8);
+    bool is_serial = (kind & 0x18) == 0x08;
+    return (kind & 0x40) && !is_serial && from >= 0x200000 && from >= size && from < 0x400000 && to > from;
+}
+
 genesis_check_t genesis_header_check_file (const char *path) {
     uint8_t start[GENESIS_START_BYTES];
     FILE *f = fopen(path, "rb");
