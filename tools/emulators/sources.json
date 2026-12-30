@@ -1,6 +1,6 @@
 {
  "neon64v2": {
-  "url": "https://github.com/kenbam/Atomic64NES", "based on": ["https://github.com/hcs64/neon64v2"], "commit": "20cfca1841d1387e702f3b3fcd0c1225b66a601d", "date": "2026-12-29",
+  "url": "https://github.com/kenbam/Atomic64NES", "based on": ["https://github.com/hcs64/neon64v2"], "commit": "b0090cf7a88b423119995a81dd3080850227e42c", "date": "2026-12-29",
   "file": "neon64bu.rom", "title": "Atomic64 NES", "author": "Adam Gashlin (hcs), with the later work of kenbam", "license": "ISC", "text": "LICENSE.txt", "systems": "NES",
   "more texts": {"emu2413 by Mitsutaka Okazaki, for the table of instruments in the FM sound of Atomic64 NES": "docs/licenses/emu2413.txt"}
  },

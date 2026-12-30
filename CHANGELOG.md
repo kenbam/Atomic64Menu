@@ -1,5 +1,10 @@
 # Changelog
 
+## Next version
+
+- **NES**
+	- Games with 16 or 32 KB of battery memory save all of it. Romance of the Three Kingdoms II can be saved, and the Japanese Final Fantasy I & II keeps its two games apart. Saves you already have still load.
+
 ## 1.4.0
 
 - **Game Boy**
