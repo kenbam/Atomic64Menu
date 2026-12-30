@@ -19,12 +19,13 @@
   }
  },
  "atomic64genesis": {
-  "url": "https://github.com/kenbam/Atomic64Genesis", "commit": "c0903b4e11165b4191c43ff153483e32eb50d3c1", "date": "2026-12-30",
+  "url": "https://github.com/kenbam/Atomic64Genesis", "commit": "ea979d0d8cacb26ab9f50568b7d93693d68390e5", "date": "2026-12-30",
   "file": "atomic64genesis.z64", "title": "Atomic64 Genesis", "author": "kenbam", "license": "MIT", "text": "LICENSE", "systems": "Genesis",
   "more texts": {
    "m64k by Giovanni Bajo with changes by mike-r129, the 68000 in Atomic64 Genesis": "m64k/LICENSE",
    "N64-Z80 by mike-r129, the Z80 in Atomic64 Genesis": "z80/LICENSE",
-   "z80 by Nicolas Allemand, which N64-Z80 was made from, in Atomic64 Genesis": "z80/reference/z80.LICENSE"
+   "z80 by Nicolas Allemand, which N64-Z80 was made from, in Atomic64 Genesis": "z80/reference/z80.LICENSE",
+   "Firple by negset, the letters of the panel in Atomic64 Genesis": "n64/LICENSE-Firple"
   }
  },
  "atomic64gameboy": {

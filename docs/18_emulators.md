@@ -54,6 +54,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 ### Genesis
 - A work in progress. One game was played at length. Others may run slowly, look wrong or stop.
 - The stick or the D-pad moves. `A` is C, `B` is B, `Z`, `L` and `R` are A, and `Start` is Start. Three-button pads only.
+- Hold `Z`, `R` and `Start` for half a second to save where you are, or to go back there. There is one place, and it is gone when the console is off or you go back to the menu. The game's own saves stay as they are.
 - Games of up to 4 MB. The page of a larger game says so, and it doesn't start.
 - Games with a battery save by themselves. After you saved in the game, wait ten seconds before you press `RESET` or switch the console off. An `.smd` file of more than 2 MB doesn't save. Other formats do.
 - It is made for the SummerCart64. Other flashcarts are untested.

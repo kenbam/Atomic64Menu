@@ -3,6 +3,7 @@
 ## Next version
 
 - **Genesis**
+	- Hold Z, R and Start in a game to save where you are, and to go back there. It lasts until the console is off.
 	- Games of more than 2 MB save, such as Phantasy Star IV, Beyond Oasis and World Series Baseball.
 	- Sonic 3 & Knuckles in one file saves too.
 	- NBA Jam and NFL Quarterback Club save. NBA Jam Tournament Edition, NFL Quarterback Club, its '96 version and College Slam no longer refuse to start.
