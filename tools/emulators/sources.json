@@ -19,7 +19,7 @@
   }
  },
  "atomic64genesis": {
-  "url": "https://github.com/kenbam/Atomic64Genesis", "commit": "0844f300d9592835252e2695b68f175afa4b57a8", "date": "2026-12-30",
+  "url": "https://github.com/kenbam/Atomic64Genesis", "commit": "c0903b4e11165b4191c43ff153483e32eb50d3c1", "date": "2026-12-30",
   "file": "atomic64genesis.z64", "title": "Atomic64 Genesis", "author": "kenbam", "license": "MIT", "text": "LICENSE", "systems": "Genesis",
   "more texts": {
    "m64k by Giovanni Bajo with changes by mike-r129, the 68000 in Atomic64 Genesis": "m64k/LICENSE",
