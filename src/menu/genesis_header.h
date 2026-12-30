@@ -16,6 +16,8 @@
 #define GENESIS_SIZE_NOTE       (0x200000 - 16) /**< Where cart_load writes "GSIZ" and the size of the file, right below the game. */
 #define GENESIS_MAX_SMD_SIZE    (GENESIS_MAX_SIZE + 512)
 #define GENESIS_READ_SIZE       (0x200000 + 512)    /**< The emulator reads this much of a smaller game. What follows the game is filled. */
+#define GENESIS_UPPER_AT        (0x200000)      /**< Sonic 3 on top of Sonic & Knuckles has a second header here. */
+#define GENESIS_UPPER_BYTES     (0x200)
 #define GENESIS_START_BYTES     (0x2E0)         /**< How much of the start of a file the functions here need. */
 
 typedef enum {
@@ -42,9 +44,15 @@ genesis_check_t genesis_header_check (const char *path, const uint8_t *start, si
 /**
  * @brief Whether the game has battery memory that the emulator keeps, by its header.
  *
- * It has to lie behind the game, so a game of more than 2 MB has none. The emulator decides the same way.
+ * It lies behind the game, or in front of the ROM at 0x200000 in games of more than 2 MB. The emulator decides the same way.
+ *
+ * @param start The first 4 KB of the file.
+ * @param upper GENESIS_UPPER_BYTES from GENESIS_UPPER_AT if genesis_header_needs_upper(), otherwise NULL.
  */
-bool genesis_header_has_save (const uint8_t *start, size_t length, long long size);
+bool genesis_header_has_save (const uint8_t *start, size_t length, long long size, const uint8_t *upper);
+
+/** @brief Whether the answer of genesis_header_has_save() may be in the second header. */
+bool genesis_header_needs_upper (const uint8_t *start, size_t length, long long size);
 
 /** @brief genesis_header_check() for a file. One that can't be read is not a game. */
 genesis_check_t genesis_header_check_file (const char *path);

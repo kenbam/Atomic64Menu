@@ -133,28 +133,51 @@ static void put_battery (uint8_t kind, uint32_t from, uint32_t to) {
 
 static void test_battery (void) {
     make_game(true, 0xFF0000, 0x200);
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     put_battery(0xF8, 0x200001, 0x203FFF);
-    CHECK(genesis_header_has_save(file, sizeof(file), 1048576) && genesis_header_has_save(file, sizeof(file), 2097152));
-    CHECK(!genesis_header_has_save(file, sizeof(file), 3145728) && !genesis_header_has_save(file, 0x1BB, 1048576));
+    CHECK(genesis_header_has_save(file, sizeof(file), 1048576, NULL) && genesis_header_has_save(file, sizeof(file), 2097152, NULL));
+    CHECK(genesis_header_has_save(file, sizeof(file), 3145728, NULL) && !genesis_header_has_save(file, 0x1BB, 1048576, NULL));     // Phantasy Star IV
+    put_battery(0xF8, 0x210001, 0x213FFF);
+    CHECK(!genesis_header_has_save(file, sizeof(file), 3145728, NULL) && genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     put_battery(0xE8, 0x200001, 0x200001);      // Serial memory
-    CHECK(genesis_header_has_save(file, sizeof(file), 2097152) && !genesis_header_has_save(file, sizeof(file), 2097153));
+    CHECK(genesis_header_has_save(file, sizeof(file), 2097152, NULL) && genesis_header_has_save(file, sizeof(file), 3145728, NULL));
     put_battery(0xE8, 0x30D41, 0x30D41);        // Sports Talk Baseball
-    CHECK(genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     put_battery(0xE8, 0x200001, 0x203FFF);
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     put_battery(0xE0, 0x200000, 0x20FFFF);
-    CHECK(genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     put_battery(0xA0, 0x200000, 0x20FFFF);      // No battery
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     put_battery(0xF8, 0xFF0000, 0xFFFFFF);
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     file[0x1B0] = 'r';
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1048576, NULL));
     make_smd();
-    CHECK(!genesis_header_has_save(file, sizeof(file), 1049088));
+    CHECK(!genesis_header_has_save(file, sizeof(file), 1049088, NULL));
     memcpy(&file[0x2D8], "A \x20", 3);
-    CHECK(genesis_header_has_save(file, sizeof(file), 1049088));
+    CHECK(genesis_header_has_save(file, sizeof(file), 1049088, NULL));
+}
+
+static void test_battery_large (void) {
+    static uint8_t start[4096], upper[GENESIS_UPPER_BYTES];
+    static const uint8_t code[] = { 0x41, 0xF9, 0x00, 0x20, 0x00, 0x00, 0x43, 0xF9, 0x00, 0x20, 0x00, 0x01 };
+    const long long size = 3145728;
+    // Acclaim's code, with nothing in the header
+    memcpy(&start[0xAC4], code, sizeof(code));
+    CHECK(genesis_header_has_save(start, sizeof(start), size, NULL) && !genesis_header_has_save(start, sizeof(start), 2097152, NULL));
+    CHECK(!genesis_header_has_save(start, 0xAC4 + sizeof(code) - 1, size, NULL));
+    memset(start, 0, sizeof(start));
+    memcpy(&start[sizeof(start) - sizeof(code)], code, sizeof(code));
+    CHECK(genesis_header_has_save(start, sizeof(start), size, NULL));
+    // The second header, only if the first has none
+    memset(start, 0, sizeof(start));
+    make_game(true, 0xFF0000, 0x200);
+    put_battery(0xF8, 0x200001, 0x2003FF);
+    memcpy(upper, file, sizeof(upper));
+    CHECK(genesis_header_needs_upper(start, sizeof(start), 4194304) && !genesis_header_needs_upper(start, sizeof(start), 2097152) && !genesis_header_needs_upper(file, sizeof(file), 4194304));
+    CHECK(genesis_header_has_save(start, sizeof(start), 4194304, upper) && !genesis_header_has_save(start, sizeof(start), 4194304, NULL));
+    CHECK(!genesis_header_has_save(start, sizeof(start), 2097152, upper));
 }
 
 /** What the emulator does not play is only read, and at least 2 MB from 0x200000 are read. */
@@ -194,6 +217,7 @@ int main (void) {
     test_smd();
     test_sizes();
     test_battery();
+    test_battery_large();
     test_fill();
     return 0;
 }

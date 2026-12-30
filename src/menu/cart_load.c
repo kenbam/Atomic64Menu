@@ -462,7 +462,11 @@ bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
         }
         if (game->id[0] && genesis_header_has_extension(path_get(menu->load.emulated_path))) {
             game->genesis = genesis_header_check(path_get(menu->load.emulated_path), start, length, info.st_size);
-            game->has_genesis_save = game->genesis == GENESIS_GAME && genesis_header_has_save(start, length, info.st_size);
+            if (game->genesis == GENESIS_GAME) {
+                uint8_t upper[GENESIS_UPPER_BYTES];
+                bool has_upper = genesis_header_needs_upper(start, length, info.st_size) && fseek(f, GENESIS_UPPER_AT, SEEK_SET) == 0 && fread(upper, 1, sizeof(upper), f) == sizeof(upper);
+                game->has_genesis_save = genesis_header_has_save(start, length, info.st_size, has_upper ? upper : NULL);
+            }
         }
         fclose(f);
     }

@@ -48,23 +48,46 @@ genesis_check_t genesis_header_check (const char *path, const uint8_t *start, si
     return size > (smd ? GENESIS_MAX_SMD_SIZE : GENESIS_MAX_SIZE) ? GENESIS_TOO_LARGE : GENESIS_GAME;
 }
 
-bool genesis_header_has_save (const uint8_t *start, size_t length, long long size) {
+/** The code of Acclaim's large cartridges begins with LEA $200000,A0 and LEA $200001,A1. NBA Jam Tournament Edition has nothing in its header. */
+static bool has_acclaim_code (const uint8_t *start, size_t length) {
+    static const uint8_t code[] = { 0x41, 0xF9, 0x00, 0x20, 0x00, 0x00, 0x43, 0xF9, 0x00, 0x20, 0x00, 0x01 };
+    for (size_t i = 0x200; i + sizeof(code) <= length; i += 2) {
+        if (memcmp(start + i, code, sizeof(code)) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool genesis_header_needs_upper (const uint8_t *start, size_t length, long long size) {
+    return size >= GENESIS_UPPER_AT + GENESIS_UPPER_BYTES && !is_smd(start, length) && length >= 0x1BC && memcmp(start + 0x1B0, "RA", 2) != 0;
+}
+
+bool genesis_header_has_save (const uint8_t *start, size_t length, long long size, const uint8_t *upper) {
     if (is_smd(start, length)) {
         // Only the odd bytes are here: of "RA", of the kind, and of the address 0x20....
         const uint8_t *odd = start + 0x200 + 0x1B0 / 2;
         return length >= 0x2DB && size <= 0x200200 && odd[0] == 'A' && odd[1] == ' ' && odd[2] == 0x20;
     }
-    if (length < 0x1BC || memcmp(start + 0x1B0, "RA", 2) != 0) {
+    if (length < 0x1BC) {
         return false;
     }
-    uint8_t kind = start[0x1B2];
-    uint32_t from = get_long(start + 0x1B4), to = get_long(start + 0x1B8);
-    if (kind == 0xE8 && to == from) {
-        // Serial memory. Its address is always the same, whatever the header says
-        return size <= 0x200000;
+    bool is_large = size > 0x200000;
+    if (is_large && has_acclaim_code(start, length)) {
+        return true;
+    }
+    const uint8_t *header = upper && genesis_header_needs_upper(start, length, size) ? upper : start;
+    if (memcmp(header + 0x1B0, "RA", 2) != 0) {
+        return false;
+    }
+    uint8_t kind = header[0x1B2];
+    uint32_t from = get_long(header + 0x1B4), to = get_long(header + 0x1B8);
+    if (kind == 0xE8 && (is_large ? from >> 1 == 0x100000 : to == from)) {
+        // Serial memory. In smaller games its address is always the same, whatever the header says
+        return true;
     }
     bool is_serial = (kind & 0x18) == 0x08;
-    return (kind & 0x40) && !is_serial && from >= 0x200000 && from >= size && from < 0x400000 && to > from;
+    return (kind & 0x40) && !is_serial && from >= 0x200000 && (from >= size || from >> 16 == 0x20) && from < 0x400000 && to > from;
 }
 
 genesis_check_t genesis_header_check_file (const char *path) {
