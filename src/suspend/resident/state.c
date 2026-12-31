@@ -114,23 +114,24 @@ MORE static bool copy_in_cart (uint32_t from, uint32_t to, size_t size) {
     return true;
 }
 
-static void show_message (const char *line_1, const char *line_2, const char *line_3) {
+static void show_message (const char *title, const char *line_1, const char *line_2) {
     if (shows_message) {
-        screen_draw_text(1, line_1, false);
-        screen_draw_text(3, line_2, false);
-        screen_draw_text(4, line_3, false);
+        screen_text[SCREEN_ROWS - 1] = title;
+        screen_text[SCREEN_LINE_1] = line_1;
+        screen_text[SCREEN_LINE_2] = line_2;
+        screen_draw();
     }
 }
 
 /** The last message, before the game goes on. If there is no picture to draw on, the menu says it at its next start. */
-static void show_last_message (uint32_t failure, const char *line_1, const char *line_2, const char *line_3) {
+static void show_last_message (uint32_t failure, const char *title, const char *line_1, const char *line_2) {
     if (cart_set_writable(true)) {
         // Not tried yet, or there was less room next to the state
-        shows_message = shows_message || screen_open(false);
+        shows_message = shows_message || screen_open(false, SCREEN_ROWS - 1);
         cart_write(FAILURE_CART_ADDRESS, shows_message ? 0 : failure);
     }
     cart_set_writable(false);
-    show_message(line_1, line_2, line_3);
+    show_message(title, line_1, line_2);
     if (shows_message) {
         wait_ms(MESSAGE_MS);
         screen_close();
@@ -138,7 +139,7 @@ static void show_last_message (uint32_t failure, const char *line_1, const char 
 }
 
 static void show_not_now (void) {
-    show_last_message(FAILURE_NOT_SUSPENDED, "NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
+    show_last_message(FAILURE_NOT_SUSPENDED, "Not possible now", "The game goes on.", "Try again in a moment.");
 }
 
 static void show_cannot_go_on (void) {
@@ -147,7 +148,7 @@ static void show_cannot_go_on (void) {
         cart_write(PANEL_CART_ADDRESS + PANEL_CONFIG_OFFSET + offsetof(suspend_config_t, has_place), true);
     }
     cart_set_writable(false);
-    show_last_message(FAILURE_GOING_ON, "THE GAME CAN NOT GO ON.", "YOUR PLACE IS STILL IN", "THE OPTIONS OF THE GAME.");
+    show_last_message(FAILURE_GOING_ON, "Can't go on", "Your place is still in", "the options of the game.");
 }
 
 /** Adds up a part of the state. What is still the same in the memory of the console is compared with it. */
@@ -276,8 +277,8 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock, cons
         cart_write(STATE_CART(0), 0);
         // The menu only looks at it if it finds no state, for example after a reset in the middle
         cart_write(FAILURE_CART_ADDRESS, FAILURE_SUSPENDING);
-        shows_message = screen_open(true);
-        show_message("SUSPENDING THE GAME.", "KEEP THE POWER ON.", "");
+        shows_message = screen_open(true, SCREEN_ROWS - 1);
+        show_message("Suspending", "Keep the power on.", NULL);
         AUTO_NOTE(AUTO_SUSPENDS, suspend_tries, shows_message, true);
         AUTO_REACHED(1);
         if (!cart_is_saving() && cart_store(SCRATCH_ADDRESS, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
@@ -421,8 +422,8 @@ static void auto_say_went_on (void) {
 
 static void go_on (uint64_t *registers, clock_state_t *clock, sound_queue_t *sound) {
     bool stored = cart_set_writable(true) && cart_store(SCRATCH_ADDRESS, SCRATCH_CART_ADDRESS, SCRATCH_SIZE);
-    shows_message = stored && screen_open(false);
-    show_message("GOING ON WHERE YOU", "SUSPENDED THE GAME.", "");
+    shows_message = stored && screen_open(false, SCREEN_ROWS - 1);
+    show_message("Going on", "from where you suspended.", NULL);
     AUTO_NOTE(AUTO_GOES_ON, suspend_tries, stored, true);
     if (cart_set_writable(false) && stored) {
         if (load_more_code() && check_state()) {

@@ -22,11 +22,14 @@ SECTIONS {
         KEEP(*(.panel_start))
         *(.text .text.*)
         *(.rodata .rodata.*)
-        *(.data .data.* .sdata .sdata.*)
+        *(.data .data.*)
+        . = ALIGN(8);
+        _gp = .;
+        *(.sdata .sdata.* .srodata .srodata.*)
     }
     .panel_bss (NOLOAD) : {
         *(.bss .bss.* .sbss .sbss.* COMMON)
-        KEEP(*(.panel_stack))
+        stack_start = .;    /* What is left is the stack. tools/check_panel_stack.py says if it is enough. */
     }
     /DISCARD/ : { *(.MIPS.abiflags .reginfo .pdr .comment .gnu.attributes .mdebug.* .note.*) }
 }

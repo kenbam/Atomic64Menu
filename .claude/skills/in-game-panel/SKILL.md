@@ -39,7 +39,20 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 - `src/suspend/suspend.c` is the part in the menu. `tested_games.c` also lists the games that can't have the panel.
 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.
-See what is left with `mips64-elf-size -A build/resident/resident.elf`.
+See what is left with `mips64-elf-size -A build/resident/resident.elf`. The stack is the rest of the 8 KB. `tools/check_panel_stack.py` stops the build
+if the deepest calls need more. In December 2026 the panel needed 640 of 880 bytes and `state.c` 744 of 1311. With `PANEL_AUTO=1` it is
+640 of 640, so new code has to be made up for elsewhere.
+
+## How it looks
+
+`screen.c` draws glass, a light behind the selected row, and smooth letters. It looks like the panel of the Genesis player, so change both.
+
+- The glass is made from the picture in cartridge memory, never from what is on the screen.
+- It is twice as large in a picture with more than 500 pixels in a line or 400 lines. A picture with less room than 224x136 gets the second layout of `layouts`, with less room than 168x86 no panel.
+- The letters are in `letters.h`, made by `tools/make_panel_letters.py`. They stay in the cartridge at `LETTERS_CART_ADDRESS`, and the CPU reads them from there.
+- Rows have up to 20 letters, the small lines 26, from the space to `z`.
+- `tests/host/test_panel_screen.c` opens it in seven kinds of pictures and in each state, checks that it only draws where the picture is kept, and that all is the same after closing.
+  With a folder, and a picture of a game as PPM, it writes all states as pictures. That is much faster than the emulator for a change of the design.
 
 ## Emulators
 

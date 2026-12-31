@@ -39,6 +39,7 @@ typedef struct {
     uint8_t panel[PANEL_SIZE];
     uint8_t state[PANEL_SIZE];
     uint8_t state_more[STATE_MORE_SIZE];
+    uint8_t letters[LETTERS_MAX_SIZE];
 } panel_file_t;
 
 static panel_file_t *panel_file;    // Stays until the game starts, for suspend_install()
@@ -135,6 +136,7 @@ void suspend_stage (size_t rom_size, size_t save_size, suspend_support_t support
     pi_dma_write_data(panel_file->panel, (void *) (PANEL_CART_ADDRESS), PANEL_SIZE);
     pi_dma_write_data(panel_file->state, (void *) (STATE_CODE_CART_ADDRESS), PANEL_SIZE);
     pi_dma_write_data(panel_file->state_more, (void *) (STATE_MORE_CART_ADDRESS), STATE_MORE_SIZE);
+    pi_dma_write_data(panel_file->letters, (void *) (LETTERS_CART_ADDRESS), LETTERS_MAX_SIZE);
     for (size_t i = 0; i < sizeof(config) / sizeof(uint32_t); i++) {
         uint32_t offset = PANEL_CONFIG_OFFSET + i * sizeof(uint32_t);
         io_write(PANEL_CART_ADDRESS + offset, ((const uint32_t *) (&config))[i]);

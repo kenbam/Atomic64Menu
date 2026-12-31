@@ -38,6 +38,11 @@ static inline void wait_ms (uint32_t ms) {
     while (!timed_out(start, ms));
 }
 
+/** @brief Like cpu_io_write() in boot_io.h, for the memory of the console only. */
+static inline void cpu_io_write_16 (uint32_t address, uint16_t value) {
+    *(volatile uint16_t *) (UNCACHED_ADDRESS(address)) = value;
+}
+
 /** @brief The clock of the game while it stands still. */
 typedef struct {
     uint32_t count;

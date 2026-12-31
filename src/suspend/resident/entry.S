@@ -5,7 +5,6 @@
 
 /* Half a second. Emulators read the buttons once per frame. */
 #define HOLD_READS              30
-#define STACK_SIZE              0x600
 #define FRAME_SIZE              0x110
 #define SAVED(index)            (0x10 + (index) * 8)
 
@@ -62,6 +61,8 @@ close_transfers:
     sd $t0, SAVED(8)($k0)
     sd $t1, SAVED(9)($k0)
     addiu $a0, $k0, SAVED(0)
+    lui $gp, %hi(_gp)
+    addiu $gp, $gp, %lo(_gp)
     jal panel_main
     move $sp, $k0
 
@@ -78,7 +79,6 @@ close_transfers:
     addiu $t0, $t0, %lo(overlay_cart_uncached + CLOSE_OFFSET)
 
 
-.section .panel_stack, "aw", %nobits
-    .balign 16
-    .space STACK_SIZE
-stack_end:
+.global stack_end, stack_frame
+.equ stack_end, PANEL_ADDRESS + PANEL_SIZE
+.equ stack_frame, FRAME_SIZE

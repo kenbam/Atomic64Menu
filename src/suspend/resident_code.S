@@ -1,6 +1,7 @@
 # The pieces made by resident.ld
 
 #include "resident/layout.h"
+#define LETTER_WORDS(...) .word __VA_ARGS__
 
 .macro piece name, file, size
     .balign 16
@@ -19,3 +20,7 @@
     piece suspend_panel, "resident.panel", PANEL_SIZE
     piece suspend_state, "state.panel", PANEL_SIZE
     piece suspend_state_more, "state.more", STATE_MORE_SIZE
+    .balign 16
+suspend_letters:
+#include "resident/letters.h"
+    .org suspend_letters + LETTERS_MAX_SIZE

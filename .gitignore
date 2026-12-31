@@ -32,7 +32,9 @@
 !/tools/pictures/
 !/tools/check_handlers.py
 !/tools/check_panel_registers.py
+!/tools/check_panel_stack.py
 !/tools/check_panel_transfers.py
+!/tools/make_panel_letters.py
 !/tools/check_hot_code.py
 !/tools/check_rdk.sh
 /tools/sc64/*

@@ -1,7 +1,7 @@
 [Back to the index](./00_index.md)
 # Back to the menu from a game
 
-Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
+Hold `R`, `Z` and `Start` for half a second in a running game. A panel of dark glass opens over the picture:
 
 - **Continue** goes on with the game. `B` does the same.
 - **Suspend** keeps your place, so that you can switch the console off. In most games it is experimental, see below.

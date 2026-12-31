@@ -18,6 +18,7 @@ The in-game-panel skill says where everything is.
   Never change a word listed in `src/boot/ipl3_words.h`, games check them. Both handlers end with `check_ipl3_words`.
   Before the guard reads or writes a variable in low memory, it has to know that the game didn't put something of its own there.
   Every way to the panel or to `state.c` waits for the RSP and RDP before it borrows memory, also the one that only shows a message.
+- **Drawing.** `screen.c` only writes to what `cart_store` kept before, and `screen_open` draws nothing if it returns false. It reads whole words from the cartridge, and only while no transfer runs.
 - **Forbidden.** Writing to the SD card or to the save, the flash memory of the SC64, firmware updates, USB.
 - **Saving.** Games save in many steps. The panel only opens when the SC64 reports nothing left to write, and never when it
   doesn't answer. Before it leaves, it asks again, and checks the SD card: without a card the SC64 also reports nothing left.

@@ -2,6 +2,9 @@
 
 ## Next version
 
+- **Menu in the game**
+	- The panel over a running game is dark glass now, with larger and smoother letters, and a light that moves to the selected row.
+
 - **Genesis**
 	- Hold Z, R and Start in a game to save where you are, and to go back there. It lasts until the console is off.
 	- Games of more than 2 MB save, such as Phantasy Star IV, Beyond Oasis and World Series Baseball.
