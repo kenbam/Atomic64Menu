@@ -49,15 +49,13 @@ uint32_t panel_buttons(uint32_t real_buttons);
 void note(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
 uint32_t picture(void);
 void opened(void);
-void sum_memory(void);
-void sum_rest(void);
+static void sum_memory(void);
+static void sum_rest(void);
 // In auto_entry.S. They call the functions above.
 uint32_t panel_buttons_own_stack(uint32_t real_buttons);
 void note_own_stack(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
 uint32_t picture_own_stack(void);
 void opened_own_stack(void);
-void sum_memory_own_stack(void);
-void sum_rest_own_stack(void);
 
 __attribute__((section(".auto_start"))) auto_ram_t auto_ram = {
     .magic = AUTO_RAM_MAGIC,
@@ -66,8 +64,8 @@ __attribute__((section(".auto_start"))) auto_ram_t auto_ram = {
     .note = note_own_stack,
     .picture = picture_own_stack,
     .opened = opened_own_stack,
-    .sum_memory = sum_memory_own_stack,
-    .sum_rest = sum_rest_own_stack,
+    .sum_memory = sum_memory,
+    .sum_rest = sum_rest,
 };
 
 
@@ -415,7 +413,7 @@ static void store_sum (uint32_t number, state_checksum_t sum) {
 }
 
 /** The SC64 has to be writable. Of the memory as the CPU sees it, without the variables of the exception handler and without what sum_rest() adds. */
-void sum_memory (void) {
+static void sum_memory (void) {
     for (uint32_t i = 0; i < AUTO_SUMS - 2; i++) {
         state_checksum_t sum = { 0, 0 };
         uint32_t start = 0x80000000 + i * AUTO_SUM_SIZE, end = start + AUTO_SUM_SIZE;
@@ -429,7 +427,7 @@ void sum_memory (void) {
 }
 
 /** SCRATCH_ADDRESS, and what comes back to PANEL_ADDRESS from the buffer of the SC64 when the panel closes. */
-void sum_rest (void) {
+static void sum_rest (void) {
     state_checksum_t scratch = { 0, 0 }, panel = { 0, 0 };
     state_checksum_add(&scratch, (const uint32_t *) (SCRATCH_ADDRESS), SCRATCH_SIZE);
     for (uint32_t offset = 0; offset < PANEL_SIZE; offset += sizeof(uint32_t)) {

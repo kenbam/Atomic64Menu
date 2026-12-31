@@ -37,8 +37,8 @@ auto_entry:
     jr $k1
     lui $k0, 0x8000
 
-# The stack of the panel is too small for these
-.irp function, panel_buttons, note, picture, opened, sum_memory, sum_rest
+# The stack of the panel is too small for these. The sums stay there, or they would add up their own stack.
+.irp function, panel_buttons, note, picture, opened
 .global \function\()_own_stack
 \function\()_own_stack:
     lui $t0, %hi(saved)

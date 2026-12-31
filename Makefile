@@ -572,8 +572,8 @@ endif
 AUTO_FLAGS = -DPANEL_AUTO -DAUTO_FAULT=$(or $(AUTO_FAULT),0)
 N64_CFLAGS += $(AUTO_FLAGS)
 RESIDENT_FLAGS += $(AUTO_FLAGS)
-# The code of the test has its own stack
-STACK_FLAGS = --calls 0
+# sum_memory() and sum_rest() in auto_ram.c, all else has its own stack
+STACK_FLAGS = --calls 128
 OBJS += $(BUILD_DIR)/suspend/auto/panel_auto.o $(BUILD_DIR)/suspend/auto/auto_blob.o
 AUTO_OBJS = $(call resident_objs,suspend/auto/auto_entry.S suspend/auto/auto_ram.c suspend/resident/cart.c)
 DEPS += $(AUTO_OBJS:.o=.d)
