@@ -271,8 +271,14 @@ bool screen_move_light (int row) {
         way = (way * 5 >> 4) * HALVES;
     }
     screen.light += way;
-    // In a large picture the edge has a line of pixels more
-    draw_part((way > 0) ? from : screen.light, ((way > 0) ? screen.light : from) + layout->light_height * HALVES + 1 - screen.shift_y);
+    // First the new place, so that the light is always somewhere. The edge can have a line of pixels more.
+    int height = layout->light_height * HALVES + 1;
+    draw_part(screen.light, screen.light + height);
+    if (way > 0) {
+        draw_part(from, screen.light);
+    } else {
+        draw_part(screen.light + height - 1, from + height);
+    }
     return false;
 }
 

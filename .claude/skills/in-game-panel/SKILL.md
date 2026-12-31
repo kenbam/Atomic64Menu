@@ -40,8 +40,8 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.
 See what is left with `mips64-elf-size -A build/resident/resident.elf`. The stack is the rest of the 8 KB. `tools/check_panel_stack.py` stops the build
-if the deepest calls need more. In December 2026 the panel needed 640 of 880 bytes and `state.c` 744 of 1311. With `PANEL_AUTO=1` it is
-640 of 640, so new code has to be made up for elsewhere.
+if the deepest calls need more. In December 2026 the panel needed 640 of 896 bytes and `state.c` 744 of 1359. With `PANEL_AUTO=1` it is
+640 of 688, so little is left for new code.
 
 ## How it looks
 
