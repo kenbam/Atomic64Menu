@@ -151,6 +151,8 @@ SRCS = \
 	menu/native_image.c \
 	menu/own_background.c \
 	menu/path.c \
+	menu/crash_dump.c \
+	menu/crash_dump_wrap.S \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
 	menu/pad.c \
@@ -632,6 +634,10 @@ $(FILESYSTEM_DIR)/in_game_panel.bin: $(BUILD_DIR)/suspend/resident_code.o
 
 # src/flashcart/sector_cache.c and flashcart.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
+ifneq ($(findstring FEATURE_CRASH_DUMP,$(FLAGS)),)
+$(BUILD_DIR)/menu/crash_dump_wrap.o: N64_ASFLAGS += -DFEATURE_CRASH_DUMP
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=debug_assert_func_f --wrap=__rsp_crash
+endif
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
 # Newlib has a second printf without floating point numbers. The full one does both, which saves 12 KB.
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --defsym=_vfiprintf_r=_vfprintf_r --defsym=_svfiprintf_r=_svfprintf_r

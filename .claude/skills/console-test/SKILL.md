@@ -99,6 +99,19 @@ registers of the RSP and the RDP. If the main loops go on, the menu runs. If onl
 and interrupts still work. `FLAGS="-DNDEBUG -DFEATURE_HEARTBEAT"` adds only the heartbeat to a release build.
 It stops when a game is loaded, because the memory belongs to the game then.
 
+## After a crash
+
+A menu built with `FLAGS="-DNDEBUG -DFEATURE_CRASH_DUMP"` copies the whole memory of the console into the SC64 before the crash screen appears. Read it while
+that screen is on, because the next menu puts covers there:
+
+    tools/console/crash_dump.py read crash.bin
+    NM=mips64-elf-nm tools/console/crash_dump.py show crash.bin menu.elf
+
+It needs the `menu.elf` of exactly this build, so keep that when you install one. The copy has settings and file names from the card: never publish it.
+
+The script steps of a test build press buttons behind `pad.c`. The timer there, which reads the controllers inside other work, then sees no change at all.
+To test it, add the presses in `note_change()`.
+
 ## Rules
 
 - `console.py` marks the ROM, and a test build then drops all writes to the card and to the settings of the SC64, refuses to write to a Controller Pak,

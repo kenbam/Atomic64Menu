@@ -35,6 +35,7 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "crash_dump.h"
 #include "heartbeat.h"
 #include "pad.h"
 #include "perf_trace.h"
@@ -187,6 +188,7 @@ static void menu_init (boot_params_t *boot_params) {
     menu->tab = MENU_MODE_BROWSER;
 
     menu->flashcart_err = flashcart_init(&menu->storage_prefix);
+    crash_dump_init();
     menu->fault = menu->flashcart_err;
     if (menu->fault != FLASHCART_OK) {
         menu->next_mode = MENU_MODE_FAULT;
