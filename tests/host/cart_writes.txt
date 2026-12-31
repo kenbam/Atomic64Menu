@@ -9,6 +9,8 @@ src/flashcart/flashcart_utils.c
 src/menu/heartbeat.c
 # One fixed address in front of it
 src/menu/remote.c
+# One fixed place in front of it, checked by the compiler, and only after a crash
+src/menu/crash_dump.c
 # The suspended game itself, and what the panel gets when a game starts
 src/suspend/state_file.c
 src/suspend/suspend.c
