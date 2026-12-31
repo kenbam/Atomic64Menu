@@ -85,6 +85,10 @@ void suspended_game_use_folder (const char *path) {
     snprintf(places, sizeof(places), "%s", path);
 }
 
+const char *suspended_game_get_folder (void) {
+    return places;
+}
+
 state_origin_t suspended_game_get_origin (size_t rom_size) {
     state_origin_t origin = { .rom_file = state_file_describe_rom(rom_size) };
     strcpy(origin.places, places);

@@ -50,7 +50,7 @@ static int tab_count, tab_selected;
 static spring_t tab_x, tab_width;
 
 typedef struct {
-    char key[12];
+    char key[16];
     char text[ACTION_CHARS];
     bool is_off;
     uint8_t order;

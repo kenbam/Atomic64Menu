@@ -1,4 +1,5 @@
 #include "../cart_load.h"
+#include "../emulator_place.h"
 #include "../favorites.h"
 #include "../game_name.h"
 #include "../game_type.h"
@@ -25,6 +26,7 @@
 
 #define RESET_HINT      "RESET brings you back here."
 #define SAVED_HINT      "After a save, wait 10 seconds.\nThen " RESET_HINT
+#define SHORT_SAVED_HINT "After a save, wait 10 seconds, then RESET."     // With a place there is less room
 #define GAME_BOY_HINT   "Press Save, then wait 10 seconds.\n" RESET_HINT
 
 typedef struct {
@@ -40,7 +42,7 @@ typedef struct {
 #define GENESIS_MB_TEXT_(n) #n
 #define GENESIS_MB_TEXT_EXPAND(n) GENESIS_MB_TEXT_(n)
 #define GENESIS_MB_TEXT GENESIS_MB_TEXT_EXPAND(GENESIS_MAX_MB)
-#define GENESIS_KEYS    "Stick/D-pad: Move\nA: Button C  B: Button B\nZ, L, R: Button A\nStart: Start"
+#define GENESIS_KEYS    "Stick/D-pad: Move\nA: Button C  B: Button B\nZ, L, R: Button A\nStart: Start\nZ + R + Start: Save here"
 
 #define NES_KEYS        "Z: Select\nL + R: Emulator menu"
 #define NES_PANEL_KEYS  NES_KEYS "\nR + Z + Start: Exit"
@@ -70,6 +72,7 @@ typedef enum {
     STEP_BOXART,
     STEP_SAVES,
     STEP_OLDER_SAVES,
+    STEP_PLACE,
     STEP_DONE,
 } step_t;
 
@@ -82,10 +85,14 @@ static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool saves;               // The emulator
 static bool has_older_saves;
+static emulator_place_t place;          // Where the emulator goes on
+static bool goes_on;                    // The game that loads does
 static const char *save_hint;
 static const char *keys;                // NULL until the emulator is known
 static const char *one_of_two;          // The emulator, if the card has another one with other saves
 static int button_selected;             // On the page of a look
+static enum { BUTTON_CONTINUE, BUTTON_START, BUTTON_OLDER_SAVES } buttons[3];
+static int button_count;
 static char played[96];
 static bool was_played;
 static char problem[160];               // What is missing, or empty
@@ -101,6 +108,10 @@ static void write_played (menu_t *menu, const char *path) {
         time_text_duration(entry->total_seconds, total, sizeof(total));
         snprintf(played + strlen(played), sizeof(played) - strlen(played), ", %s", total);
     }
+}
+
+static bool can_keep_place (void) {
+    return console->emulator == CART_LOAD_EMU_TYPE_GENESIS;
 }
 
 /** Without an Expansion Pak there is no room for it. */
@@ -172,6 +183,16 @@ static bool run_step (menu_t *menu) {
             has_older_saves = saves && save_history_list(&game_save, &history);
             break;
         }
+        case STEP_PLACE:
+            if (can_keep_place()) {
+                place = emulator_place_find(game.id);
+                // Its button comes in front of the others
+                button_selected += place.found && button_selected > 0;
+                if (place.found && strcmp(save_hint, SAVED_HINT) == 0) {
+                    save_hint = SHORT_SAVED_HINT;
+                }
+            }
+            break;
         case STEP_DONE:
             break;
     }
@@ -212,14 +233,23 @@ static void open_take_save (menu_t *menu, void *arg) {
     take_save_open(menu, cart_load_get_emulator_save_path, &game_save, title, MENU_MODE_LOAD_EMULATOR);
 }
 
+static void start (menu_t *menu, void *arg) {
+    goes_on = false;
+    menu->load_pending.emulator_file = true;
+}
+
 static component_context_menu_t options_menu = { .row_selected = -1, .list = {
     { .action = toggle_favorite },
-    [3] = COMPONENT_CONTEXT_MENU_LIST_END,
+    [4] = COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static void open_options (menu_t *menu) {
     options_menu.list[0].text = favorites_has(menu, path_get(menu->load.emulated_path)) ? "Remove from favorites" : "Add to favorites";
     int row = 1;
+    if (place.found && can_start && !look_is_active()) {
+        options_menu.list[row].text = "Start from the beginning";
+        options_menu.list[row++].action = start;
+    }
     if (has_older_saves && !look_is_active()) {
         options_menu.list[row].text = "Older saves";
         options_menu.list[row++].action = open_older_saves;
@@ -234,6 +264,33 @@ static void open_options (menu_t *menu) {
     sound_play_effect(SFX_SETTING);
 }
 
+/** What the page of a look has now. */
+static void find_buttons (void) {
+    button_count = 0;
+    if (place.found && can_start) {
+        buttons[button_count++] = BUTTON_CONTINUE;
+    }
+    if (can_start || step <= STEP_PROBLEM) {
+        buttons[button_count++] = BUTTON_START;
+    }
+    if (has_older_saves) {
+        buttons[button_count++] = BUTTON_OLDER_SAVES;
+    }
+    button_selected = MAX(MIN(button_selected, button_count - 1), 0);
+}
+
+static void format_place (char *out, size_t size) {
+    out[0] = '\0';
+    if (place.found) {
+        char date[32] = "";
+        struct tm tm;
+        if (place.when) {
+            time_text_date(localtime_r(&place.when, &tm), false, date, sizeof(date));
+        }
+        snprintf(out, size, "Saved%s%s", date[0] ? " " : " place", date);
+    }
+}
+
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_menu)) {
         return;
@@ -244,21 +301,23 @@ static void process (menu_t *menu) {
     }
 
     bool is_page = look_is_active();
+    find_buttons();
     if (is_page && (menu->actions.go_up || menu->actions.go_down)) {
-        int selected = menu->actions.go_down && has_older_saves && can_start;
-        if (selected != button_selected) {
+        int selected = button_selected + (menu->actions.go_down ? 1 : -1);
+        if (selected >= 0 && selected < button_count) {
             button_selected = selected;
             sound_play_effect(SFX_CURSOR);
         }
     }
 
-    if (menu->actions.enter && is_page && has_older_saves && (button_selected == 1 || !can_start)) {
+    if (menu->actions.enter && is_page && button_count > 0 && buttons[button_selected] == BUTTON_OLDER_SAVES) {
         sound_play_effect(SFX_ENTER);
         open_older_saves(menu, NULL);
     } else if (menu->actions.enter && !can_start) {
         sound_play_effect(SFX_ERROR);
     } else if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
+        goes_on = place.found && !(is_page && button_count > 0 && buttons[button_selected] == BUTTON_START);
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
@@ -286,14 +345,18 @@ static void draw_page (menu_t *menu) {
         snprintf(player, sizeof(player), "Playing as %s", players_shown_name());
     }
     bool shows_play = can_start || step <= STEP_PROBLEM;
-    const char *buttons[2];
-    int count = 0;
-    if (shows_play) {
-        buttons[count++] = game.missing_chip ? "Start anyway" : "Play";
+    find_buttons();
+    const char *names[] = {
+        [BUTTON_CONTINUE] = "Continue",
+        [BUTTON_START] = place.found ? "Start from the beginning" : game.missing_chip ? "Start anyway" : "Play",
+        [BUTTON_OLDER_SAVES] = "Older saves",
+    };
+    const char *texts[sizeof(buttons) / sizeof(buttons[0])];
+    for (int i = 0; i < button_count; i++) {
+        texts[i] = names[buttons[i]];
     }
-    if (has_older_saves) {
-        buttons[count++] = "Older saves";
-    }
+    char kept[48];
+    format_place(kept, sizeof(kept));
     look_draw_game(&(look_game_t) {
         .game = -1,
         .is_emulated = true,
@@ -307,11 +370,12 @@ static void draw_page (menu_t *menu) {
         .text = text,
         .cartridge = made_for->cartridge,
         .art = boxart ? boxart->image : NULL,
-        .buttons = buttons,
-        .button_count = count,
-        .button_selected = MIN(button_selected, count - 1),
+        .place = shows_play ? kept : NULL,
+        .buttons = texts,
+        .button_count = button_count,
+        .button_selected = button_selected,
     });
-    look_draw_actions(count ? "A: Choose|B: Back" : "B: Back");
+    look_draw_actions(button_count ? "A: Choose|B: Back" : "B: Back");
     look_draw_actions("R: Options");
 }
 
@@ -345,12 +409,13 @@ static void format_keys (const char *keys, char *text, size_t size) {
 /** Classic */
 static void draw_text (menu_t *menu) {
     const char *player = players_shown_name();
-    char buttons[256] = "", emulator[96] = "";
+    char keys_text[256] = "", emulator[96] = "", kept[48];
+    format_place(kept, sizeof(kept));
     if (get_save_hint()[0] && one_of_two) {
         snprintf(emulator, sizeof(emulator), "\n\nPlays in %s.\nEach emulator has its own saves.", one_of_two);
     }
     if (can_start && keys) {
-        format_keys(keys, buttons, sizeof(buttons));
+        format_keys(keys, keys_text, sizeof(keys_text));
     }
     ui_components_layout_draw();
     ui_components_title_draw(title);
@@ -359,11 +424,11 @@ static void draw_text (menu_t *menu) {
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "%s game\n%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s%s",
+        "%s game\n%s%s%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s%s",
         made_for->name, played, player ? "\nPlaying as " : "", player ? player : "",
-        favorites_has(menu, path_get(menu->load.emulated_path)) ? "\nOne of your favorites" : "",
-        can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", buttons[0] ? "Buttons\n" : "", buttons,
-        STL_YELLOW, buttons[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
+        favorites_has(menu, path_get(menu->load.emulated_path)) ? "\nOne of your favorites" : "", kept[0] ? "\n" : "", kept,
+        can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", keys_text[0] ? "Buttons\n" : "", keys_text,
+        STL_YELLOW, keys_text[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
         STL_DEFAULT, get_save_hint(), emulator
     );
     if (boxart) {
@@ -377,7 +442,7 @@ static void draw_text (menu_t *menu) {
         ALIGN_LEFT, VALIGN_TOP,
         "^%02XA: %s\n"
         "^%02XB: Back",
-        can_start || step <= STEP_PROBLEM ? STL_DEFAULT : STL_GRAY, game.missing_chip ? "Start anyway" : "Play", STL_DEFAULT
+        can_start || step <= STEP_PROBLEM ? STL_DEFAULT : STL_GRAY, place.found ? "Continue" : game.missing_chip ? "Start anyway" : "Play", STL_DEFAULT
     );
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
 }
@@ -442,6 +507,13 @@ static void load (menu_t *menu) {
         return;
     }
 
+    if (can_keep_place() && !emulator_place_stage(game.id, goes_on, menu->current_time) && goes_on) {
+        sector_cache_on_access(NULL);
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+        menu_show_error(menu, "Your place can't be read.\n\nThe SD card may be damaged. Start the game from the beginning to play anyway.");
+        return;
+    }
+
     if (!launch_record(menu, menu->load.emulated_path, NULL, BOOKKEEPING_TYPE_EMULATED)) {
         sector_cache_on_access(NULL);
         flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
@@ -466,7 +538,8 @@ static void deinit (void) {
 void view_load_emulator_init (menu_t *menu) {
     options_menu.row_selected = -1;
     menu->load_pending.emulator_file = false;
-    saves = has_older_saves = false;
+    saves = has_older_saves = goes_on = false;
+    place = (emulator_place_t) { 0 };
     button_selected = 0;
     problem[0] = '\0';
     can_start = false;

@@ -191,6 +191,9 @@ run_states() {
     compile_with_format test_place_of_player -DSTATE_MEMORY_SIZE=0x10000 -I src/libs -Wno-unused-function
     "$out/test_place_of_player"
     echo "ok test_place_of_player"
+    compile_with_format test_emulator_place -Wno-unused-function
+    "$out/test_emulator_place"
+    echo "ok test_emulator_place"
 }
 
 run_tools() {

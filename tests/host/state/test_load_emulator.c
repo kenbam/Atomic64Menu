@@ -6,6 +6,7 @@
 
 /* The page is built with a menu and a card that have only what it uses. */
 #define CART_LOAD_H__
+#define EMULATOR_PLACE_H__
 #define FAVORITES_H__
 #define GAME_NAME_H__
 #define LAUNCH_RECORD_H__
@@ -32,6 +33,7 @@ typedef enum { CART_LOAD_OK, CART_LOAD_ERR_EMU_NOT_FOUND } cart_load_err_t;
 typedef enum { PAK_OK } pak_err_t;
 typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; genesis_check_t genesis; bool has_genesis_save; } emulated_game_t;
 typedef struct { int size; } game_save_t;
+typedef struct { bool found; time_t when; } emulator_place_t;
 typedef struct { int count; } save_history_t;
 typedef struct { void *image; } component_boxart_t;
 typedef struct { int64_t last_played; uint32_t total_seconds; } playtime_entry_t;
@@ -56,7 +58,7 @@ typedef struct {
 typedef struct { int x0, y0, x1, y1; } area_t;
 typedef struct {
     int game;
-    const char *title, *genre, *played, *chosen, *problem, *keys, *text;
+    const char *title, *genre, *played, *chosen, *problem, *keys, *text, *place;
     bool is_favorite, is_emulated;
     cartridge_t cartridge;
     void *art;
@@ -85,7 +87,7 @@ static int rows;
 static component_boxart_t picture;
 static bool has_look, was_older;
 static look_game_t page;
-static char page_text[200], first_button[20];
+static char page_text[200], first_button[20], page_place[48];
 
 static void search (void) { frame_searches++; now += search_ms; }
 
@@ -98,6 +100,7 @@ static bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
     return is_there;
 }
 static bool file_is_missing (const char *path) { search(); return !is_there; }
+static bool goes_on;
 static bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t type, char *text, size_t size) {
     search();
     if (!has_emulator) {
@@ -119,8 +122,13 @@ static component_boxart_t *ui_components_boxart_init_file (const char *prefix, c
     search();
     return places == picture_place ? &picture : NULL;
 }
+static bool loaded_goes_on, has_place;
+static emulator_place_t emulator_place_find (const char *id) { search(); return (emulator_place_t) { has_place, 1 }; }
+#define emulator_place_stage(...)               (true)
+#define time_text_date(when, year, out, size)   snprintf(out, size, "DATE")
 static cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t type, void (*progress) (float)) {
     was_loaded = true;
+    loaded_goes_on = goes_on;
     return CART_LOAD_ERR_EMU_NOT_FOUND;
 }
 static void menu_show_error (menu_t *menu, char *text) { menu->next_mode = MENU_MODE_ERROR; }
@@ -176,6 +184,7 @@ static void ui_components_context_menu_show (component_context_menu_t *menu) {
 static void look_draw_game (const look_game_t *game) {
     page = *game;
     snprintf(page_text, sizeof(page_text), "%s", game->text);
+    snprintf(page_place, sizeof(page_place), "%s", game->place ? game->place : "");
     snprintf(first_button, sizeof(first_button), "%s", game->button_count ? game->buttons[0] : "");
 }
 
@@ -340,6 +349,40 @@ int main (void) {
     frame();
     CHECK(can_start && strstr(shown, "wait 10 seconds"));
     has_genesis_save = false;
+
+    // A kept place: A goes on from it, and the beginning is one button further. Without a place nothing changes.
+    for (int i = 0; i < 4; i++) {
+        has_look = i & 1;
+        has_place = i & 2;
+        genesis = GENESIS_GAME;
+        open_page("game.md");
+        while (step != STEP_DONE) frame();
+        frame();
+        CHECK((strstr(has_look ? page_place : shown, "Saved DATE") != NULL) == has_place);
+        CHECK(!has_look || (page.button_count == 2 + has_place && strcmp(first_button, has_place ? "Continue" : "Play") == 0));
+        menu.actions.enter = true;
+        frame();
+        CHECK(was_loaded && loaded_goes_on == has_place);
+        open_page("game.md");
+        menu.actions.enter = true;          // Before the page knows
+        frame();
+        CHECK(was_loaded && loaded_goes_on == has_place);
+        if (has_look) {
+            open_page("game.md");
+            while (step != STEP_DONE) frame();
+            menu.actions.go_down = true;
+            frame();
+            menu.actions.enter = true;
+            frame();
+            CHECK(has_place ? was_loaded && !loaded_goes_on : was_older && !was_loaded);
+        } else {
+            open_page("game.md");
+            menu.actions.options = true;
+            frame();
+            CHECK(options_shown && rows == 2 + has_place);
+        }
+    }
+    has_place = has_look = false;
     for (int look = 0; look < 2; look++) {
         has_look = look;
         genesis = GENESIS_TOO_LARGE;

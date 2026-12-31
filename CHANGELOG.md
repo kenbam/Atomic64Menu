@@ -3,7 +3,9 @@
 ## Next version
 
 - **Genesis**
-	- Hold Z, R and Start in a game to save where you are, and to go back there. It lasts until the console is off.
+	- Hold Z, R and Start in a game to save where you are, and to go back there. Your place is on the SD card, so you can switch the console off. The page of the game has "Continue" then.
+	- "Exit" on the same panel goes back to the menu.
+	- The picture no longer tears, and the introduction of Gunstar Heroes looks right.
 	- Games of more than 2 MB save, such as Phantasy Star IV, Beyond Oasis and World Series Baseball.
 	- Sonic 3 & Knuckles in one file saves too.
 	- NBA Jam and NFL Quarterback Club save. NBA Jam Tournament Edition, NFL Quarterback Club, its '96 version and College Slam no longer refuse to start.

@@ -35,6 +35,9 @@ typedef struct {
 /** @brief Set the folder with the states of the current player. */
 void suspended_game_use_folder(const char *path);
 
+/** @brief Get that folder. The files of emulator_place.h are there too. */
+const char *suspended_game_get_folder(void);
+
 /** @brief Get what becomes part of a new state. Call it after the game was loaded into cartridge memory. */
 state_origin_t suspended_game_get_origin(size_t rom_size);
 

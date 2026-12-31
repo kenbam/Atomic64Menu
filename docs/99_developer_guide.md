@@ -90,4 +90,6 @@ The menu has its release here. Everything with scans is in [n64-menu-extras](htt
 
 `tools/emulators/sources.json` has the commits. Those of the project's own forks have to be on GitHub, and `python tools/emulators/check_forks.py` says if a fork has something newer. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The second step writes down in `built-from.txt` what it built from, and the last one refuses an emulator that does not fit the commits or the sources. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of their older versions there, so that the setup tool replaces those and never one from the user. `emulators-source.zip` belongs in each release, because the GPL wants the source next to the program.
 
+The file in which an emulator keeps your place: [place-file](./development/place-file.md).
+
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).

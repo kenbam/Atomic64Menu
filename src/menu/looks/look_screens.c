@@ -944,7 +944,7 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
 }
 
 /** Its buttons and how to save, because there is nothing else to say about it. */
-static void draw_about_emulated (const box_t *box, const look_game_t *game) {
+static void draw_about_emulated (const box_t *box, const look_game_t *game, const char *played) {
     const look_t *look = look_active;
     int y = box->y, bottom = box->y + box->h;
     if (!look->game_title.w) {
@@ -956,7 +956,7 @@ static void draw_about_emulated (const box_t *box, const look_game_t *game) {
         return;
     }
     const char *never = look->never_started ? look->never_started : look->never_played;
-    y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 48, game->played[0] ? game->played : never);
+    y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 48, played[0] ? played : never);
     int keys = game->keys ? look_draw_key_table(game->keys, 0, 0, box->w, 0, true) : 0;
     box_t note = look->game_note;
     if (game->chosen[0] && bottom - y - keys > (note.w ? 24 : 96)) {
@@ -1067,7 +1067,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
     box_t about = look->game_about, buttons = look->buttons;
     int step = MIN(buttons.h, BUTTONS_HEIGHT / BUTTONS_MAX);    // One can appear while the page is open
     if (game->is_emulated && !look->game_note.w) {
-        // It has two buttons at most, and more text.
+        // It has three buttons at most, and more text.
         about.h += 2 * step;
         buttons.y += 2 * step;
     }
@@ -1089,7 +1089,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
         played = place;     // Said there already, or not said yet
     }
     if (game->is_emulated) {
-        draw_about_emulated(&about, game);
+        draw_about_emulated(&about, game, played);
     } else {
         draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
     }
