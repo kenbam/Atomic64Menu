@@ -25,7 +25,8 @@ CODE = [range(0x190, 0x300), range(0x360, 0x3F0)]
 
 SUSPEND = [*MENU, 'draw 1', 'wait 900', 'press START 4 60', 'press START 4 200', 'press A 4 200', 'wait 600', 'shot before', *OPEN,
            'press D 4 10', 'shot row', 'press A 4 35', 'shot suspending', 'wait 2000', 'shot kept', 'quit']
-GO_ON = ['draw 1', 'wait 300', 'press A 4 120', 'shot page', 'press A 4 320', 'wait 200', 'shot on1', 'wait 300', 'shot on2',
+# The second A is for the question about a Controller Pak
+GO_ON = ['draw 1', 'wait 300', 'press A 4 120', 'shot page', 'press A 4 60', 'press A 4 320', 'wait 200', 'shot on1', 'wait 300', 'shot on2',
          'press START 4 100', 'press A 4 100', 'shot on3', 'quit']
 
 
