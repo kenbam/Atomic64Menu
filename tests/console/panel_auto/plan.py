@@ -99,6 +99,7 @@ class Tetrisphere(AnyGame):
 
 # The test can't do these, the panel can:
 # - Ocarina of Time clears the upper 4 MB when it starts, and Rogue Squadron uses all of it, also the place of the code of the test.
+# - 1080 crashes in the code of the test before the panel opens.
 # - Paper Mario looks for a Rumble Pak, and Pokemon Snap reads the Controller Pak. The code presses nothing after either, there may be a pak with saves.
 GAMES = {'sm64': Mario, 'dm': DrMario, 'hm': HarvestMoon, 'mm': MischiefMakers, 'ob': OgreBattle, 'ppl': PuzzleLeague, 'tet': Tetrisphere}
 
