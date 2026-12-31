@@ -598,7 +598,7 @@ $(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	@$(N64_CC) -c $(RESIDENT_CFLAGS) -o $@ $<
 
 # To fit into PANEL_SIZE. The variables of these are near $gp.
-$(call resident_objs,$(addprefix suspend/resident/,screen.c panel.c controller.c)): RESIDENT_CFLAGS += -G64 -fno-move-loop-invariants
+$(call resident_objs,$(addprefix suspend/resident/,screen.c panel.c controller.c)): RESIDENT_CFLAGS += -G64 -fno-move-loop-invariants -fno-tree-loop-im
 
 $(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.S
 	@mkdir -p $(dir $@)

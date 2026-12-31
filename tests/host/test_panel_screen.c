@@ -85,11 +85,13 @@ bool cart_load (uint32_t address, uint32_t cart_address, size_t size) {
 #include "suspend/resident/screen.c"
 
 static bool is_saving, has_card = true;
-static int leaves, arms;
+static int leaves, arms, frame;
 static const char *presses;         // U, D, A and B, and - for a frame without one
+static const char *quick = "";      // The same, while it draws
+static bool draws = true;
 static void look_at_frame (char press);
 
-static void wait_ms (uint32_t ms) {}
+static void wait_ms (uint32_t ms) { draws = false; }
 typedef struct { int nothing; } clock_state_t;
 static clock_state_t clock_stop (void) { return (clock_state_t) { 0 }; }
 static void clock_go_on (const clock_state_t *clock) {}
@@ -115,8 +117,14 @@ void menu_start (uint32_t tv_type) { abort(); }
 void controller_wait_for_release (void) {}
 
 uint32_t controller_read (void) {
-    look_at_frame(*presses);
-    char press = *presses++;
+    char press = '-';
+    if (!draws) {
+        look_at_frame(*presses);
+        press = *presses++;
+    } else if ((frame > 0) && *quick) {
+        press = *quick++;
+    }
+    draws = true;
     if (press == 'S') {
         is_saving = true;
         return 0;
@@ -209,6 +217,7 @@ static void run_panel (const char *title, const char *new_presses) {
     frame = writes = 0;
     is_saving = false;
     presses = new_presses;
+    pressed = 0;
     memset(screen_text, 0, sizeof(screen_text));
     panel_main();
     is_saving = false;
@@ -263,6 +272,11 @@ int main (int count, char **arguments) {
     run_panel("card-out", "-D-----------A-U-----------A");
     has_card = true;
     assert(leaves == 1 && arms == 1);
+    // To the last row and into it, while the light still moves
+    settings = (suspend_config_t) { .can_suspend = SUSPEND_EXPERIMENTAL };
+    quick = "-D-A";
+    run_panel("quick", "-D-----------UU-U-----------B");
+    assert(leaves == 2 && arms == 1);
 
     // What state.c shows
     static const char *messages[][3] = {

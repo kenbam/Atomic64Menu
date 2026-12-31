@@ -163,7 +163,7 @@ typedef struct {
     uint32_t magic;
     void (*step_entry) (void);
     /** For the panel and state.c. They only change the memory of the SC64, which has to be writable except for note(). */
-    uint32_t (*buttons) (uint32_t reads);
+    uint32_t (*buttons) (uint32_t real_buttons);
     void (*note) (uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
     uint32_t (*picture) (void);
     void (*opened) (void);
@@ -176,6 +176,7 @@ typedef struct {
     uint32_t knows_opened;
     uint32_t looks, pause;      /**< Again after an empty picture, and the time until then */
     uint32_t noted_reads;
+    uint32_t panel_reads, panel_real_buttons;   /**< Since the panel opened */
     uint32_t paks_are_copies;
     uint32_t last_picture;
     uint32_t last_answer;       /**< What the game got */

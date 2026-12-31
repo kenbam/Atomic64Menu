@@ -71,14 +71,10 @@ uint32_t controller_read (void) {
 }
 
 #ifdef PANEL_AUTO
-uint32_t controller_real_buttons;
-
 /** The plan presses the buttons, but the real controller is read too. */
 uint32_t controller_read (void) {
-    static uint32_t reads = 0;
     uint32_t buttons = read_controller();
-    controller_real_buttons |= buttons;
-    return (auto_ram->magic == AUTO_RAM_MAGIC) ? auto_ram->buttons(reads++) : buttons;
+    return (auto_ram->magic == AUTO_RAM_MAGIC) ? auto_ram->buttons(buttons) : buttons;
 }
 #endif
 

@@ -40,8 +40,8 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.
 See what is left with `mips64-elf-size -A build/resident/resident.elf`. The stack is the rest of the 8 KB. `tools/check_panel_stack.py` stops the build
-if the deepest calls need more. In December 2026 the panel needed 640 of 896 bytes and `state.c` 744 of 1359. With `PANEL_AUTO=1` it is
-640 of 688, so little is left for new code.
+if the deepest calls need more. In December 2026 the panel needed 672 of 916 bytes and `state.c` 744 of 1423. With `PANEL_AUTO=1` it is
+672 of 740, so little is left for new code.
 
 ## How it looks
 
@@ -49,6 +49,7 @@ if the deepest calls need more. In December 2026 the panel needed 640 of 896 byt
 
 - The glass is made from the picture in cartridge memory, never from what is on the screen.
 - It is twice as large in a picture with more than 500 pixels in a line or 400 lines. A picture with less room than 224x136 gets the second layout of `layouts`, with less room than 168x86 no panel.
+- In a picture with 640x480 pixels, the move to another row takes a third of a second. `screen_is_drawing()` reads the controller during that, or short presses would be lost.
 - The letters are in `letters.h`, made by `tools/make_panel_letters.py`. They stay in the cartridge at `LETTERS_CART_ADDRESS`, and the CPU reads them from there.
 - Rows have up to 20 letters, the small lines 26, from the space to `z`.
 - `tests/host/test_panel_screen.c` opens it in seven kinds of pictures and in each state, checks that it only draws where the picture is kept, and that all is the same after closing.

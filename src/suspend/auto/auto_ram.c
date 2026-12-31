@@ -45,14 +45,14 @@
 #define MEMORY_MASK             (0x007FFFFF)
 
 void auto_entry(void);
-uint32_t panel_buttons(uint32_t reads);
+uint32_t panel_buttons(uint32_t real_buttons);
 void note(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
 uint32_t picture(void);
 void opened(void);
 void sum_memory(void);
 void sum_rest(void);
 // In auto_entry.S. They call the functions above.
-uint32_t panel_buttons_own_stack(uint32_t reads);
+uint32_t panel_buttons_own_stack(uint32_t real_buttons);
 void note_own_stack(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
 uint32_t picture_own_stack(void);
 void opened_own_stack(void);
@@ -281,7 +281,9 @@ uint32_t auto_next (void) {
 }
 
 /** For controller_read() of the panel. */
-uint32_t panel_buttons (uint32_t reads) {
+uint32_t panel_buttons (uint32_t real_buttons) {
+    uint32_t reads = auto_ram.panel_reads++;
+    auto_ram.panel_real_buttons |= real_buttons;
     const auto_step_t *step = &auto_ram.list[auto_ram.step];
     uint32_t rows = (step->kind == AUTO_OPEN && auto_ram.step < auto_ram.steps) ? step->choice : AUTO_CONTINUE;
     if ((auto_ram.looks < LOOKS_MAX) && (cart_read(STATUS_CART(opened)) & EMPTY)) {
@@ -321,6 +323,9 @@ void note (uint32_t what, uint32_t a, uint32_t b, uint32_t writable) {
     uint32_t number = cart_read(STATUS_CART(notes));
     if ((number >= AUTO_NOTES_MAX) || (!writable && !cart_set_writable(true))) {
         return;
+    }
+    if ((what == AUTO_CLOSED) && a) {
+        b = auto_ram.panel_real_buttons;
     }
     const auto_sound_t sound = get_sound();
     const uint32_t words[] = {
@@ -392,6 +397,7 @@ static bool is_empty_picture (void) {
 }
 
 void opened (void) {
+    auto_ram.panel_reads = auto_ram.panel_real_buttons = 0;
     bool empty = is_empty_picture();
     note(AUTO_OPENED, picture(), empty, true);
     uint32_t count = (cart_read(STATUS_CART(opened)) + 1) & ~EMPTY;

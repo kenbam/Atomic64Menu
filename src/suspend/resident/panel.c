@@ -27,6 +27,10 @@ typedef enum {
     ROW_EXIT,
 } row_t;
 
+static row_t selected;
+static uint32_t held;
+static uint32_t pressed;    // A or B, until run() looks at it
+
 
 static void set_lines (const char *line_1, const char *line_2, const char *line_3) {
     screen_text[SCREEN_LINE_1] = line_1;
@@ -84,37 +88,44 @@ static void try_to_exit (void) {
     }
 }
 
+/** Moves to another row at once, but only remembers the other buttons. */
+void screen_is_drawing (void) {
+    uint32_t buttons = controller_read();
+    uint32_t now = buttons & ~held;
+    held = buttons;
+    if (pressed) {
+        return;
+    }
+    if ((now & BUTTON_UP) && (selected != get_first_row())) {
+        selected--;
+    } else if ((now & BUTTON_DOWN) && (selected != ROW_EXIT)) {
+        selected++;
+    }
+    pressed = now & (BUTTON_A | BUTTON_B);
+}
+
 static void run (void) {
     const row_t first = get_first_row();
-    row_t selected = first, explained = first;
-    uint32_t held = BUTTON_ANY;
+    row_t explained = first;
+    selected = first;
+    held = BUTTON_ANY;
     screen_text[ROW_SUSPEND] = "Suspend";
     if (config.can_suspend == SUSPEND_EXPERIMENTAL) {
         screen_text[SCREEN_NOTE] = "experimental";
     }
     screen_text[first] = "Continue";
     screen_text[ROW_EXIT] = "Exit to menu";
-    explain(selected);
+    explain(first);
     screen_draw();
 
     while (true) {
         wait_ms(POLL_MS);
-        if (screen_move_light(selected) && (explained != selected)) {
-            explained = selected;
-            explain(selected);
-            screen_draw_lines();
+        screen_is_drawing();
+        if (pressed & BUTTON_B) {
+            return;
         }
-        uint32_t buttons = controller_read();
-        uint32_t pressed = buttons & ~held;
-        held = buttons;
-
-        if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
-            int next = (int) (selected) + ((pressed & BUTTON_UP) ? -1 : 1);
-            if ((next >= (int) (first)) && (next <= ROW_EXIT)) {
-                selected = next;
-            }
-        }
-        if (pressed & BUTTON_A) {
+        if (pressed) {
+            pressed = 0;
             explained = selected;       // Or it would replace what try_to_exit() says
             if (selected == first) {
                 return;
@@ -127,8 +138,10 @@ static void run (void) {
                 return;
             }
         }
-        if (pressed & BUTTON_B) {
-            return;
+        if (screen_move_light(selected) && (explained != selected)) {
+            explained = selected;
+            explain(selected);
+            screen_draw_lines();
         }
     }
 }
@@ -155,7 +168,7 @@ void panel_main (void) {
             screen_close();
             controller_wait_for_release();
         }
-        AUTO_NOTE(AUTO_CLOSED, opened, controller_real_buttons, false);
+        AUTO_NOTE(AUTO_CLOSED, opened, 0, false);
     } else {
         AUTO_NOTE(AUTO_REFUSED, 0, 0, false);
     }

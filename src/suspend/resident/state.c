@@ -114,6 +114,9 @@ MORE static bool copy_in_cart (uint32_t from, uint32_t to, size_t size) {
     return true;
 }
 
+void screen_is_drawing (void) {
+}
+
 static void show_message (const char *title, const char *line_1, const char *line_2) {
     if (shows_message) {
         screen_text[SCREEN_ROWS - 1] = title;

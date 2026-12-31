@@ -43,6 +43,9 @@ void screen_draw_lines(void);
 /** @brief Bring the light a bit closer to a row. Says if it is there. */
 bool screen_move_light(int row);
 
+/** @brief Called again and again while it draws, which takes a third of a second in a large picture. Whoever uses the screen has it. */
+void screen_is_drawing(void);
+
 /** @brief Put the picture of the game back. */
 void screen_close(void);
 

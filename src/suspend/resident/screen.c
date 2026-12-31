@@ -240,6 +240,9 @@ static void draw_part (int y, int end) {
             write_pixel(address, get_color(x + screen.shift_x, y + screen.shift_y, address));
             address += screen.pixel_size;
         }
+        if ((y & 15) == 0) {
+            screen_is_drawing();
+        }
         // The light may cover only a part of a letter
         bool lit = (uint32_t) (y - screen.light) < (layout->light_height * HALVES);
         for (int i = 0; i < SCREEN_TEXTS; i++) {
