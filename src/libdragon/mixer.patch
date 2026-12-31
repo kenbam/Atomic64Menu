@@ -1,0 +1,15 @@
+The menu goes on when one of the two words that say how far the RSP is was damaged. For src/audio/mixer.c of the RDK commit in the Makefile.
+--- a/mixer.c
++++ b/mixer.c
+@@ -406,7 +406,10 @@
+ {
+ 	if (!Mixer.round_done)
+ 		return true;
+-	return (int32_t)(*Mixer.round_done - id) >= 0;
++	// The RSP writes the id twice, and one is enough. On one console a bit of
++	// the first word was wrong after hours, and the CPU waited forever.
++	return (int32_t)(Mixer.round_done[0] - id) >= 0 ||
++		(int32_t)(Mixer.round_done[1] - id) >= 0;
+ }
+ 
+ void __mixer_round_wait(uint32_t id)

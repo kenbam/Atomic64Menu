@@ -332,7 +332,7 @@ N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
 # Takes the place of the file in libdragon.a. Its headers and the file itself are only in the source of RDK.
-OBJS += $(BUILD_DIR)/libdragon/joypad_accessory.o
+OBJS += $(BUILD_DIR)/libdragon/joypad_accessory.o $(BUILD_DIR)/libdragon/mixer.o
 
 RESIDENT_DIR = $(BUILD_DIR)/resident
 resident_objs = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(1))))
@@ -362,6 +362,15 @@ $(BUILD_DIR)/libdragon/joypad_accessory.c: $(LIBDRAGON_DIR)/src/joybus/joypad_ac
 $(BUILD_DIR)/libdragon/joypad_accessory.o: $(BUILD_DIR)/libdragon/joypad_accessory.c
 	@echo "    [CC] $<"
 	@$(N64_CC) -c $(N64_CFLAGS) -MMD -Wno-implicit-fallthrough -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/joybus -o $@ $<
+
+$(BUILD_DIR)/libdragon/mixer.c: $(LIBDRAGON_DIR)/src/audio/mixer.c $(SOURCE_DIR)/libdragon/mixer.patch
+	@mkdir -p $(dir $@)
+	@patch -s -F0 -r - -o $@.tmp $< $(SOURCE_DIR)/libdragon/mixer.patch
+	@mv $@.tmp $@
+
+$(BUILD_DIR)/libdragon/mixer.o: $(BUILD_DIR)/libdragon/mixer.c
+	@echo "    [CC] $<"
+	@$(N64_CC) -c $(N64_CFLAGS) -MMD -w -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/audio -o $@ $<
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
