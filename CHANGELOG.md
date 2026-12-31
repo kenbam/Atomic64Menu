@@ -17,7 +17,7 @@
 	- The second controller is the second player.
 	- Thunder Force IV (Lightening Force) no longer runs too fast with a torn picture. OutRun leaves out far fewer pictures.
 	- Shadows, highlights and scrolling by columns are drawn, and games with a narrow picture fill the screen.
-	- Buck Rogers starts, and NHL 96 no longer stops with an error. Both save, and so do eight other games whose header doesn't name their battery: Starflight, Might and Magic II, PGA Tour Golf, NFL Football '94, College Football USA 96, NHL 98, Madden NFL 98 and NBA Live 98.
+	- Buck Rogers starts, and NHL 96 no longer stops with an error. Both save, and so do other games whose header doesn't name their battery: Might and Magic II, PGA Tour Golf, College Football USA 96, NHL 98, Madden NFL 98 and NBA Live 98. Starflight and NFL Football '94 have a save file now too, but saving in them is untested.
 
 - **Controller Paks**
 	- Your own saves also come back after a virtual pak on some third-party Controller Paks. The menu said "This is a different Controller Pak" there.
