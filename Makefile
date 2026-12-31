@@ -264,7 +264,6 @@ RESIDENT_SRCS = \
 	suspend/resident/arm.c \
 	suspend/resident/cart.c \
 	suspend/resident/entry.S \
-	suspend/resident/font.c \
 	suspend/resident/menu_start.c \
 	suspend/resident/screen.c \
 	suspend/resident/stub.S
@@ -574,6 +573,8 @@ endif
 AUTO_FLAGS = -DPANEL_AUTO -DAUTO_FAULT=$(or $(AUTO_FAULT),0)
 N64_CFLAGS += $(AUTO_FLAGS)
 RESIDENT_FLAGS += $(AUTO_FLAGS)
+# sum_memory() and sum_rest() in auto_ram.c, all else has its own stack
+STACK_FLAGS = --calls 128
 OBJS += $(BUILD_DIR)/suspend/auto/panel_auto.o $(BUILD_DIR)/suspend/auto/auto_blob.o
 AUTO_OBJS = $(call resident_objs,suspend/auto/auto_entry.S suspend/auto/auto_ram.c suspend/resident/cart.c)
 DEPS += $(AUTO_OBJS:.o=.d)
@@ -590,12 +591,15 @@ $(BUILD_DIR)/suspend/auto/auto_blob.o: $(RESIDENT_DIR)/auto_ram.bin
 $(BUILD_DIR)/suspend/auto/auto_blob.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
 endif
 
-RESIDENT_CFLAGS = $(RESIDENT_FLAGS) -std=gnu17 -Os -ffreestanding -fno-tree-loop-distribute-patterns -ffunction-sections -Wall -Wextra -Werror
+RESIDENT_CFLAGS = $(RESIDENT_FLAGS) -std=gnu17 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-guess-branch-probability -ffunction-sections -Wall -Wextra -Werror
 
 $(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	@mkdir -p $(dir $@)
 	@echo "    [CC] $< (resident)"
 	@$(N64_CC) -c $(RESIDENT_CFLAGS) -o $@ $<
+
+# To fit into PANEL_SIZE. The variables of these are near $gp.
+$(call resident_objs,$(addprefix suspend/resident/,screen.c panel.c controller.c)): RESIDENT_CFLAGS += -G64 -fno-move-loop-invariants -fno-tree-loop-im
 
 $(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.S
 	@mkdir -p $(dir $@)
@@ -613,7 +617,7 @@ $(RESIDENT_DIR)/resident.elf $(RESIDENT_DIR)/state.elf: $(RESIDENT_DIR)/resident
 	@echo "    [LD] $@"
 	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^)
 	@# A game keeps 64-bit values in registers
-	@! command -v python3 > /dev/null || { python3 -B tools/check_panel_registers.py $@ && python3 -B tools/check_panel_transfers.py $@; } || { rm $@; exit 1; }
+	@! command -v python3 > /dev/null || { python3 -B tools/check_panel_registers.py $@ && python3 -B tools/check_panel_transfers.py $@ && python3 -B tools/check_panel_stack.py $(STACK_FLAGS) $@; } || { rm $@; exit 1; }
 
 $(filter $(RESIDENT_DIR)/resident.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
 	@$(N64_OBJCOPY) -O binary -j .$* $< $@
@@ -621,6 +625,7 @@ $(filter $(RESIDENT_DIR)/state.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/state.%: $(
 	@$(N64_OBJCOPY) -O binary -j .$* $< $@
 
 $(BUILD_DIR)/suspend/resident_code.o: $(RESIDENT_PARTS)
+$(BUILD_DIR)/suspend/resident_code.o: $(SOURCE_DIR)/suspend/resident/letters.h
 $(BUILD_DIR)/suspend/resident_code.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
 $(FILESYSTEM_DIR)/in_game_panel.bin: $(BUILD_DIR)/suspend/resident_code.o
 	@$(N64_OBJCOPY) -O binary -j .panel_file $< $@

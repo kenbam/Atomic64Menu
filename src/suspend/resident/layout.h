@@ -84,7 +84,10 @@
 #define SCRATCH_CART_ADDRESS    0x13F08000
 /** @brief Holds the lines of the picture that are under the panel. */
 #define SCREEN_CART_ADDRESS     0x13F10000
-#define SCREEN_CART_SIZE        0x000C0000
+#define SCREEN_CART_SIZE        0x000B0000
+/** @brief letters.h */
+#define LETTERS_CART_ADDRESS    0x13FC0000
+#define LETTERS_MAX_SIZE        0x10000
 
 /** @brief Saves other than EEPROM. */
 #define SAVE_CART_ADDRESS       0x13FE0000

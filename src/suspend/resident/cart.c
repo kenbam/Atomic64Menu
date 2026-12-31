@@ -85,7 +85,7 @@ bool cart_set_writable (bool writable) {
     return writable ? sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true) : switch_off(CFG_ID_ROM_WRITE_ENABLE);
 }
 
-static bool transfer_pieces (uint32_t memory, uint32_t address, size_t size, bool store) {
+__attribute__((noinline)) static bool transfer_pieces (uint32_t memory, uint32_t address, size_t size, bool store) {
     bool ok = pi_wait();
     while (ok && (size > 0)) {
         size_t piece = (size > TRANSFER_PIECE) ? TRANSFER_PIECE : size;

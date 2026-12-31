@@ -2,6 +2,9 @@
 
 ## Next version
 
+- **Menu in the game**
+	- The panel over a running game is dark glass now, with larger and smoother letters, and a light that moves to the selected row.
+
 - **Genesis**
 	- Hold Z, R and Start in a game to save where you are, and to go back there. Your place is on the SD card, so you can switch the console off. The page of the game has "Continue" then.
 	- "Exit" on the same panel goes back to the menu.

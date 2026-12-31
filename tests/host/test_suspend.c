@@ -24,6 +24,7 @@ static FILE *open_panel_file (const char *path, const char *mode);
 #include "suspend/suspend.c"
 #undef fopen
 #include "suspend/tested_games.c"
+#include "suspend/auto/auto.h"
 
 uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub[1];
 
@@ -34,7 +35,7 @@ bool flashcart_has_feature (flashcart_features_t feature) { return has_feature; 
 static const struct { uint32_t address, size; } parts[] = {
     { WATCH_COPY_ADDRESS, WATCH_MAX_SIZE }, { STUB_COPY_ADDRESS, STUB_MAX_SIZE }, { TRANSFER_COPY_ADDRESS, TRANSFER_MAX_SIZE },
     { GUARD_CART_ADDRESS, GUARD_MAX_SIZE }, { PANEL_CART_ADDRESS, PANEL_SIZE }, { STATE_CODE_CART_ADDRESS, PANEL_SIZE },
-    { STATE_MORE_CART_ADDRESS, STATE_MORE_SIZE },
+    { STATE_MORE_CART_ADDRESS, STATE_MORE_SIZE }, { LETTERS_CART_ADDRESS, LETTERS_MAX_SIZE },
 };
 #define PARTS   (int) (sizeof(parts) / sizeof(parts[0]))
 static size_t written_code = 0;
@@ -83,7 +84,8 @@ _Static_assert(STATE_MORE_CART_ADDRESS + STATE_MORE_SIZE <= LEFT_GAME_CART_ADDRE
 _Static_assert(FAILURE_CART_ADDRESS + 4 <= ORIGIN_CART_ADDRESS && ORIGIN_CART_ADDRESS + sizeof(state_origin_t) <= SCRATCH_CART_ADDRESS, "words for the menu");
 _Static_assert(SCRATCH_CART_ADDRESS + SCRATCH_SIZE <= SCREEN_CART_ADDRESS, "scratch");
 _Static_assert(SCRATCH_ADDRESS + SCRATCH_SIZE == PANEL_ADDRESS, "scratch");
-_Static_assert(SCREEN_CART_ADDRESS + SCREEN_CART_SIZE <= SAVE_CART_ADDRESS, "picture");
+_Static_assert(SCREEN_CART_ADDRESS + SCREEN_CART_SIZE <= LETTERS_CART_ADDRESS, "picture");
+_Static_assert(LETTERS_CART_ADDRESS + LETTERS_MAX_SIZE <= AUTO_PLAN_ADDRESS && AUTO_CART_END <= SAVE_CART_ADDRESS, "letters");
 
 static const char *get_obstacle (size_t rom_size) { return suspend_get_obstacle("NSME", rom_size); }
 

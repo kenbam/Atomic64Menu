@@ -37,6 +37,24 @@ auto_entry:
     jr $k1
     lui $k0, 0x8000
 
+# The stack of the panel is too small for these. The sums stay there, or they would add up their own stack.
+.irp function, panel_buttons, note, picture, opened
+.global \function\()_own_stack
+\function\()_own_stack:
+    lui $t0, %hi(saved)
+    addiu $t0, $t0, %lo(saved)
+    sd $sp, SAVED(26)($t0)
+    sd $ra, SAVED(27)($t0)
+    lui $sp, %hi(stack_end - 32)
+    jal \function
+    addiu $sp, $sp, %lo(stack_end - 32)
+    lui $t0, %hi(saved)
+    addiu $t0, $t0, %lo(saved)
+    ld $ra, SAVED(27)($t0)
+    jr $ra
+    ld $sp, SAVED(26)($t0)
+.endr
+
 .section .bss.auto_entry, "aw", %nobits
     .balign 16
 saved:

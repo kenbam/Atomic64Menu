@@ -6,6 +6,8 @@
  * @ingroup suspend
  */
 
+#include <stddef.h>
+
 #include "arm.h"
 #include "cart.h"
 #include "config.h"
@@ -23,49 +25,51 @@ typedef enum {
     ROW_CONTINUE,
     ROW_SUSPEND,
     ROW_EXIT,
-    ROW_MESSAGE_1 = 4,
-    ROW_MESSAGE_2,
-    ROW_MESSAGE_3,
 } row_t;
 
+static row_t selected;
+static uint32_t held;
+static uint32_t pressed;    // A or B, until run() looks at it
+
+
+static void set_lines (const char *line_1, const char *line_2, const char *line_3) {
+    screen_text[SCREEN_LINE_1] = line_1;
+    screen_text[SCREEN_LINE_2] = line_2;
+    screen_text[SCREEN_LINE_3] = line_3;
+}
 
 static void draw_message (const char *line_1, const char *line_2, const char *line_3) {
-    screen_draw_text(ROW_MESSAGE_1, line_1, false);
-    screen_draw_text(ROW_MESSAGE_2, line_2, false);
-    screen_draw_text(ROW_MESSAGE_3, line_3, false);
+    set_lines(line_1, line_2, line_3);
+    screen_draw_lines();
 }
 
-/** Without Suspend, there is no gap in its place. */
-static row_t get_exit_row (void) {
-    return config.can_suspend ? ROW_EXIT : ROW_SUSPEND;
+/** Without Suspend, Continue is in its place. */
+static row_t get_first_row (void) {
+    return config.can_suspend ? ROW_CONTINUE : ROW_SUSPEND;
 }
 
-static void draw_rows (row_t selected) {
-    screen_draw_text(ROW_CONTINUE, "CONTINUE", selected == ROW_CONTINUE);
-    if (config.can_suspend) {
-        screen_draw_text(ROW_SUSPEND, (config.can_suspend == SUSPEND_EXPERIMENTAL) ? "SUSPEND   EXPERIMENTAL" : "SUSPEND", selected == ROW_SUSPEND);
-    }
-    screen_draw_text(get_exit_row(), "EXIT TO MENU", selected == ROW_EXIT);
-    if (selected == ROW_SUSPEND) {
-        draw_message(config.has_place ? "REPLACES YOUR OLD PLACE." : "KEEPS YOUR PLACE.", "NOT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
-    } else if ((selected == ROW_EXIT) && config.is_emulator) {
-        draw_message("AFTER A SAVE IN THE GAME", "WAIT TEN SECONDS FIRST.", "");
-    } else if (selected == ROW_EXIT) {
-        // Only the save on the cartridge can be asked for, not one on a Controller Pak
-        draw_message("UNSAVED PROGRESS IS LOST.", "NOT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
+static void explain (row_t selected) {
+    const char *second = "Not while the game saves", *third = "to a Controller Pak.";
+    if (selected == get_first_row()) {
+        set_lines("Back to the game.", NULL, NULL);
+    } else if (selected == ROW_SUSPEND) {
+        set_lines(config.has_place ? "Replaces your old place." : "Keeps your place.", second, third);
+    } else if (config.is_emulator) {
+        set_lines("After a save in the game,", "wait ten seconds first.", NULL);
     } else {
-        draw_message("", "", "");
+        // Only the save on the cartridge can be asked for, not one on a Controller Pak
+        set_lines("Unsaved progress is lost.", second, third);
     }
 }
 
 /** Says why, if not. */
 static bool can_leave (void) {
     if (cart_is_saving()) {
-        draw_message("THE GAME IS STILL SAVING.", "CONTINUE AND WAIT A BIT.", "");
+        draw_message("The game is still saving.", "Continue and wait a bit.", NULL);
         return false;
     }
     if (!cart_has_sd_card()) {
-        draw_message("THE SD CARD WAS REMOVED.", "NEW SAVES ARE NOT ON IT.", "KEEP POWER ON. SEE GUIDE.");
+        draw_message("The SD card was removed.", "New saves are not on it.", "Keep power on. See guide.");
         return false;
     }
     return true;
@@ -78,33 +82,52 @@ static void try_to_exit (void) {
         return;
     }
     if (!cart_select_menu()) {
-        draw_message("THE FLASHCART DID NOT", "ANSWER. CONTINUE AND TRY", "AGAIN.");
+        draw_message("The flashcart did not", "answer. Continue and try", "again.");
     } else {
         menu_start(config.tv_type);
     }
 }
 
+/** Moves to another row at once, but only remembers the other buttons. */
+void screen_is_drawing (void) {
+    uint32_t buttons = controller_read();
+    uint32_t now = buttons & ~held;
+    held = buttons;
+    if (pressed) {
+        return;
+    }
+    if ((now & BUTTON_UP) && (selected != get_first_row())) {
+        selected--;
+    } else if ((now & BUTTON_DOWN) && (selected != ROW_EXIT)) {
+        selected++;
+    }
+    pressed = now & (BUTTON_A | BUTTON_B);
+}
+
 static void run (void) {
-    row_t selected = ROW_CONTINUE;
-    uint32_t held = BUTTON_ANY;
-    draw_rows(selected);
+    const row_t first = get_first_row();
+    row_t explained = first;
+    selected = first;
+    held = BUTTON_ANY;
+    screen_text[ROW_SUSPEND] = "Suspend";
+    if (config.can_suspend == SUSPEND_EXPERIMENTAL) {
+        screen_text[SCREEN_NOTE] = "experimental";
+    }
+    screen_text[first] = "Continue";
+    screen_text[ROW_EXIT] = "Exit to menu";
+    explain(first);
+    screen_draw();
 
     while (true) {
         wait_ms(POLL_MS);
-        uint32_t buttons = controller_read();
-        uint32_t pressed = buttons & ~held;
-        held = buttons;
-
-        if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
-            int step = config.can_suspend ? 1 : (ROW_EXIT - ROW_CONTINUE);
-            int next = (int) (selected) + ((pressed & BUTTON_UP) ? -step : step);
-            if ((next >= ROW_CONTINUE) && (next <= ROW_EXIT)) {
-                selected = next;
-                draw_rows(selected);
-            }
+        screen_is_drawing();
+        if (pressed & BUTTON_B) {
+            return;
         }
-        if (pressed & BUTTON_A) {
-            if (selected == ROW_CONTINUE) {
+        if (pressed) {
+            pressed = 0;
+            explained = selected;       // Or it would replace what try_to_exit() says
+            if (selected == first) {
                 return;
             }
             if (selected == ROW_EXIT) {
@@ -115,8 +138,10 @@ static void run (void) {
                 return;
             }
         }
-        if (pressed & BUTTON_B) {
-            return;
+        if (screen_move_light(selected) && (explained != selected)) {
+            explained = selected;
+            explain(selected);
+            screen_draw_lines();
         }
     }
 }
@@ -134,7 +159,7 @@ void panel_main (void) {
             AUTO(opened());
         }
 #endif
-        opened = opened && screen_open(false);
+        opened = opened && screen_open(false, get_first_row());
         // Also after a failure, the answer may have come too late
         if (cart_set_writable(false) && opened) {
             run();
@@ -143,7 +168,7 @@ void panel_main (void) {
             screen_close();
             controller_wait_for_release();
         }
-        AUTO_NOTE(AUTO_CLOSED, opened, controller_real_buttons, false);
+        AUTO_NOTE(AUTO_CLOSED, opened, 0, false);
     } else {
         AUTO_NOTE(AUTO_REFUSED, 0, 0, false);
     }
