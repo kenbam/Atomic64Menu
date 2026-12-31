@@ -360,6 +360,16 @@ pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, co
     return finish(&t, err);
 }
 
+pak_err_t pak_io_write_label (int port, const uint8_t *label) {
+    uint8_t block[PAK_BLOCK_SIZE];
+    memcpy(block, label, sizeof(block));
+    pak_err_t err = transfer_block(port, 0, block, true);
+    if (err == PAK_OK) {
+        err = transfer_block(port, 0, block, false);
+    }
+    return err == PAK_OK && memcmp(block, label, sizeof(block)) != 0 ? PAK_ERR_WRITE : err;
+}
+
 pak_err_t pak_io_select_first_bank (int port) {
     if (!can_transfer(port)) {
         return PAK_ERR_MISSING;

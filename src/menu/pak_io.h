@@ -120,6 +120,9 @@ pak_err_t pak_io_select_first_bank (int port);
  */
 pak_err_t pak_io_banks_differ (int port, int banks, bool *sure);
 
+/** @brief Write the first block and read it back. */
+pak_err_t pak_io_write_label (int port, const uint8_t *label);
+
 /** @brief Count the banks a pak really has, after pak_io_select_first_bank(). Changes the first block for a moment. */
 pak_err_t pak_io_count_banks (int port, int *banks);
 

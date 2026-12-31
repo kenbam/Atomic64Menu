@@ -3,9 +3,12 @@
  * @brief Controller Paks kept on the SD card, up to four for each game
  * @ingroup menu
  *
- * While a real pak holds a virtual one, its first block has a marker, which games don't touch. The
- * marker is written before anything else and removed after everything else. So whatever happens in
- * between, a marked pak is the right one to put the player's saves on, and no other pak is.
+ * While a real pak holds a virtual one, its first block has a marker. The marker is written before
+ * anything else and removed after everything else. So whatever happens in between, a marked pak is
+ * the right one to put the player's saves on, and no other pak is.
+ *
+ * Games select the first bank with a write of zeros. Some paks without banks take it for a write to
+ * the first block, and the marker is gone. The ID after it tells that it is still the same pak.
  */
 
 #include <inttypes.h>
@@ -311,7 +314,21 @@ typedef enum {
     PAK_IS_OTHER,
     PAK_IS_RESTORED,        // it has the player's own saves, but maybe not their first block
     PAK_IS_OURS,
+    PAK_IS_OURS_WIPED,      // a game cleared the marker
 } pak_owner_t;
+
+static bool marker_was_wiped (const session_t *session, const uint8_t *page, const uint8_t *backup) {
+    // Part of it is there if the power went while it was written again.
+    for (int i = 0; i < PAK_LABEL_SIZE; i++) {
+        if (page[i] != 0 && page[i] != session->marker[i]) {
+            return false;
+        }
+    }
+    uint8_t virtual_page[PAK_PAGE_SIZE];
+    int banks;
+    // With the same ID on both, this could be the player's own pak with newer saves.
+    return check_virtual_pak(session->pak_path, virtual_page, &banks) == PAK_OK && same_serial(page, virtual_page) && !same_serial(page, backup);
+}
 
 static pak_err_t find_owner (const session_t *session, int port, const uint8_t *backup, uint8_t page[PAK_PAGE_SIZE], pak_owner_t *owner) {
     *owner = PAK_IS_OTHER;
@@ -323,6 +340,8 @@ static pak_err_t find_owner (const session_t *session, int port, const uint8_t *
         *owner = PAK_IS_OURS;
     } else if (memcmp(page + PAK_LABEL_SIZE, backup + PAK_LABEL_SIZE, PAK_PAGE_SIZE - PAK_LABEL_SIZE) == 0) {
         *owner = PAK_IS_RESTORED;
+    } else if (session->has_marker && marker_was_wiped(session, page, backup)) {
+        *owner = PAK_IS_OURS_WIPED;
     }
     return PAK_OK;
 }
@@ -482,14 +501,15 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     }
 
     // A pak that was moved to another controller is still the same pak. Look for the marker first,
-    // because a copy of the player's own pak may be in another controller. Then do it all again with the first bank,
+    // because a copy of the player's own pak may be in another controller, or one of the virtual pak. Then do it all again with the first bank,
     // because a game, or a reset while the menu was reading, can leave another one selected.
     pak_err_t result = PAK_ERR_MISSING;
-    static const pak_owner_t order[] = { PAK_IS_OURS, PAK_IS_RESTORED, PAK_IS_OURS, PAK_IS_RESTORED };
-    int rounds = session.pak_banks == 1 ? 2 : 4;
+    static const pak_owner_t order[] = { PAK_IS_OURS, PAK_IS_RESTORED, PAK_IS_OURS_WIPED };
+    const int kinds = sizeof(order) / sizeof(order[0]);
+    int rounds = session.pak_banks == 1 ? kinds : 2 * kinds;
     for (int i = 0; i < rounds * PORT_COUNT; i++) {
         int port = i % PORT_COUNT;
-        if (i == 2 * PORT_COUNT && !select_first_banks()) {
+        if (i == kinds * PORT_COUNT && !select_first_banks()) {
             break;
         }
         pak_owner_t owner;
@@ -498,7 +518,17 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
             continue;
         }
         err = find_owner(&session, port, backup_page, page, &owner);
-        if (err == PAK_OK && owner == order[i / PORT_COUNT]) {
+        if (err == PAK_OK && owner == order[i / PORT_COUNT % kinds]) {
+            if (owner == PAK_IS_OURS_WIPED) {
+                // From here on a power cut has to find it again.
+                err = pak_io_write_label(port, session.marker);
+                if (err != PAK_OK) {
+                    result = err;
+                    break;
+                }
+                memcpy(page, session.marker, PAK_LABEL_SIZE);
+                owner = PAK_IS_OURS;
+            }
             err = finish_with_pak(&session, port, owner, page, backup_page, &source, now, progress);
             if (owner == PAK_IS_OURS || err != PAK_ERR_CHANGED) {
                 result = err;

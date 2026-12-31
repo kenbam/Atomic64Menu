@@ -79,7 +79,7 @@ static pak_err_t finish (void) {
     return virtual_pak_finish(0, NULL);
 }
 
-// What a game does: it changes a save, and never the first block.
+// What a game does: it changes a save. The first block only changes on some paks, see select_first_bank().
 static void play (int port) {
     uint8_t note[PAK_NOTE_HEADER_SIZE + (3 * PAK_PAGE_SIZE)];
     CHECK(pak_note_header_parse("GAME.01-SAVE", note));
@@ -134,6 +134,71 @@ static void test_normal (int banks) {
     CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
     menu.load.rom_info.settings.virtual_pak_slot = 2;
     CHECK(launch() == PAK_OK && finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !slot_is_played(SLOT_2));
+}
+
+/** Selects the first bank like games do. Some paks take that for a write to their first block. */
+static void select_first_bank (int port) {
+    if (sim[port].no_select) {
+        memset(sim[port].data, 0, 32);
+        memset(played, 0, 32);
+    }
+}
+
+static void test_wiped_marker (void) {
+    // The power goes at every write on the way back, and once more after that.
+    for (int at = 0;; at++) {
+        start_over(1);
+        sim[0].no_select = true;
+        CHECK(launch() == PAK_OK);
+        play(0);
+        select_first_bank(0);
+        CHECK(!virtual_pak_owns_label(sim[0].data));
+        volatile bool done = false;
+        sim_cut_after = at;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(finish() == PAK_OK);
+            done = true;
+        }
+        after_power_cut();
+        sim_cut_after = at % 50;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(finish() == PAK_OK);
+        }
+        after_power_cut();
+        CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
+        if (done) {
+            CHECK(at > 100);
+            break;
+        }
+    }
+
+    // Another pak without a label isn't it, and a marked one goes first.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    sim_pak_t used = sim[0];
+    static uint8_t mine[BANK];
+    memcpy(mine, own, BANK);
+    insert_own_pak(0, 1);
+    memset(sim[0].data, 0, 32);
+    memcpy(own, sim[0].data, BANK);
+    CHECK(finish() == PAK_ERR_OTHER_PAK && is_own(0));
+    sim[0] = used;
+    memset(sim[0].data, 0, 32);
+    sim_pak_t copy = sim[0];
+    sim[2] = used;
+    memcpy(own, mine, BANK);
+    CHECK(finish() == PAK_OK && is_own(2) && slot_is_played(SLOT_1) && memcmp(sim[0].data, copy.data, BANK) == 0);
+
+    // The virtual pak was once made from the player's own one, so the ID can't tell them apart.
+    start_over(1);
+    memset(sim[0].data, 0, 32);
+    memcpy(own, sim[0].data, BANK);
+    CHECK(pak_file_save(SLOT_1, own, BANK) == PAK_OK && launch() == PAK_OK);
+    play(0);
+    memset(sim[0].data, 0, 32);
+    copy = sim[0];
+    CHECK(finish() != PAK_OK && memcmp(sim[0].data, copy.data, BANK) == 0 && virtual_pak_is_pending(NULL));
 }
 
 // The power goes at every write to the pak and every rename on the card.
@@ -698,6 +763,7 @@ int main (void) {
 
     test_normal(1);
     test_normal(4);
+    test_wiped_marker();
     test_power_cuts();
     test_other_paks();
     test_card_errors();

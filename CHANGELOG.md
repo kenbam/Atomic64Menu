@@ -11,6 +11,9 @@
 	- Shadows, highlights and scrolling by columns are drawn, and games with a narrow picture fill the screen.
 	- Buck Rogers starts, and NHL 96 no longer stops with an error. Their saves are not kept yet.
 
+- **Controller Paks**
+	- Your own saves also come back after a virtual pak on some third-party Controller Paks. The menu said "This is a different Controller Pak" there.
+
 - **NES**
 	- Games with 16 or 32 KB of battery memory save all of it. Romance of the Three Kingdoms II can be saved, and the Japanese Final Fantasy I & II keeps its two games apart. Saves you already have still load.
 
