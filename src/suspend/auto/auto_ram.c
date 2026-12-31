@@ -45,22 +45,29 @@
 #define MEMORY_MASK             (0x007FFFFF)
 
 void auto_entry(void);
-static uint32_t panel_buttons(uint32_t reads);
-static void note(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
-static uint32_t picture(void);
-static void opened(void);
-static void sum_memory(void);
-static void sum_rest(void);
+uint32_t panel_buttons(uint32_t reads);
+void note(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
+uint32_t picture(void);
+void opened(void);
+void sum_memory(void);
+void sum_rest(void);
+// In auto_entry.S. They call the functions above.
+uint32_t panel_buttons_own_stack(uint32_t reads);
+void note_own_stack(uint32_t what, uint32_t a, uint32_t b, uint32_t writable);
+uint32_t picture_own_stack(void);
+void opened_own_stack(void);
+void sum_memory_own_stack(void);
+void sum_rest_own_stack(void);
 
 __attribute__((section(".auto_start"))) auto_ram_t auto_ram = {
     .magic = AUTO_RAM_MAGIC,
     .step_entry = auto_entry,
-    .buttons = panel_buttons,
-    .note = note,
-    .picture = picture,
-    .opened = opened,
-    .sum_memory = sum_memory,
-    .sum_rest = sum_rest,
+    .buttons = panel_buttons_own_stack,
+    .note = note_own_stack,
+    .picture = picture_own_stack,
+    .opened = opened_own_stack,
+    .sum_memory = sum_memory_own_stack,
+    .sum_rest = sum_rest_own_stack,
 };
 
 
@@ -274,7 +281,7 @@ uint32_t auto_next (void) {
 }
 
 /** For controller_read() of the panel. */
-static uint32_t panel_buttons (uint32_t reads) {
+uint32_t panel_buttons (uint32_t reads) {
     const auto_step_t *step = &auto_ram.list[auto_ram.step];
     uint32_t rows = (step->kind == AUTO_OPEN && auto_ram.step < auto_ram.steps) ? step->choice : AUTO_CONTINUE;
     if ((auto_ram.looks < LOOKS_MAX) && (cart_read(STATUS_CART(opened)) & EMPTY)) {
@@ -310,7 +317,7 @@ static auto_sound_t get_sound (void) {
 }
 
 /** Leaves the memory of the SC64 writable or not. */
-static void note (uint32_t what, uint32_t a, uint32_t b, uint32_t writable) {
+void note (uint32_t what, uint32_t a, uint32_t b, uint32_t writable) {
     uint32_t number = cart_read(STATUS_CART(notes));
     if ((number >= AUTO_NOTES_MAX) || (!writable && !cart_set_writable(true))) {
         return;
@@ -342,7 +349,7 @@ static void note (uint32_t what, uint32_t a, uint32_t b, uint32_t writable) {
 }
 
 /** Copies what is on the screen, with the first line at the start. The SC64 has to be writable. Returns which picture it is. */
-static uint32_t picture (void) {
+uint32_t picture (void) {
     uint32_t start = cpu_io_read(&VI_REGISTERS[1]) & MEMORY_MASK & ~7;
     uint32_t number = cart_read(STATUS_CART(notes)) % AUTO_PICTURES;
     uint32_t size = AUTO_PICTURE_SIZE;
@@ -384,7 +391,7 @@ static bool is_empty_picture (void) {
     return true;
 }
 
-static void opened (void) {
+void opened (void) {
     bool empty = is_empty_picture();
     note(AUTO_OPENED, picture(), empty, true);
     uint32_t count = (cart_read(STATUS_CART(opened)) + 1) & ~EMPTY;
@@ -402,7 +409,7 @@ static void store_sum (uint32_t number, state_checksum_t sum) {
 }
 
 /** The SC64 has to be writable. Of the memory as the CPU sees it, without the variables of the exception handler and without what sum_rest() adds. */
-static void sum_memory (void) {
+void sum_memory (void) {
     for (uint32_t i = 0; i < AUTO_SUMS - 2; i++) {
         state_checksum_t sum = { 0, 0 };
         uint32_t start = 0x80000000 + i * AUTO_SUM_SIZE, end = start + AUTO_SUM_SIZE;
@@ -416,7 +423,7 @@ static void sum_memory (void) {
 }
 
 /** SCRATCH_ADDRESS, and what comes back to PANEL_ADDRESS from the buffer of the SC64 when the panel closes. */
-static void sum_rest (void) {
+void sum_rest (void) {
     state_checksum_t scratch = { 0, 0 }, panel = { 0, 0 };
     state_checksum_add(&scratch, (const uint32_t *) (SCRATCH_ADDRESS), SCRATCH_SIZE);
     for (uint32_t offset = 0; offset < PANEL_SIZE; offset += sizeof(uint32_t)) {
