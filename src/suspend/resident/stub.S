@@ -29,9 +29,15 @@
 #define SP_STATUS_HALT          0x01
 #define SP_STATUS_NOT_IDLE      0x0C            /* DMA busy, DMA full */
 #define DPC_REGS                0xA4100000
+#define DPC_END                 0x04
+#define DPC_CURRENT             0x08
 #define DPC_STATUS              0x0C
-#define DPC_STATUS_BUSY         0x140           /* reading commands */
+#define DPC_STATUS_XBUS         0x001           /* the commands are in DMEM */
+#define DPC_STATUS_CMD_BUSY     0x040           /* working on a command */
+#define DPC_STATUS_DMA_BUSY     0x100           /* reading commands */
 #define DPC_STATUS_PIPE_BUSY    0x020           /* until the last picture is done */
+#define RDP_SYNC_FULL           0xE9
+#define RDP_SYNC_PIPE           0xE7
 
 # A transfer has a command for each port: how many bytes to send and to receive, what it is, then room for the answer. 0 leaves a port
 # out, and 0xFF means nothing. libultra puts one before each command, others put none. So the first byte that isn't 0xFF belongs to port 1.
@@ -406,8 +412,30 @@ guard_start:
     bnez $t1, stay_and_resume
     lui $k1, DPC_REGS >> 16
     lw $t1, DPC_STATUS($k1)
-    andi $t1, $t1, DPC_STATUS_BUSY | DPC_STATUS_PIPE_BUSY
+    andi $t2, $t1, DPC_STATUS_DMA_BUSY | DPC_STATUS_PIPE_BUSY
+    bnez $t2, stay_and_resume
+    andi $t2, $t1, DPC_STATUS_CMD_BUSY
+    # A command after the full sync leaves this set until the next list. 1080 ends each picture with a full sync and a pipe sync.
+    beqz $t2, 1f
+    lw $t2, DPC_END($k1)
+    lw $k1, DPC_CURRENT($k1)
+    bne $k1, $t2, stay_and_resume
+    srl $k1, $t2, 4
+    beqz $k1, stay_and_resume
+    andi $t1, $t1, DPC_STATUS_XBUS
+    sll $t1, $t1, 26            # DMEM is at 0x04000000
+    lui $k1, 0xA000
+    or $k1, $k1, $t1
+    addu $t2, $t2, $k1
+    lw $t1, -16($t2)
+    lw $t2, -8($t2)
+    srl $t1, $t1, 24
+    xori $t1, $t1, RDP_SYNC_FULL
     bnez $t1, stay_and_resume
+    srl $t2, $t2, 24
+    xori $t2, $t2, RDP_SYNC_PIPE
+    bnez $t2, stay_and_resume
+1:
 
     # The last command of the PIF has to be one that rcp_load can send again
     lui $k1, SI_REGS >> 16
@@ -486,8 +514,11 @@ wait_rcp:
     lw $t1, DPC_STATUS($t1)
     andi $t0, $t0, SP_STATUS_HALT
     beqz $t0, 1f
-    andi $t1, $t1, DPC_STATUS_BUSY
-    bnez $t1, 1f
+    andi $t0, $t1, DPC_STATUS_DMA_BUSY
+    bnez $t0, 1f
+    andi $t1, $t1, DPC_STATUS_CMD_BUSY | DPC_STATUS_PIPE_BUSY
+    xori $t1, $t1, DPC_STATUS_CMD_BUSY | DPC_STATUS_PIPE_BUSY
+    beqz $t1, 1f                # only one of them is a command left over, or a list that isn't finished
     lui $t0, %hi(PANEL_OPEN)
     beqz $t2, open
     addiu $t0, $t0, %lo(PANEL_OPEN)

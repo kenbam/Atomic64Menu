@@ -141,8 +141,8 @@ static void show_last_message (uint32_t failure, const char *title, const char *
     }
 }
 
-static void show_not_now (void) {
-    show_last_message(FAILURE_NOT_SUSPENDED, "Not possible now", "The game goes on.", "Try again in a moment.");
+static void show_not_suspended (const char *reason) {
+    show_last_message(FAILURE_NOT_SUSPENDED, "Not suspended", reason, "Try again in a moment.");
 }
 
 static void show_cannot_go_on (void) {
@@ -300,7 +300,7 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock, cons
     }
     cart_set_writable(false);
     AUTO_NOTE(AUTO_SUSPEND_ENDED, failed, auto_reached, false);
-    show_not_now();
+    show_not_suspended("It couldn't be stored.");
 }
 
 /** The menu checked it before, but the game has been running since. */
@@ -455,7 +455,7 @@ static void give_up (bool suspending) {
     shows_message = false;
     AUTO_NOTE(AUTO_GAVE_UP, suspend_mode, suspending, false);
     if (suspending) {
-        show_not_now();
+        show_not_suspended("The game was too busy.");
     } else {
         show_cannot_go_on();
     }

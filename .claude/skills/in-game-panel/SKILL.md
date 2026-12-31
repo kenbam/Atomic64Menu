@@ -21,7 +21,8 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
   cartridge. If the game wrote over it, the panel stays shut and the game goes on.
 - `state.c` suspends a game and brings it back. It is a second program at the same address as the panel, with more code in 8 KB below
   it. The guard starts it at a clean moment: nothing but the VI interrupt is pending and the RSP, RDP and SI are idle. It only writes to
-  cartridge memory. `src/suspend/state_file.c` in the menu writes that to the card, and checks all of it before a game goes on.
+  cartridge memory. On a console a command after the full sync keeps the RDP's `CMD_BUSY` set until the next list, as in 1080. No emulator
+  shows that. The guard takes it as idle only if the list ends with a full sync and a pipe sync. `src/suspend/state_file.c` in the menu writes that to the card, and checks all of it before a game goes on.
   Before that no write to a Controller Pak may have come for `PAK_QUIET_FRAMES`, or half a save would stay on it. Ten games were measured
   in the emulator, five of them wrote save data, and the longest pause was 0.6 seconds. The guard sees the writes because
   the armed exception handler also goes there after each controller transfer. Writes from 0x8000 on are a Rumble Pak and don't count.
@@ -42,6 +43,13 @@ The normal build compiles all of it. `resident.ld` stops the build if a piece ge
 See what is left with `mips64-elf-size -A build/resident/resident.elf`. The stack is the rest of the 8 KB. `tools/check_panel_stack.py` stops the build
 if the deepest calls need more. In December 2026 the panel needed 672 of 916 bytes and `state.c` 744 of 1423. With `PANEL_AUTO=1` it is
 672 of 740, so little is left for new code.
+
+## A game that is never suspended
+
+"The game was too busy" on a console, but not in the emulator, means that one condition of the guard is never true there. Count them: let
+the guard jump to code elsewhere in cartridge memory that counts each condition in the free bytes at 0x800003F0, write the counts and the
+registers to unused cartridge memory in `show_last_message`, and read that over USB with `sc64deployer dump`. A game that uses a
+Controller Pak may only run unattended as a copy that sends no pak commands, checked with `RIG_PAK_LOG=1` in the emulator.
 
 ## How it looks
 

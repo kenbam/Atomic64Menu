@@ -280,7 +280,8 @@ int main (int count, char **arguments) {
 
     // What state.c shows
     static const char *messages[][3] = {
-        { "Suspending", "Keep the power on." }, { "Not possible now", "The game goes on.", "Try again in a moment." },
+        { "Suspending", "Keep the power on." }, { "Not suspended", "The game was too busy.", "Try again in a moment." },
+        { "Not suspended", "It couldn't be stored.", "Try again in a moment." },
         { "Can't go on", "Your place is still in", "the options of the game." }, { "Going on", "from where you suspended." },
     };
     for (size_t i = 0; i < sizeof(messages) / sizeof(messages[0]); i++) {

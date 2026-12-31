@@ -31,8 +31,9 @@
 #define SI_ADDRESS_ADDED        (0x38)          // By a console, not by emulators
 
 #define SP_SIGNALS              (8)
-#define DPC_SR_BUSY             (DPC_SR_PIPE_BUSY | DPC_SR_CMD_BUSY | DPC_SR_DMA_BUSY)
+#define DPC_SR_BUSY             (DPC_SR_PIPE_BUSY | DPC_SR_DMA_BUSY)    // The guard says when CMD_BUSY means nothing
 #define RDP_SYNC_FULL           (0xE9)
+#define RDP_SYNC_PIPE           (0xE7)
 #define RDP_TIMEOUT_MS          (20)
 
 #define SAMPLE_CLOCKS_MIN       (132)           // Two for each bit and channel, see osAiSetFrequency() in libultra
@@ -81,6 +82,10 @@ static void load_sp_status (uint32_t status) {
     cpu_io_write(&SP->SR, write);
 }
 
+static uint32_t get_rdp_command (bool in_dmem, uint32_t address) {
+    return cpu_io_read(REGISTER(in_dmem ? (SP_MEM_BASE + address) : address)) >> 24;
+}
+
 static bool wait_for_rdp (void) {
     uint32_t start = ticks();
     while (cpu_io_read(&DPC->SR) & DPC_SR_BUSY) {
@@ -93,7 +98,8 @@ static bool wait_for_rdp (void) {
 
 /**
  * Games let the RDP go on where its last list ended, without telling it the place again. That list nearly always ends
- * with a full sync. Running it once more puts the RDP there, idle. Without one, the place doesn't matter.
+ * with a full sync, in some games with a pipe sync behind it. Running that once more puts the RDP there, idle. Without a full sync,
+ * the place doesn't matter.
  */
 static void load_rdp_position (const state_header_t *header) {
     uint32_t end = header->dpc_end;
@@ -102,7 +108,10 @@ static void load_rdp_position (const state_header_t *header) {
         return;
     }
     uint32_t last = end - 8;
-    if ((cpu_io_read(REGISTER(in_dmem ? (SP_MEM_BASE + last) : last)) >> 24) != RDP_SYNC_FULL) {
+    if ((last >= 8) && (get_rdp_command(in_dmem, last) == RDP_SYNC_PIPE)) {
+        last -= 8;
+    }
+    if (get_rdp_command(in_dmem, last) != RDP_SYNC_FULL) {
         return;
     }
     // New commands can hang the RDP while it still runs a full sync

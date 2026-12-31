@@ -220,6 +220,19 @@ def main():
         for command in (2, 3):
             suspend(f'pak in port {port + 1}, command {command}', pak(port, command), False)
 
+    # A command after the full sync leaves the RDP busy, as in 1080. Any other list may not be finished.
+    full, pipe, other = 0xE9000000, 0xE7000000, 0xFA000000
+    for name, status, end, current, commands, possible in (
+            ('a pipe sync after the full sync', 0x40, 0x2000, 0x2000, (full, pipe), True), ('the same in DMEM', 0x41, 0x800, 0x800, (full, pipe), True),
+            ('the same, still drawing', 0x60, 0x2000, 0x2000, (full, pipe), False), ('the same, still reading', 0x140, 0x2000, 0x2000, (full, pipe), False),
+            ('the same, not read to the end', 0x40, 0x2000, 0x1FF8, (full, pipe), False), ('no full sync', 0x40, 0x2000, 0x2000, (other, pipe), False),
+            ('another command after the full sync', 0x40, 0x2000, 0x2000, (full, other), False), ('a very short list', 0x40, 8, 8, (full, pipe), False)):
+        at = end + (0x04000000 if status & 1 else 0)
+        chips = {0x0410000C: status, 0x04100004: end, 0x04100008: current, at - 16: commands[0], at - 8: commands[1]}
+        list(check(f'suspend, {name}', read(NOT_HELD), ('state' if possible else 'game', 0), count=start, mode=MODE_SUSPEND, interrupt=VI_INTERRUPT, chips=chips))
+        if status == 0x40 and possible:
+            list(check(f'panel, {name}', read(HELD), ('panel', 0), count=start + SECOND * 6 // 10, hold_start=start, chips=chips))
+
     # Neither program may start through code that the game wrote over. Without a way back to the game, the panel stays shut.
     for damage in ('transfer', 'resume'):
         list(check(f'{damage} is damaged', read(HELD), ('game', 0), count=start + SECOND * 6 // 10, hold_start=start, damage=damage))
@@ -237,7 +250,7 @@ def main():
                         faults.append(f'the game had {own} there, and now {left}')
 
     # Without a clean moment there is only a message, but it needs the same memory. The graphics chips may still use that.
-    busy = {'RSP': {0x04040010: 0}, 'RDP': {0x0410000C: 0x40}}
+    busy = {'RSP': {0x04040010: 0}, 'RDP': {0x0410000C: 0x60}, 'RDP, which reads commands,': {0x0410000C: 0x100}}
     for mode in (MODE_SUSPEND, MODE_CONTINUE):
         for interrupt in (SI_INTERRUPT, VI_INTERRUPT):
             for name, chips in (('nothing', None), *busy.items()):

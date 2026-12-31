@@ -55,14 +55,14 @@
 #define RESIDENT_CART_ADDRESS   0x13F00000
 /** @brief Runs in the cartridge before the panel opens. Checks that the game hasn't written over the code in its memory. */
 #define GUARD_CART_ADDRESS      0x13F00000
-#define GUARD_MAX_SIZE          0x300
+#define GUARD_MAX_SIZE          0x380
 /** @brief Where arm.c finds what it has to change in the exception handler: twice an address, the new and the old word. */
 #define GUARD_ARM_OFFSET        8
 #define GUARD_ARM_WORDS         6
 /** @brief What the code in the memory of the game has to be. */
-#define TRANSFER_COPY_ADDRESS   0x13F00300
-#define WATCH_COPY_ADDRESS      0x13F00390
-#define STUB_COPY_ADDRESS       0x13F00400
+#define TRANSFER_COPY_ADDRESS   0x13F00380
+#define WATCH_COPY_ADDRESS      0x13F00410
+#define STUB_COPY_ADDRESS       0x13F00480
 /** @brief The panel waits here, and the code that takes and loads a state. Both use the same memory of the console. */
 #define PANEL_CART_ADDRESS      0x13F00800
 #define STATE_CODE_CART_ADDRESS 0x13F03000

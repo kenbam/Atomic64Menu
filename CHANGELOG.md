@@ -4,6 +4,8 @@
 
 - **Menu in the game**
 	- The panel over a running game is dark glass now, with larger and smoother letters, and a light that moves to the selected row.
+	- 1080 Snowboarding can be suspended. The graphics chip never looked finished in this game, so Suspend always said "Not possible now", and the panel took long to open.
+	- When a game can't be suspended, the message says why.
 
 - **Genesis**
 	- Hold Z, R and Start in a game to save where you are, and to go back there. Your place is on the SD card, so you can switch the console off. The page of the game has "Continue" then.
@@ -21,6 +23,9 @@
 
 - **Menu**
 	- One wrong bit in the console's memory can no longer stop the menu with "RSP crash" while music plays.
+
+- **SNES**
+	- Pilotwings, F-Zero and Super Mario Kart run faster. On a console, F-Zero now holds full speed in its slowest five seconds, Pilotwings went from 73 to 91 percent there, and Super Mario Kart from 82 to 87.
 
 - **Controller Paks**
 	- Your own saves also come back after a virtual pak on some third-party Controller Paks. The menu said "This is a different Controller Pak" there.
