@@ -59,6 +59,30 @@ static bool has_acclaim_code (const uint8_t *start, size_t length) {
     return false;
 }
 
+/** Games of up to 2 MB with a battery that their header doesn't name. The emulator gives them memory at 0x200000. */
+static bool has_unnamed_battery (const uint8_t *start) {
+    static const char *serials[] = {
+        "MK-1225",      // NFL Football '94 Starring Joe Montana
+        "T-50086",      // PGA Tour Golf
+        "T-50166",      // Might and Magic II
+        "T-50216",      // Starflight
+        "T-50286",      // Buck Rogers
+        "T-172036",     // NHL 96
+        "T-172046",     // College Football USA 96
+        "T-172176",     // NHL 98
+        "T-172186",     // NBA Live 98
+        "T-172196",     // Madden NFL 98
+    };
+    const char *serial = (const char *)start + 0x183;
+    for (size_t i = 0; i < sizeof(serials) / sizeof(*serials); i++) {
+        size_t length = strlen(serials[i]);
+        if (memcmp(serial, serials[i], length) == 0 && (serial[length] == ' ' || serial[length] == '-')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool genesis_header_needs_upper (const uint8_t *start, size_t length, long long size) {
     return size >= GENESIS_UPPER_AT + GENESIS_UPPER_BYTES && !is_smd(start, length) && length >= 0x1BC && memcmp(start + 0x1B0, "RA", 2) != 0;
 }
@@ -78,7 +102,7 @@ bool genesis_header_has_save (const uint8_t *start, size_t length, long long siz
     }
     const uint8_t *header = upper && genesis_header_needs_upper(start, length, size) ? upper : start;
     if (memcmp(header + 0x1B0, "RA", 2) != 0) {
-        return false;
+        return !is_large && has_unnamed_battery(start);
     }
     uint8_t kind = header[0x1B2];
     uint32_t from = get_long(header + 0x1B4), to = get_long(header + 0x1B8);

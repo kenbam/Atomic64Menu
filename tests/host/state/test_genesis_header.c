@@ -159,6 +159,22 @@ static void test_battery (void) {
     CHECK(genesis_header_has_save(file, sizeof(file), 1049088, NULL));
 }
 
+/** Games that only their serial number tells. */
+static void test_unnamed_battery (void) {
+    make_game(true, 0xFF0000, 0x200);
+    const char *saving[] = { "GM T-50286 -00", "GM T-50166 -01", "GM T-172036-00", "GM MK-1225 -00" };
+    for (int i = 0; i < 4; i++) {
+        memcpy(&file[0x180], saving[i], 14);
+        CHECK(genesis_header_has_save(file, sizeof(file), 2097152, NULL) && !genesis_header_has_save(file, sizeof(file), 2097153, NULL));
+        CHECK(!genesis_header_has_save(file, 0x1BB, 1048576, NULL));
+    }
+    const char *others[] = { "GM T-50287 -00", "GM T-1720361-0", "GM MK-12251-00", "              " };
+    for (int i = 0; i < 4; i++) {
+        memcpy(&file[0x180], others[i], 14);
+        CHECK(!genesis_header_has_save(file, sizeof(file), 1048576, NULL));
+    }
+}
+
 static void test_battery_large (void) {
     static uint8_t start[4096], upper[GENESIS_UPPER_BYTES];
     static const uint8_t code[] = { 0x41, 0xF9, 0x00, 0x20, 0x00, 0x00, 0x43, 0xF9, 0x00, 0x20, 0x00, 0x01 };
@@ -217,6 +233,7 @@ int main (void) {
     test_smd();
     test_sizes();
     test_battery();
+    test_unnamed_battery();
     test_battery_large();
     test_fill();
     return 0;
