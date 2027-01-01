@@ -1,6 +1,6 @@
 ---
 name: in-game-panel
-description: How the panel that opens inside a running game is built, changed and tested. Use before touching src/suspend or src/boot/cheat_engine.S, or to add a game to the tested list.
+description: How the panel that opens inside a running game is built, changed and tested. Use before touching src/suspend or src/boot/cheat_engine.S, or to add a game to the list of those that can be suspended.
 ---
 
 # The panel in a running game
@@ -144,14 +144,13 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
 
 It can't hear the sound, see the TV, or press the reset button. It says so at the end.
 
-## The two lists
+## Which games have it
+
+`in_game_panel` in `menu/config.ini` turns it on for all N64 games, except `impossible_games`. It is off at first, and there is no choice per game.
 
 All games that can have the panel offer Suspend, marked as experimental. `suspendable_games` in `src/suspend/tested_games.c` has the games where it isn't. A game gets in after parts 1 and 3 of
 `tests/console/panel_auto` passed in the emulator with 1, 2 and 4 controllers, with and without paks, and then on a console.
 Never start a game in an automatic test on a console if it sends any pak command in the emulator with paks in all four ports. Ogre Battle 64
 rewrites the file table of a pak after Start on its title, and somebody's saves may be on it. The test code only stops after the first command. Add the game to `docs/25_menu_in_the_game.md` too.
 
-`tested_games` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of
-play, 20 times open and continue, a save, an exit, and the save still there. `src/suspend/candidates.txt` has games that
-passed in the emulator.
-No game with a picture 640 pixels wide goes into the list before somebody has seen the panel in it.
+`src/suspend/candidates.txt` has games that passed in the emulator.

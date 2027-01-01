@@ -6,6 +6,7 @@
 	- The panel over a running game is dark glass now, with larger and smoother letters, and a light that moves to the selected row.
 	- 1080 Snowboarding can be suspended. The graphics chip never looked finished in this game, so Suspend always said "Not possible now", and the panel took long to open.
 	- When a game can't be suspended, the message says why.
+	- It is one setting for all N64 games now, and off at first. Turn on `Menu in the game` in the settings. The choice on the page of each game is gone.
 
 - **Genesis**
 	- Hold Z, R and Start in a game to save where you are, and to go back there. Your place is on the SD card, so you can switch the console off. The page of the game has "Continue" then.

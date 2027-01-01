@@ -863,39 +863,6 @@ static const char *get_in_game_panel_obstacle (menu_t *menu) {
     return NULL;
 }
 
-static void set_in_game_panel (menu_t *menu, void *arg) {
-    bool enabled = (bool) (arg);
-    if (enabled && suspend_is_impossible_game(menu->load.rom_info.game_code)) {
-        notice = get_in_game_panel_obstacle(menu);
-        return;
-    }
-    rom_err_t err = rom_config_setting_set_in_game_panel(menu->load.rom_path, &menu->load.rom_info, enabled);
-    if (err != ROM_OK) {
-        menu_show_error(menu, convert_error_message(err));
-        return;
-    }
-    refresh_display_text_only(menu);
-    if (!enabled) {
-        return;
-    }
-    notice = get_in_game_panel_obstacle(menu);
-    if (!notice && !suspend_is_tested_game(menu->load.rom_info.game_code, menu->load.rom_info.version)) {
-        notice = suspend_is_suspendable_game(menu->load.rom_info.game_code, menu->load.rom_info.version)
-            ? "This game only had a short test with it.\n\nIf it stops or looks wrong, turn this off again."
-            : "This game wasn't tested with it, and Suspend is experimental.\nSave in the game too.\n\nIf it stops or looks wrong, turn this off again.";
-    }
-}
-
-static int get_in_game_panel_choice (menu_t *menu) {
-    return menu->load.rom_info.settings.in_game_panel;
-}
-
-static component_context_menu_t set_in_game_panel_menu = { .get_default_selection = get_in_game_panel_choice, .list = {
-    { .text = "Off", .action = set_in_game_panel, .arg = (void *) (false) },
-    { .text = "On: hold R + Z + Start", .action = set_in_game_panel, .arg = (void *) (true) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
 static void show_rom_info (menu_t *menu, void *arg) {
     show_extra_info_message = true;
 }
@@ -904,7 +871,6 @@ static component_context_menu_t advanced_menu = { .list = {
     { .text = "TV type ▶", .submenu = &set_tv_type_context_menu },
     { .text = "Save type ▶", .submenu = &set_save_type_context_menu },
     { .text = "CIC type ▶", .submenu = &set_cic_type_context_menu },
-    { .text = "Menu in the game ▶", .submenu = &set_in_game_panel_menu },
     { .text = "ROM information", .action = show_rom_info },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -953,7 +919,7 @@ static void describe_place (char *out, size_t size) {
 
 static bool has_no_panel (menu_t *menu) {
     const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
-    return settings->in_game_panel && (settings->cheats_enabled || settings->mod[0]);
+    return menu->settings.in_game_panel && (settings->cheats_enabled || settings->mod[0]);
 }
 
 static void start_from_beginning (menu_t *menu, void *arg) {
@@ -2154,7 +2120,7 @@ static void load (menu_t *menu) {
         load_failure_show(pak_error_text(pak_err), true);
         return;
     }
-    bool in_game_panel = (menu->load.rom_info.settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
+    bool in_game_panel = (menu->settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
     if (in_game_panel && !suspend_read_panel()) {
         free(cheats);
         launch_scene_end(false);

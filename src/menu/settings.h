@@ -140,6 +140,9 @@ typedef struct {
 #else
     /** @brief Enable the ability to bypass the menu and instantly load a ROM on reset button */
     bool rom_fast_reboot_enabled;
+
+    /** @brief Open a panel in N64 games when the player holds R, Z and Start */
+    bool in_game_panel;
 #endif
 
     /** @brief A path to the autoloaded ROM */

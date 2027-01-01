@@ -44,6 +44,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Start in folder | Where the file list starts after turning on. Choose it from the folders of the card. The `R` menu of the file list has it too, as Start in this folder. |
 | Show hidden files | Also shows the files of the menu itself. |
 | Game Boy emulator | gb64 or Atomic64 Game Boy. Each has its own saves, and changing this changes none of them. Only shown with both [on the card](./18_emulators.md#game-boy-and-game-boy-color). |
+| Menu in the game | Hold `R`, `Z` and `Start` in an N64 game for a panel that suspends the game or goes back to the menu. Off at first. See [menu in the game](./25_menu_in_the_game.md). |
 | Separate saves folder | On: saves go in a `saves` folder next to the games. Off: next to each game. |
 | Show saves folder | Shows those folders in the file list. |
 | Reset restarts the game | The `RESET` button starts the last game again. To get to the menu, turn the console off and on. |

@@ -46,6 +46,7 @@ static settings_t init = {
     .loading_progress_bar_enabled = true,
 #else
     .rom_fast_reboot_enabled = false,
+    .in_game_panel = false,
 #endif    
     /* Beta feature flags (should always init to default) */
     .show_browser_file_extensions = true,
@@ -150,6 +151,7 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     load_string(&settings->rom_autoload_filename, ini, "autoload", "rom_filename", init.rom_autoload_filename);
     settings->loading_progress_bar_enabled = mini_get_bool(ini, "menu", "loading_progress_bar_enabled", init.loading_progress_bar_enabled);
 #else
+    settings->in_game_panel = mini_get_bool(ini, "menu", "in_game_panel", init.in_game_panel);
     settings->rom_fast_reboot_enabled = mini_get_bool(ini, "menu", "reboot_rom_enabled", init.rom_fast_reboot_enabled);
 #endif
     /* Beta feature flags, they might not be in the file */
@@ -263,6 +265,7 @@ bool settings_save (settings_t *settings) {
     mini_set_string(ini, "autoload", "rom_filename", settings->rom_autoload_filename);
     mini_set_bool(ini, "menu", "loading_progress_bar_enabled", settings->loading_progress_bar_enabled);
 #else
+    mini_set_bool(ini, "menu", "in_game_panel", settings->in_game_panel);
     mini_set_bool(ini, "menu", "reboot_rom_enabled", settings->rom_fast_reboot_enabled);
 #endif
 

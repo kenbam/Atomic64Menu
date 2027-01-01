@@ -9,9 +9,8 @@ The main thing comes first, so you can stop after any part.
 
 1. Turn the console off and copy all `saves` folders, `cpak_saves` and `sc64menu.n64` from the SD card to the computer.
 2. Put the test build of the menu on the card, as `sc64menu.n64`, and `cart_memory.z64` for part 5.
-3. Copy the folder `Panel test` to the card: Super Mario 64, Extreme-G, Ocarina of Time, Paper Mario, Rogue Squadron. Next to
-   each ROM is a file with the same name, ending in `.ini`, that says `in_game_panel=1`. The folder gets its own saves, so your
-   real ones aren't touched.
+3. Copy the folder `Panel test` to the card: Super Mario 64, Extreme-G, Ocarina of Time, Paper Mario, Rogue Squadron. The
+   folder gets its own saves, so your real ones aren't touched. Turn on `Menu in the game` in the settings.
 
 Games suspended with an earlier test build can't go on with this one. Start them from the beginning.
 
@@ -63,5 +62,5 @@ A suspended game waits there until the menu writes it to the SD card. No game is
 
 ## After
 
-Turn the console off. Copy the folder `Panel test/saves` to the computer. A game that passed everything can go into `tested_games.c`.
+Turn the console off. Copy the folder `Panel test/saves` to the computer. A game that passed everything can go into `suspendable_games` in `tested_games.c`.
 If anything failed, leave the panel off for all games. To go back, put your old `sc64menu.n64` on the card again.

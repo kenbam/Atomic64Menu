@@ -43,10 +43,9 @@ when you start another game or turn the console off. Leave the console on, conne
 `sc64deployer download save game.sav`. Then turn the console off and copy the file over the save of the game on the card.
 The panel can't notice a card that is still there but can't be written. Watch the LED: it blinks for each save on the card.
 
-## Turn it on for a game
-Not every game works with it, so it is only on for games that were tested on a console. For another game, open its page,
-press `R`, and choose `Advanced` > `Menu in the game`. If the game doesn't start or shows a wrong picture, turn it off again.
-The choice is `in_game_panel` in the `.ini` file of the ROM.
+## Turn it on
+It is off at first. Turn on **Menu in the game** in the settings, and all N64 games that can have it get it. Most of them weren't
+tested with it. If a game doesn't start or shows a wrong picture, turn it off again.
 
 It is always off for:
 - Games started with cheats or a mod.

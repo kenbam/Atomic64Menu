@@ -105,14 +105,12 @@ def test(rom, options):
     folder = os.path.join(options.out, 'run-' + name)
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
-    settings, config, image, later = (os.path.join(folder, file) for file in ('game.ini', 'config.ini', 'card.img', 'later.img'))
-    with open(settings, 'w') as f:
-        f.write('in_game_panel=1\n')
+    config, image, later = (os.path.join(folder, file) for file in ('config.ini', 'card.img', 'later.img'))
     with open(config, 'w') as f:
         f.write('[menu]\nschema_revision=1\nfirst_run=0\nsoundfx_enabled=0\nbgm_enabled=0\ndefault_directory=/A\n'
-                'loading_progress_bar_enabled=0\n')
+                'loading_progress_bar_enabled=0\nin_game_panel=1\n')
     make = make_card if options.format == 'fat32' else lambda *arguments: make_other_card(options, *arguments)
-    make(image, rom, [(settings, 'A/game.ini'), (config, 'menu/config.ini')])
+    make(image, rom, [(config, 'menu/config.ini')])
     first = run(options, folder, 'suspend', image, SUSPEND)
     result = 'no state on the card'
     second = os.path.join(folder, 'go-on')

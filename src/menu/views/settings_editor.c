@@ -180,6 +180,11 @@ static void set_use_rom_fast_reboot_enabled_type (menu_t *menu, void *arg) {
 }
 #endif
 
+static void set_in_game_panel (menu_t *menu, void *arg) {
+    menu->settings.in_game_panel = (bool)(uintptr_t)(arg);
+    settings_save_soon();
+}
+
 static void set_background_visualizer_enabled_type (menu_t *menu, void *arg) {
     menu->settings.background_visualizer_enabled = (bool)(uintptr_t)(arg);
     ui_components_background_set_visualizer(menu->settings.background_visualizer_enabled);
@@ -527,6 +532,19 @@ static int get_use_rom_fast_reboot_current_selection (menu_t *menu) {
     return menu->settings.rom_fast_reboot_enabled ? 0 : 1;
 }
 
+static int get_in_game_panel_choice (menu_t *menu) {
+    return menu->settings.in_game_panel ? 0 : 1;
+}
+
+static component_context_menu_t set_in_game_panel_menu = {
+    .get_default_selection = get_in_game_panel_choice,
+    .list = {
+        {.text = "On: hold R + Z + Start", .action = set_in_game_panel, .arg = (void *)(uintptr_t)(true) },
+        {.text = "Off", .action = set_in_game_panel, .arg = (void *)(uintptr_t)(false) },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
 static component_context_menu_t set_use_rom_fast_reboot_context_menu = {
     .get_default_selection = get_use_rom_fast_reboot_current_selection,
     .list = {
@@ -854,6 +872,7 @@ static const setting_t settings[] = {
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Game Boy emulator", .options = &set_game_boy_emulator_context_menu, .is_needed = needs_game_boy },
+    { "Menu in the game", .options = &set_in_game_panel_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
     { "Show saves folder", .options = &set_show_saves_folder_type_context_menu },
 #ifdef BETA_SETTINGS

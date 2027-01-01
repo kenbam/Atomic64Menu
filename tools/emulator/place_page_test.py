@@ -25,7 +25,7 @@ FRAMES = 40
 EVERY_FRAME = [*OPEN_B, 'press A 2 1', *(step for i in range(FRAMES) for step in (f'shot frame{i}', 'wait 1')), 'wait 300', 'shot final', 'quit']
 TEXTS = ('description', 'hook', 'why_play', 'vibe', 'notable', 'context', 'play_curator_note', 'tags', 'warnings', 'museum_card')
 CONFIG = ('[menu]\nschema_revision=1\nfirst_run=0\nsoundfx_enabled=0\nbgm_enabled=0\ndefault_directory=/A\n'
-          'loading_progress_bar_enabled=0\n')
+          'loading_progress_bar_enabled=0\nin_game_panel=1\n')
 
 
 def names(image, folder):
@@ -104,7 +104,7 @@ def main():
     shutil.rmtree(options.out, ignore_errors=True)
     os.makedirs(options.out)
     options.texts = []
-    for name, target, text in (('game.ini', 'A/game.ini', 'in_game_panel=1\n'), ('config.ini', 'menu/config.ini', CONFIG)):
+    for name, target, text in (('config.ini', 'menu/config.ini', CONFIG),):
         with open(os.path.join(options.out, name), 'w') as f:
             f.write(text)
         options.texts.append((os.path.join(options.out, name), target))

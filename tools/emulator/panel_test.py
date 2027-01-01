@@ -47,14 +47,12 @@ EXIT = ['draw 1', *OPEN, 'press D 4 10', 'press D 4 10', 'shot p3', 'press A 4 9
 def run(folder, options, rom, name, steps, panel):
     out = os.path.join(folder, name)
     os.makedirs(out)
-    image, script, settings = (os.path.join(out, file) for file in ('card.img', 'keys.txt', 'game.ini'))
-    with open(settings, 'w') as f:
-        f.write(f'in_game_panel={int(panel)}\n')
+    image, script = (os.path.join(out, file) for file in ('card.img', 'keys.txt'))
     config = os.path.join(out, 'config.ini')
     with open(config, 'w') as f:
         f.write('[menu]\nschema_revision=1\nfirst_run=0\nsoundfx_enabled=0\nbgm_enabled=0\ndefault_directory=/A\n'
-                'loading_progress_bar_enabled=0\n')
-    make_card(image, rom, [(settings, 'A/game.ini'), (config, 'menu/config.ini')])
+                f'loading_progress_bar_enabled=0\nin_game_panel={int(panel)}\n')
+    make_card(image, rom, [(config, 'menu/config.ini')])
     with open(script, 'w') as f:
         f.write('\n'.join(step for step in MENU + steps + ['quit'] if not (options.draw and step == 'draw 0')))
     environment = dict(os.environ, RIG_TIMEOUT='600', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')

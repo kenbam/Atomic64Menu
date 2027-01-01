@@ -192,7 +192,6 @@ typedef struct {
         char mod[ROM_MOD_NAME_LENGTH]; /**< Mod to apply, or empty */
         bool virtual_pak_enabled;   /**< Use a virtual controller pak for this ROM */
         uint8_t virtual_pak_slot;   /**< Virtual controller pak slot (1-based) */
-        bool in_game_panel;         /**< Open a panel when the player holds R, Z and Start */
     } settings;                     /**< The ROM settings */
 
     struct {
@@ -406,9 +405,6 @@ rom_err_t rom_config_setting_set_virtual_pak_enabled(path_t *path, rom_info_t *r
  * @return rom_err_t Error code
  */
 rom_err_t rom_config_setting_set_virtual_pak_slot(path_t *path, rom_info_t *rom_info, uint8_t slot);
-
-/** @brief Choose if holding R, Z and Start opens a panel in the game. */
-rom_err_t rom_config_setting_set_in_game_panel(path_t *path, rom_info_t *rom_info, bool enabled);
 
 /**
  * @brief Get the TV type for the ROM.

@@ -198,7 +198,7 @@ static void leave (menu_t *menu, bool play) {
 
 static void hint_no_panel (menu_t *menu) {
     bool changed = chosen_mod >= 0 || count_cheats_on() > 0;
-    if (!hint && changed && menu->load.rom_info.settings.in_game_panel) {
+    if (!hint && changed && menu->settings.in_game_panel) {
         hint = "Menu in the game is off with cheats or a mod.";
     }
 }
