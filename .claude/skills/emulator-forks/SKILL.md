@@ -46,3 +46,9 @@ Measure on a console. The emulator shows the direction, but it hid a millisecond
 - Look at how often the room for translated code is emptied (`clears`, counted by `clr.sh`) before anything else. In a game of 4 MB that decided more than the quality of the code: Virtua Fighter 2 left out 15.9 % of its pictures with 320 KB and 3.2 % with 512 KB.
 - After a change to the translator run `chk68.sh NAME 12000` with `FRAMES=50000`: random programs, each block against m64k. It doesn't cover blocks that jump to each other, so a build of `fair.sh` and a run of 20000 frames (`long1.sh`) belong to it. A branch reaches 32768 instructions, and a short run never gets that far.
 - Before a release: `sp14.sh` (34 games have to stay the same, `OLD=` the commit to compare with), then `library.sh ROM NEW OLD` for all games.
+- A speedup counts only if the console shows it. In January 2027 three looked 5 to 7 % faster in the emulator, and made Virtua Fighter 2 worse on a console. `faircon3.sh` (left-out pictures, 100 s a run) needs two runs of each build: Lotus Turbo Challenge varies from 11 to 17 % by itself.
+- The time of the RDP in the emulator is wrong. `partmk.sh NAME` and `partcon.sh "BUILDS" GAMES` print the parts of a picture's time on the console. To see what a part costs, leave it out in a test build.
+- New code and variables move everything behind them, and OutRunners lost 5 % by that. Put them last with `LAST` and `LAST_DATA` in `n64/picture.c`. `symd.sh BUILD BUILD` lists what moved.
+- `pichash.sh "GAMES"` proves that the finished pictures are the same, `quick.sh "GAMES"` that the state of the games is.
+- The translator of the 68000 is checked against m64k with random programs by `check68.sh` in the private lab `emulation/genesis/proof`.
+- The save test needs a long `screensaver_wait_seconds` in its copy of the settings (`gensave4.sh`): a screensaver after 5 seconds hid the page of the game.
