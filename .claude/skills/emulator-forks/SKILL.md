@@ -27,3 +27,15 @@ Press F Ultra (Channel F) is the original. There is no fork of it.
 6. Start a game with an old save on each changed emulator.
 7. Put the emulators into the downloads with `tools/setup/make_zip.py`, see "A release" in `docs/99_developer_guide.md`. `emulators-source.zip` goes into the same release, because the GPL wants the source next to the program.
 8. Links in the docs, the setup and the menu go to our fork. The credit goes to the original authors, with a link to their project.
+
+## Where the Genesis player spends its time
+
+Measure on a console. The emulator shows the direction, but it hid a millisecond of waiting for the controllers in each picture left out.
+
+- `w/gens/prof1.sh` builds a self-playing player with a timer interrupt that counts where the program is. Run it with `n64.py genesis ROM OUT 85`, then `prof.py NM OUT/print.bin` (functions) and `profgrp.py` (areas).
+- With `PROF_MADE=1` and `N64_MORE=1` the counts cover the translated 68000 code, and the code and its blocks come back in `more.bin`: `profmade.py`, `hotdis.sh`.
+- `count68.py GAMES` lists where the 68000 falls back to the interpreter, by address and opcode. Games of 4 MB don't fit.
+- The player handles the cartridge bus and the screen's interrupt itself. `dma_wait()` of the library hangs in it, and a timer interrupt needs the check in `profpatch.sh`.
+- Timings of single games in the emulator move by several percent from one build to the next, because translated blocks land elsewhere in the cache. Judge by ten games or more, and by pictures left out on the console. 33 other layouts of variables and functions gave 1 % at best.
+- A function in `n64/code_order.ld` that grows past its place stops the link. Make it smaller or move the new part out.
+- Before a release: `sp14.sh` (34 games have to stay the same, `OLD=` the commit to compare with), then `library.sh ROM NEW OLD` for all games.
