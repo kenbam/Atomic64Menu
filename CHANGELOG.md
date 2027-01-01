@@ -14,7 +14,7 @@
 	- Games of more than 2 MB save, such as Phantasy Star IV, Beyond Oasis and World Series Baseball.
 	- Sonic 3 & Knuckles in one file saves too.
 	- NBA Jam and NFL Quarterback Club save. NBA Jam Tournament Edition, NFL Quarterback Club, its '96 version and College Slam no longer refuse to start.
-	- Many games run much more smoothly. Columns, Shadow of the Beast, Battletoads & Double Dragon and Super Volleyball left out most of their pictures and now leave out next to none. Darius, Raiden Trad, FIFA Soccer 96, Air Buster, Gunstar Heroes and Contra: Hard Corps run better too. OutRunners, OutRun and Virtua Fighter 2 are still slow.
+	- Many games run much more smoothly. Columns, Shadow of the Beast, Battletoads & Double Dragon and Super Volleyball left out most of their pictures and now leave out next to none. Darius, Raiden Trad, FIFA Soccer 96, Air Buster, Gunstar Heroes, Contra: Hard Corps, Virtua Fighter 2 and Toy Story run better too. OutRunners and OutRun are still slow.
 	- Contra: Hard Corps leaves out far fewer pictures, also at the boss on the highway.
 	- The second controller is the second player.
 	- Thunder Force IV (Lightening Force) no longer runs too fast with a torn picture. OutRun leaves out far fewer pictures.
