@@ -56,3 +56,14 @@ Measure on a console. The emulator shows the direction, but it hid a millisecond
 - `pf15.sh NAME "GAMES" FROM` and `profcon.sh NAME "GAMES" SECONDS` profile on the console without the time spent waiting for the next picture. `pf16.sh` counts in the translated code. Time of a trap shows up at the instruction behind the access.
 - `clears.sh NAME "GAMES"` prints when and why the room for translated code is emptied.
 - `auto.h` keeps Contra's lives up by writing to the work RAM. Do that by the name of the game only: in Lotus II the place was code.
+
+## Does a Genesis game look right
+
+The Genesis lab also exists on the z440, in `~/n64/zlab`, so that the PC can stay free. It gives the same numbers as the PC. The scripts are in `w/gens/z440`. `ROM` numbers are those of `w/gens/names.txt`.
+
+- `sync.sh` copies the working copy there. `rel.sh NAME` in `zlab/ref` makes a shipping build. `z.sh SCRIPT ARGS` in `zlab` runs a script of `w/gens`. To build an older commit there, send the commits as a git bundle first.
+- `trio.sh "GAMES" BUILD [BUILD]` takes eight pictures of each game with our player and with a reference emulator, and `ser.sh OUT GAME-BUILD ... GAME-ref` puts them on one sheet. Do not name the same build twice: the two runs overwrite each other.
+- `lib440.sh BUILD` does it with all games, three pictures each, in about seven hours. Run it again to go on.
+- `st2.sh GAME:FRAME` lists what the game writes to the registers and the scroll in two frames, with the line. `st3.sh` and `st4.sh` find all games that change their maps or the scroll in the middle of a picture.
+- The reference is for looking only. Its license does not fit ours, so no code comes from it.
+- A speed difference that is the same in every scene is often code that moved. Compare the addresses of the two builds (`nm -n`) before looking for anything else.
