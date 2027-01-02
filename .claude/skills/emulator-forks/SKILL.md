@@ -52,3 +52,7 @@ Measure on a console. The emulator shows the direction, but it hid a millisecond
 - `pichash.sh "GAMES"` proves that the finished pictures are the same, `quick.sh "GAMES"` that the state of the games is.
 - The translator of the 68000 is checked against m64k with random programs by `check68.sh` in the private lab `emulation/genesis/proof`.
 - The save test needs a long `screensaver_wait_seconds` in its copy of the settings (`gensave4.sh`): a screensaver after 5 seconds hid the page of the game.
+- `looks.sh "GAMES" OUT.png` shows what the self-playing player has on the screen. Look before you make a game faster: the slow part of Red Zone was a briefing, and that of NFL Quarterback Club its title screen.
+- `pf15.sh NAME "GAMES" FROM` and `profcon.sh NAME "GAMES" SECONDS` profile on the console without the time spent waiting for the next picture. `pf16.sh` counts in the translated code. Time of a trap shows up at the instruction behind the access.
+- `clears.sh NAME "GAMES"` prints when and why the room for translated code is emptied.
+- `auto.h` keeps Contra's lives up by writing to the work RAM. Do that by the name of the game only: in Lotus II the place was code.
